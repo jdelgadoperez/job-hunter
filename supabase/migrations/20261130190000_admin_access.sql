@@ -80,11 +80,29 @@ drop policy if exists "admins read scans" on scans;
 create policy "admins read scans" on scans
   for select to authenticated using ((select public.is_feed_admin()));
 
+-- One row per known company with its live-posting count and, when an admin added it, its submission
+-- status: what the admin app lists. `security_invoker` makes the view run with the caller's
+-- privileges, so the RLS policies above still apply (admins only; anon is also revoked below).
+create or replace view admin_company_overview with (security_invoker = true) as
+select
+  c.careers_url,
+  c.name,
+  c.id as company_id,
+  c.first_seen_scan,
+  c.last_seen_scan,
+  c.last_seen_at,
+  (
+    select count(*) from postings p where p.company_id = c.id and p.expired_at is null
+  ) as open_postings,
+  s.status as submitted_status
+from companies c
+left join submitted_companies s on s.careers_url = c.careers_url;
+
 -- Explicit table grants, so this doesn't depend on the project's default privileges. RLS above still
 -- decides which rows (if any) each role sees. anon gets nothing on the new tables.
-revoke all on admin_users, submitted_companies from anon;
+revoke all on admin_users, submitted_companies, admin_company_overview from anon;
 grant select on admin_users to authenticated;
 grant select, insert, update, delete on submitted_companies to authenticated;
-grant select on companies, postings, scans to authenticated;
+grant select on companies, postings, scans, admin_company_overview to authenticated;
 revoke execute on function public.is_feed_admin() from public, anon;
 grant execute on function public.is_feed_admin() to authenticated;

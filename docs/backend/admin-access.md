@@ -12,7 +12,7 @@ Schema: [`supabase/migrations/20261130190000_admin_access.sql`](../../supabase/m
 | Table | anon (feed clients) | authenticated, not an admin | authenticated admin |
 | --- | --- | --- | --- |
 | `postings`, `companies` | read | nothing | read |
-| `scans` | nothing | nothing | read |
+| `scans`, `admin_company_overview` (view) | nothing | nothing | read |
 | `submitted_companies` | nothing | nothing | read, add, update, delete |
 | `admin_users` | nothing | own row only (none) | own row only |
 
