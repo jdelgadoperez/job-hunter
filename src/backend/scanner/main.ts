@@ -1,7 +1,12 @@
 import { applyPendingMigrations } from "@app/backend/apply-migrations";
 import { PostgresScanStore } from "@app/backend/postgres-scan-store";
+import {
+  SubmittedCompaniesSource,
+  submittedCompaniesQuery,
+} from "@app/backend/submitted-companies-source";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-playwright";
+import { LEAD_SOURCES } from "@app/discovery/sources/registry";
 import { formatProgress } from "@app/domain/scan-progress";
 import type { SettingsReader } from "@app/matching/resolve-settings";
 import { errorMessage } from "@app/net/error-message";
@@ -72,6 +77,9 @@ async function main(): Promise<void> {
         sharedViewReader: new PlaywrightSharedViewReader(),
         shareUrl: resolveShareUrl(),
         settings: envSettings,
+        // The shared directory sources, plus companies an operator added through the private admin
+        // view (`submitted_companies`). Last in order, so a directory lead wins a URL collision.
+        sources: [...LEAD_SOURCES, new SubmittedCompaniesSource(submittedCompaniesQuery(sql))],
         budgetMs: crawlBudgetMs,
       },
       onProgress: (event) => console.log(`[scanner] ${formatProgress(event)}`),

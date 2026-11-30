@@ -288,7 +288,9 @@ worker) can run the crawl once for everyone and serve a deduplicated posting fee
 locally. See [`docs/sourcing-backend-exploration.md`](docs/sourcing-backend-exploration.md) and
 [`docs/backend/`](docs/backend/). A scheduled GitHub Action
 ([`.github/workflows/scan-worker.yml`](.github/workflows/scan-worker.yml)) runs the crawl on a 6h
-cron; it stays dormant until a `DATABASE_URL` Actions secret is configured.
+cron; it stays dormant until a `DATABASE_URL` Actions secret is configured. An allowlisted operator
+can read run history and add companies to the shared crawl from a separate admin app; see
+[`docs/backend/admin-access.md`](docs/backend/admin-access.md).
 
 **Possible next steps:** operating/monitoring the hosted worker (it's scheduled but unproven live);
 cloud company submission
