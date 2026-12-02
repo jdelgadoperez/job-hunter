@@ -102,6 +102,8 @@ real browser, no live network.
   `JOB_HUNTER_HOME`), version + update check, setup config.
 - **`web/`** — Vite + React 19 + Tailwind v4 + TanStack Query dashboard. Static build served by the
   Hono server. All data comes from `/api/*` (`web/src/api.ts`).
+  Colours come only from the semantic tokens in `web/src/index.css` (Tailwind slate + blue, matching
+  the admin app); components use the tokens (`bg-surface`, `text-fg`, …), never raw palette classes.
 
 ## Conventions
 
