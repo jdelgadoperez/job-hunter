@@ -31,12 +31,11 @@ enable RLS so the anon key can only read `postings`/`companies`; every write req
 key, which only the worker holds.
 
 To apply the schema **before** the first scan (or to preview a change), the optional
-[`migrate`](../../.github/workflows/migrate.yml) workflow runs `supabase db push` on merge to `main`,
-on **Actions → migrate → Run workflow**, and as a `--dry-run` on PRs. It needs the repo secret
-**`SUPABASE_DB_URL`** — a *session*/direct Postgres connection with DDL rights (Supabase → Project
-Settings → Database → "Session pooler" or the direct connection on **port 5432**, not the transaction
-pooler on 6543). Locally you can run `supabase db push --db-url "<session-connection-string>"`. See the
-"Database schema & migrations" section of [`worker-runbook.md`](./worker-runbook.md) for details.
+[`migrate`](../../.github/workflows/migrate.yml) workflow runs the same migration runner as the worker
+(`npm run migrate`) on merge to `main`, on **Actions → migrate → Run workflow**, and as a dry run on
+PRs. It uses the worker's **`DATABASE_URL`** secret, so there's nothing extra to configure. Locally,
+`DATABASE_URL=… npm run migrate` applies and `npm run migrate -- --dry-run` lists what's pending. See
+the "Database schema & migrations" section of [`worker-runbook.md`](./worker-runbook.md) for details.
 
 ## 3. The feed endpoint (what the client reads)
 

@@ -47,12 +47,11 @@ ordered SQL files that are the **single source of truth**.
   waiting for the cron, trigger a run by hand (**Actions → scan-worker → Run workflow**) or use the
   optional `migrate` workflow below.
 - **`migrate` workflow (optional).** [`.github/workflows/migrate.yml`](../../.github/workflows/migrate.yml)
-  can also apply migrations via `supabase db push` — a `--dry-run` **preview** on PRs that touch
-  `supabase/migrations/**`, and an immediate apply on merge to `main` so you don't wait for the next
-  scan. It needs the repo secret **`SUPABASE_DB_URL`** (a *session*/direct Postgres connection with DDL
-  rights — Supabase → Project Settings → Database → "Session pooler" or the direct connection on **port
-  5432**, *not* the transaction pooler on 6543). It's purely a convenience: leave the secret unset and
-  the worker still handles everything.
+  applies migrations without a crawl: a dry-run **preview** on PRs that touch `supabase/migrations/**`,
+  an immediate apply on merge to `main`, and **Actions → migrate → Run workflow** on demand. It runs
+  `npm run migrate` (`src/backend/migrate-main.ts`), the same runner the worker uses on startup, with
+  the same **`DATABASE_URL`** secret, so it needs no extra setup. It's purely a convenience: the worker
+  still handles everything on its next run.
 
 **Authoring a migration:** `supabase migration new <name>` → edit the generated
 `supabase/migrations/<timestamp>_<name>.sql` → open a PR. It applies on the next worker run after merge

@@ -1,6 +1,11 @@
 import type { Sql } from "postgres";
 import { describe, expect, test } from "vitest";
-import { applyPendingMigrations, loadMigrations, type Migration } from "./apply-migrations";
+import {
+  applyPendingMigrations,
+  listPendingMigrations,
+  loadMigrations,
+  type Migration,
+} from "./apply-migrations";
 
 /**
  * Fake of porsager's `sql` for the applier: the tagged template answers the ledger SELECT and records
@@ -76,6 +81,22 @@ describe("applyPendingMigrations", () => {
     expect(applied).toEqual([]);
     expect(events.ranSql).toEqual([]);
     expect(logged[0]).toMatch(/could not read the migration ledger/);
+  });
+});
+
+describe("listPendingMigrations", () => {
+  test("returns the unrecorded migrations without applying anything", async () => {
+    const { sql, events } = fakeSql(["20260627222515"]);
+    const pending = await listPendingMigrations(sql, MIGRATIONS);
+
+    expect(pending.map((m) => m.version)).toEqual(["20260706023908"]);
+    expect(events.ranSql).toEqual([]);
+    expect(events.recorded).toEqual([]);
+  });
+
+  test("throws when the ledger can't be read", async () => {
+    const { sql } = fakeSql([], new Error("permission denied for schema supabase_migrations"));
+    await expect(listPendingMigrations(sql, MIGRATIONS)).rejects.toThrow(/permission denied/);
   });
 });
 
