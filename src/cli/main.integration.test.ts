@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JobPosting, SkillProfile, Warning } from "@app/domain/types";
@@ -13,6 +13,7 @@ import type { SignalTarget } from "./signals";
 // Holder mutated per-test and read by the hoisted mock factories below.
 const h = vi.hoisted(() => ({
   dbPath: ":memory:",
+  dataDir: "",
   postings: [] as JobPosting[],
   warnings: [] as Warning[],
   resumeText: "Experienced with TypeScript and React.",
@@ -28,6 +29,8 @@ vi.mock("@app/runtime/paths", () => ({
   ensureDataDir: () => {},
   resolveDbPath: () => h.dbPath,
   resolveDocsDir: () => `${h.dbPath}.docs`,
+  // Scans write a run log under `<data dir>/logs`; keep it in the temp dir, never the real home.
+  resolveDataDir: () => h.dataDir,
 }));
 
 // Stub discovery so `scan` runs fully offline (no browser, no network).
@@ -97,6 +100,7 @@ function stderrLogged(): string {
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), "job-hunter-cli-"));
   h.dbPath = join(tmp, "test.db");
+  h.dataDir = tmp;
   h.postings = [];
   h.warnings = [];
   h.discoverGate = null;
@@ -392,6 +396,39 @@ describe("scan command signal handling", () => {
 
     repo.close();
     disposeSpy.mockRestore();
+  });
+
+  // Shares this block's scan helpers.
+  describe("scan run log", () => {
+    it("writes the run's progress and warnings to a log under the data dir", async () => {
+      seedProfileForScan();
+      h.postings = [posting("1")];
+      h.warnings = [
+        { source: "Genesys", message: "unexpected status 429", careersUrl: "https://g.example" },
+      ];
+      const disposeSpy = vi
+        .spyOn(PlaywrightRenderer.prototype, "dispose")
+        .mockResolvedValue(undefined);
+      const repo = openDb();
+
+      await runScanCommand(
+        repo,
+        () => {},
+        { retryFailed: false, all: false },
+        quietDiagnostics(),
+        fakeSignals(),
+      );
+
+      const logs = readdirSync(join(tmp, "logs"));
+      expect(logs).toHaveLength(1);
+      const text = readFileSync(join(tmp, "logs", logs[0] as string), "utf8");
+      expect(text).toContain("(scope: incremental)");
+      expect(text).toContain("! [Genesys] unexpected status 429 — https://g.example");
+      expect(text).toContain("scan finished: 1 posting(s), 1 warning(s)");
+
+      repo.close();
+      disposeSpy.mockRestore();
+    });
   });
 });
 
