@@ -29,6 +29,7 @@ import { PlaywrightRenderer } from "@app/net/playwright-renderer";
 import { readResumeText } from "@app/profile/read-resume";
 import { checkNodeVersion } from "@app/runtime/node-version";
 import { ensureDataDir, resolveDbPath, resolveDocsDir } from "@app/runtime/paths";
+import { startScanLog } from "@app/runtime/scan-log";
 import { getVersion } from "@app/runtime/version";
 import { startServer } from "@app/server/serve";
 import { Repository } from "@app/storage/repository";
@@ -118,6 +119,8 @@ export async function runScanCommand(
     process.exit(130);
   }, signals);
 
+  // Keep a plain-text log of this run (and the previous few) under the data dir to learn from.
+  const scanLog = startScanLog({ scope: scanScope });
   try {
     diagnostics.debug("scan", `scope=${scanScope} tracked=${trackedCompanies.length}`);
     const result = await runScan(
@@ -130,7 +133,10 @@ export async function runScanCommand(
         ...(freshnessHours !== undefined ? { freshnessHours } : {}),
         // Live status so a scan is never silent: directory read, per-company, scoring.
         // Dimmed as secondary chatter — the final summary stands out in full color.
-        onProgress: (event) => diagnostics.diag(style.dim(formatProgress(event))),
+        onProgress: (event) => {
+          scanLog.progress(event);
+          diagnostics.diag(style.dim(formatProgress(event)));
+        },
         discoverDeps: {
           fetcher,
           renderer,
@@ -141,9 +147,12 @@ export async function runScanCommand(
           ...(sources ? { sources } : {}),
         },
       },
-      // The summary line is already emitted via onProgress; keep the logger quiet to avoid dupes.
-      () => {},
+      // The summary line is already emitted via onProgress; keep the terminal quiet to avoid dupes,
+      // but keep the logger's lines (e.g. per-posting scoring failures) in the run log.
+      (message) => scanLog.message(message),
     );
+    scanLog.warnings(result.warnings);
+    scanLog.finish({ count: result.count, warnings: result.warnings.length });
     diagnostics.debug("scan", `warnings=${result.warnings.length}`);
     // Surface discovery warnings after the summary.
     for (const warning of result.warnings) {
@@ -151,7 +160,11 @@ export async function runScanCommand(
     }
     // Last line on screen, and only after a scan that ran to completion. Unstyled so the bare
     // URL stays clean for terminal link detection.
+    if (scanLog.path) diagnostics.diag(style.dim(`Run log: ${scanLog.path}`));
     diagnostics.diag("If this helped: https://ko-fi.com/jessdp");
+  } catch (error) {
+    scanLog.fail(error);
+    throw error;
   } finally {
     disposeShutdown();
   }

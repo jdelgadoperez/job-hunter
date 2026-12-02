@@ -4,10 +4,12 @@ import { resolvePostingFeed } from "@app/discovery/feed/resolve-feed";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-playwright";
 import { formatProgress } from "@app/domain/scan-progress";
+import type { Warning } from "@app/domain/types";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import { resolveScanFreshnessHours, settingsWithEnvKey } from "@app/matching/resolve-settings";
 import { HttpFetcher } from "@app/net/fetcher";
 import { PlaywrightRenderer } from "@app/net/playwright-renderer";
+import { type ScanLog, startScanLog } from "@app/runtime/scan-log";
 import type { Repository } from "@app/storage/repository";
 import type { ScanRunner } from "./types";
 
@@ -31,35 +33,41 @@ export function createScanRunner(repo: Repository) {
       const feed = resolvePostingFeed(repo, fetcher);
       const settings = settingsWithEnvKey(repo);
 
-      const result = await runScan(
-        {
-          repo,
-          profile,
-          scorer,
-          ...(feed ? { feed } : {}),
-          scope,
-          // An incremental scan skips companies re-crawled within the freshness window; a full scan
-          // re-crawls everything, so the window doesn't apply.
-          ...(scope === "incremental"
-            ? { freshnessHours: resolveScanFreshnessHours(settings) }
-            : {}),
-          // Update the job status snapshot AND echo each step to the server console, so progress is
-          // followable in the `serve`/`dev` terminal (not just the dashboard).
-          onProgress: (event) => {
-            onProgress(event);
-            console.log(`${style.dim("[scan]")} ${formatProgress(event)}`);
+      const result = await withScanLog(scope, (scanLog) =>
+        runScan(
+          {
+            repo,
+            profile,
+            scorer,
+            ...(feed ? { feed } : {}),
+            scope,
+            // An incremental scan skips companies re-crawled within the freshness window; a full scan
+            // re-crawls everything, so the window doesn't apply.
+            ...(scope === "incremental"
+              ? { freshnessHours: resolveScanFreshnessHours(settings) }
+              : {}),
+            // Update the job status snapshot AND echo each step to the server console, so progress is
+            // followable in the `serve`/`dev` terminal (not just the dashboard).
+            onProgress: (event) => {
+              onProgress(event);
+              scanLog.progress(event);
+              console.log(`${style.dim("[scan]")} ${formatProgress(event)}`);
+            },
+            discoverDeps: {
+              fetcher,
+              renderer: new PlaywrightRenderer(),
+              sharedViewReader: new PlaywrightSharedViewReader(),
+              shareUrl: resolveShareUrl(),
+              trackedCompanies: repo.listTrackedCompanies(),
+              settings,
+            },
           },
-          discoverDeps: {
-            fetcher,
-            renderer: new PlaywrightRenderer(),
-            sharedViewReader: new PlaywrightSharedViewReader(),
-            shareUrl: resolveShareUrl(),
-            trackedCompanies: repo.listTrackedCompanies(),
-            settings,
+          // Discovery warnings still reach the console for visibility.
+          (message) => {
+            scanLog.message(message);
+            console.log(`${style.dim("[scan]")} ${message}`);
           },
-        },
-        // Discovery warnings still reach the console for visibility.
-        (message) => console.log(`${style.dim("[scan]")} ${message}`),
+        ),
       );
 
       return { count: result.count, warnings: result.warnings };
@@ -86,33 +94,60 @@ export function createRetryFailedScanRunner(repo: Repository): ScanRunner {
     const fetcher = new HttpFetcher();
     const feed = resolvePostingFeed(repo, fetcher);
 
-    const result = await runScan(
-      {
-        repo,
-        profile,
-        scorer,
-        ...(feed ? { feed } : {}),
-        scope: "retry",
-        onProgress: (event) => {
-          onProgress(event);
-          console.log(`${style.dim("[scan]")} ${formatProgress(event)}`);
+    const result = await withScanLog("retry", (scanLog) =>
+      runScan(
+        {
+          repo,
+          profile,
+          scorer,
+          ...(feed ? { feed } : {}),
+          scope: "retry",
+          onProgress: (event) => {
+            onProgress(event);
+            scanLog.progress(event);
+            console.log(`${style.dim("[scan]")} ${formatProgress(event)}`);
+          },
+          discoverDeps: {
+            fetcher,
+            renderer: new PlaywrightRenderer(),
+            sharedViewReader: new PlaywrightSharedViewReader(),
+            shareUrl: resolveShareUrl(),
+            trackedCompanies: needsAttention.map((c) => ({
+              careersUrl: c.careersUrl,
+              name: c.company,
+            })),
+            sources: [],
+            settings: settingsWithEnvKey(repo),
+          },
         },
-        discoverDeps: {
-          fetcher,
-          renderer: new PlaywrightRenderer(),
-          sharedViewReader: new PlaywrightSharedViewReader(),
-          shareUrl: resolveShareUrl(),
-          trackedCompanies: needsAttention.map((c) => ({
-            careersUrl: c.careersUrl,
-            name: c.company,
-          })),
-          sources: [],
-          settings: settingsWithEnvKey(repo),
+        (message) => {
+          scanLog.message(message);
+          console.log(`${style.dim("[scan]")} ${message}`);
         },
-      },
-      (message) => console.log(`${style.dim("[scan]")} ${message}`),
+      ),
     );
 
     return { count: result.count, warnings: result.warnings };
   };
+}
+
+/**
+ * Run a scan with a run log under `<data dir>/logs` (the newest few are kept): records the outcome
+ * and every warning on success, or the error on failure (which is re-thrown for the job manager).
+ */
+async function withScanLog<T extends { count: number; warnings: Warning[] }>(
+  scope: string,
+  run: (scanLog: ScanLog) => Promise<T>,
+): Promise<T> {
+  const scanLog = startScanLog({ scope });
+  try {
+    const result = await run(scanLog);
+    scanLog.warnings(result.warnings);
+    scanLog.finish({ count: result.count, warnings: result.warnings.length });
+    if (scanLog.path) console.log(`${style.dim("[scan]")} Run log: ${scanLog.path}`);
+    return result;
+  } catch (error) {
+    scanLog.fail(error);
+    throw error;
+  }
 }
