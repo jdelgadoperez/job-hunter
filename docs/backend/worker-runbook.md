@@ -16,10 +16,14 @@ Run it where a real browser is available — a container or a CI runner with the
 
 ## Environment
 
+The worker runs only **shared** lead sources (stillhiring.today, Remotive, and companies an admin
+added to `submitted_companies`; see [`admin-access.md`](admin-access.md)). Personal sources such as
+The Muse (`LeadSource.personal`) are dropped by `runScannerOnce`, so their leads never reach the
+public feed; they run on each user's own local scans instead.
+
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Service-role Postgres connection (writes bypass RLS). From Supabase → Project Settings → Database. **Secret.** |
-| `JOB_HUNTER_THE_MUSE_API_KEY` | no | Enables The Muse lead source; omit to skip it. |
 | `JOB_HUNTER_SCAN_BUDGET_MS` | no | Wall-clock budget for the crawl (default 25 min). When reached, the crawl stops and the worker persists a partial feed instead of overrunning the job timeout. Keep it below the scheduler's timeout. |
 | `JOB_HUNTER_POSTING_RETENTION_DAYS` | no | Days to keep an expired posting before the worker deletes it (default 30; `0` disables). Expired rows are never served by the feed but hold most of the database's size, so pruning keeps the hosted DB under its storage quota. A pruned posting that reappears is simply re-inserted. |
 | `PLAYWRIGHT_BROWSERS_PATH` | env-specific | Where Chromium is installed (set by the base image). |
@@ -71,7 +75,6 @@ crawls never overlap.
 | Secret | Required | Value |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Service-role Postgres connection string (Supabase → Project Settings → Database). |
-| `THE_MUSE_API_KEY` | no | The Muse API key, to enable that lead source. |
 
 Until `DATABASE_URL` is set the scheduled run exits 1 with a clear message (it does nothing
 destructive). Trigger a first run by hand from the Actions tab (`Run workflow`) once the secret is in
@@ -125,13 +128,8 @@ Common, benign warnings:
   trace again (no `[scanner] done:` line, "Worker did not finish" in the run summary), treat it as a
   new escaped-rejection bug of this class, not a transient network blip.
 
-## Idea: a private run-history admin view (not built)
+## Admin access
 
-Today run visibility is per-run: the GitHub summary page for the latest run, plus whatever's in the
-raw logs. A lightweight future enhancement would be a **simple, owner-only admin page** that lists the
-last several scans (e.g. ~5) — each with its timestamp, posting count, directory diff, expiries, and
-warning count — so runs can be reviewed at a glance without opening GitHub. The data already exists:
-each run writes a row to the `scans` table via `PostgresScanStore`, so this is mostly a read-only query
-+ a small page, not new plumbing. It should load **separately from the main dashboard** (its own
-route/build, gated to the operator) since it's an admin concern, not a user-facing feature, and must
-stay read-only over public scan metadata. Captured here as a note, not a committed plan.
+Run history (`scans`) and companies are readable by an allowlisted operator, who can also add
+companies for the worker to crawl (`submitted_companies`). That is meant for a separate, private admin
+app, kept apart from the main dashboard. See [`admin-access.md`](admin-access.md).

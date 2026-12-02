@@ -201,8 +201,9 @@ and opens a React dashboard in your browser. It has six tabs:
   directory plus your tracked list), with how each is scanned (Greenhouse, Lever, Ashby, Workday,
   a rendered web page, or not scanned), its open roles, when it was last checked, and whether it is
   failing. Search it, or filter to tracked, failing, or not-scanned companies.
-- **Settings** — your Anthropic API key, scorer model, home country, scan-freshness window, and
-  optional extra feed sources. Secret keys are write-only.
+- **Settings** — your Anthropic API key, scorer model (pick Claude Sonnet 5.5, Haiku 5.5 or
+  Opus 5.5 from the list, or choose "Other model…" and type any model ID), home country,
+  scan-freshness window, and optional extra feed sources. Secret keys are write-only.
 
 For the full walkthrough of every tab, see the
 **[Using the Dashboard](https://github.com/jdelgadoperez/job-hunter/wiki/Using-the-Dashboard)** guide.
@@ -273,7 +274,8 @@ pipeline (`scan`, `score`, `config`, `list`, `profile`, `track`, `app`, with col
 help) — plus incremental scans with directory diffing and posting expiry, per-posting liveness
 re-checks, and smooth in-place updates. Scanning is split into a free `scan` and a budget-aware
 `score` (offline-score gate → batch Claude triage → concurrent deep score). Discovery fans out over
-multiple lead sources (stillhiring.today, Remotive, and the key-gated The Muse) and resolves 11 ATS
+multiple lead sources (stillhiring.today, Remotive, and The Muse, which runs on your local scans only
+and is never published to the hosted feed) and resolves 11 ATS
 platforms (Greenhouse, Lever, Ashby, Workday, Rippling, Recruitee, SmartRecruiters, BambooHR, UKG,
 Breezy, Workable) with a JSON-LD / browser fallback. The lead-source architecture — and how to add a
 new one — is documented in [`docs/career-page-resources.md`](docs/career-page-resources.md); Claude
@@ -286,7 +288,9 @@ worker) can run the crawl once for everyone and serve a deduplicated posting fee
 locally. See [`docs/sourcing-backend-exploration.md`](docs/sourcing-backend-exploration.md) and
 [`docs/backend/`](docs/backend/). A scheduled GitHub Action
 ([`.github/workflows/scan-worker.yml`](.github/workflows/scan-worker.yml)) runs the crawl on a 6h
-cron; it stays dormant until a `DATABASE_URL` Actions secret is configured.
+cron; it stays dormant until a `DATABASE_URL` Actions secret is configured. An allowlisted operator
+can read run history and add companies to the shared crawl from a separate admin app; see
+[`docs/backend/admin-access.md`](docs/backend/admin-access.md).
 
 **Possible next steps:** operating/monitoring the hosted worker (it's scheduled but unproven live);
 cloud company submission
@@ -312,7 +316,7 @@ Opt-in, network-bound checks (excluded from CI):
 
 ```bash
 npm run smoke:airtable    # read the live Airtable share (WRITE_FIXTURE=1 to refresh the fixture)
-npm run smoke:scorer      # exercise the live Claude scorer (needs ANTHROPIC_API_KEY)
+npm run smoke:scorer      # exercise the live Claude scorer (ANTHROPIC_API_KEY, or the key saved in Settings)
 npm run smoke:scan        # a full live scan against a throwaway database
 npm run smoke:postgres    # exercise the hosted Postgres store (needs DATABASE_URL)
 ```
