@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.10.0...job-hunter-v0.11.0) (2026-12-02)
+
+
+### Features
+
+* **scan:** keep a run log of the last 5 scans ([#188](https://github.com/jdelgadoperez/job-hunter/issues/188)) ([4ccde3c](https://github.com/jdelgadoperez/job-hunter/commit/4ccde3ce8c146e08cc973db411e4307d110f57e2))
+
 ## [0.10.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.9.0...job-hunter-v0.10.0) (2026-12-02)
 
 
