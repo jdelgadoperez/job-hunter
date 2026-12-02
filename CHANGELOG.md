@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.10.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.9.0...job-hunter-v0.10.0) (2026-12-02)
+
+
+### Features
+
+* **backend:** admin access and submitted companies for the hosted crawl ([#183](https://github.com/jdelgadoperez/job-hunter/issues/183)) ([9abf138](https://github.com/jdelgadoperez/job-hunter/commit/9abf138a915aab6f53811a2b7927bd17ff1a21b3))
+* **backend:** optional website on submitted companies for admin logos ([#184](https://github.com/jdelgadoperez/job-hunter/issues/184)) ([9b89d36](https://github.com/jdelgadoperez/job-hunter/commit/9b89d36dac5e0409d2f453614f5a0e419f962b1e))
+* **scoring:** default the scorer to Claude Sonnet 5.5 ([#180](https://github.com/jdelgadoperez/job-hunter/issues/180)) ([dfa4d38](https://github.com/jdelgadoperez/job-hunter/commit/dfa4d38e514e5949737118f7fa9fb91e904704df))
+* **settings:** scorer model picker, plus readable scan failures in Needs attention ([#181](https://github.com/jdelgadoperez/job-hunter/issues/181)) ([83c2323](https://github.com/jdelgadoperez/job-hunter/commit/83c2323abe352e63b6b7cdce63ec3331c01621db))
+* **sources:** run The Muse keyless and keep it out of the hosted feed ([#182](https://github.com/jdelgadoperez/job-hunter/issues/182)) ([0e9fa99](https://github.com/jdelgadoperez/job-hunter/commit/0e9fa998f00b9f583e00c50bd15854bb39a9bb57))
+* **web:** redesign the dashboard and add an All companies view ([#178](https://github.com/jdelgadoperez/job-hunter/issues/178)) ([4505e39](https://github.com/jdelgadoperez/job-hunter/commit/4505e39adc6a5ef5211dcac68c4fc5eb92175ef6))
+
+
+### Dependencies
+
+* **deps-dev:** bump @testing-library/dom from 10.4.1 to 10.4.2 ([#177](https://github.com/jdelgadoperez/job-hunter/issues/177)) ([e45f800](https://github.com/jdelgadoperez/job-hunter/commit/e45f80095e1baa08063f3ce642da6d1e6b5adf8b))
+* **deps-dev:** bump tailwindcss from 4.3.2 to 4.3.5 ([#176](https://github.com/jdelgadoperez/job-hunter/issues/176)) ([51dcec8](https://github.com/jdelgadoperez/job-hunter/commit/51dcec8898f064539b2f693dd05b86ec65b8c771))
+* **deps:** bump amannn/action-semantic-pull-request ([#175](https://github.com/jdelgadoperez/job-hunter/issues/175)) ([8e94ab3](https://github.com/jdelgadoperez/job-hunter/commit/8e94ab31f73433fe87ba26b91b547cb7f49e5041))
+
 ## [0.9.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.8.0...job-hunter-v0.9.0) (2026-11-21)
 
 
