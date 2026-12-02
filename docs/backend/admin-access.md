@@ -23,9 +23,10 @@ The worker connects with the service role, which bypasses RLS, and is unaffected
 `submitted_companies` holds careers pages added by an admin. On each run the worker reads the
 `active` rows as one more lead source (`src/backend/submitted-companies-source.ts`), after the shared
 directory sources. They go through the same ATS resolution, SSRF guard and unscrapable-host skip as
-any other lead, and their postings land in the public feed. Set `status = 'paused'` to stop crawling
-one without deleting it. A new row is picked up on the next worker run (daily, or **Actions →
-scan-worker → Run workflow**).
+any other lead, and their postings land in the public feed. An optional `website` column holds the
+company's own site, which the admin app uses for the logo (display only; the worker never reads it).
+Set `status = 'paused'` to stop crawling one without deleting it. A new row is picked up on the next
+worker run (daily, or **Actions → scan-worker → Run workflow**).
 
 ## Setup (once, in the Supabase dashboard)
 

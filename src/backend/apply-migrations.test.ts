@@ -88,6 +88,7 @@ describe("loadMigrations", () => {
       "20260706023908",
       "20261107150000",
       "20261130190000",
+      "20261202140000",
     ]);
     // Each carries real SQL (the applier runs `sql` verbatim).
     expect(migrations.every((m) => m.sql.length > 0)).toBe(true);
