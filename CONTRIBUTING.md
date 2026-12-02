@@ -85,7 +85,9 @@ rather than lowering the floor.
   the next version (`feat:` → minor, `fix:` → patch). The bot opens a "release" PR; merging it tags
   and publishes the GitHub Release. This is the reason the commit format is enforced above.
 - **Dependencies are updated by Dependabot** (weekly, for npm packages and GitHub Actions). Its PRs
-  use `chore(deps):` / `chore(deps-dev):` prefixes and don't trigger a release on their own.
+  use `chore(deps):` / `chore(deps-dev):` prefixes and don't trigger a release on their own, but
+  they're listed under "Dependencies" in the next release's changelog (`changelog-sections` in
+  `release-please-config.json`). Other `chore:` commits stay out of the changelog.
 - **GitHub Actions are pinned to commit SHAs** in `.github/workflows/`, with the version in a
   trailing `# vX.Y.Z` comment. This is a deliberate supply-chain safeguard — don't "simplify" a
   pinned SHA back to a floating tag (`@v4`). Dependabot advances the SHA and the comment together.
