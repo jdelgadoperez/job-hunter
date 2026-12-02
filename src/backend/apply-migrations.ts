@@ -29,6 +29,21 @@ export function loadMigrations(dir: string = MIGRATIONS_DIR): Migration[] {
 }
 
 /**
+ * The committed migrations not yet recorded in Supabase's migration ledger, in version order. Throws
+ * if the ledger can't be read, so a caller can decide whether that's fatal (the `migrate` CLI) or
+ * skippable (the worker's startup self-heal).
+ */
+export async function listPendingMigrations(
+  sql: Sql,
+  migrations: Migration[] = loadMigrations(),
+): Promise<Migration[]> {
+  const rows = await sql<{ version: string }[]>`
+    SELECT version FROM supabase_migrations.schema_migrations`;
+  const applied = new Set(rows.map((row) => row.version));
+  return migrations.filter((m) => !applied.has(m.version));
+}
+
+/**
  * Self-heal the database: apply every migration not yet recorded in Supabase's migration ledger, in
  * version order, each in its own transaction, and record it so the ledger stays compatible with
  * `supabase db push` (both key off `version`). Runs on worker startup — so a fresh, rebuilt, or
@@ -45,14 +60,10 @@ export async function applyPendingMigrations(
   sql: Sql,
   opts: { migrations?: Migration[]; log?: (message: string) => void } = {},
 ): Promise<string[]> {
-  const migrations = opts.migrations ?? loadMigrations();
   const log = opts.log ?? console.log;
-
-  let appliedVersions: Set<string>;
+  let pending: Migration[];
   try {
-    const rows = await sql<{ version: string }[]>`
-      SELECT version FROM supabase_migrations.schema_migrations`;
-    appliedVersions = new Set(rows.map((row) => row.version));
+    pending = await listPendingMigrations(sql, opts.migrations);
   } catch (error) {
     log(
       `[scanner] could not read the migration ledger (${errorMessage(error)}); ` +
@@ -60,8 +71,6 @@ export async function applyPendingMigrations(
     );
     return [];
   }
-
-  const pending = migrations.filter((m) => !appliedVersions.has(m.version));
   for (const migration of pending) {
     await sql.begin(async (tx) => {
       await tx.unsafe(migration.sql);

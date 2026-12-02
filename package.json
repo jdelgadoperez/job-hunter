@@ -35,6 +35,7 @@
     "smoke:scan": "node --import tsx scripts/smoke-scan.ts",
     "smoke:advisor": "node --import tsx scripts/smoke-advisor.ts",
     "scan:worker": "node --import tsx src/backend/scanner/main.ts",
+    "migrate": "node --import tsx src/backend/migrate-main.ts",
     "analyze:directory": "node --import tsx scripts/analyze-directory.ts",
     "analyze:custom-domains": "node --import tsx scripts/probe-custom-domains.ts",
     "analyze:unscrapable": "node --import tsx scripts/probe-unscrapable.ts",

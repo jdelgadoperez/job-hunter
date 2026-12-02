@@ -46,6 +46,8 @@ export default defineConfig({
         // Worker entrypoint: real browser + live Postgres, run via `npm run scan:worker`.
         // The orchestration (`runScannerOnce`) IS unit-tested.
         "src/backend/scanner/main.ts",
+        // `npm run migrate` entrypoint: live Postgres. The runner (`apply-migrations.ts`) IS unit-tested.
+        "src/backend/migrate-main.ts",
         // Shells out to git + network for the update check; pure logic lives in version.ts.
         "src/runtime/update-check.ts",
         // Server listener + real scan pipeline: bind a port / launch a browser / hit the
