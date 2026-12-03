@@ -264,7 +264,8 @@ Application documents that aren't notes (PDFs, images, diagrams) live next to it
 folder. Back up both together.
 
 Each scan (CLI or dashboard) also writes a plain-text run log to a `logs/` folder next to it, with
-progress, every warning and its careers URL, and the outcome. Only the 5 most recent runs are kept.
+progress, every warning and its careers URL, and the outcome. Only the 5 most recent runs are kept,
+and new logs are readable only by you.
 The CLI prints the log's path at the end of a scan.
 
 Override the location with the `JOB_HUNTER_HOME` environment variable.

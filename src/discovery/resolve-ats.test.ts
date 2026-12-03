@@ -19,6 +19,10 @@ describe("resolveAts", () => {
     expect(resolved?.connector.source).toBe("greenhouse");
     expect(resolved?.boardToken).toBe("cribl");
     expect(resolveAts("https://boards.greenhouse.io/embed/job_board")).toBeNull();
+    // A query value could otherwise rewrite the API path to a different board.
+    expect(
+      resolveAts("https://job-boards.greenhouse.io/embed/job_board?for=../../v1/boards/other"),
+    ).toBeNull();
   });
 
   it("detects Lever", () => {
