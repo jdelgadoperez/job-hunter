@@ -1,5 +1,6 @@
 import type { JobPosting } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
+import type { DescriptionCache } from "../description-cache";
 
 /**
  * Outcome of a connector fetch. Distinguishing `ok: false` (the feed could not be
@@ -17,5 +18,18 @@ export type ConnectorResult = { ok: true; postings: JobPosting[] } | { ok: false
  */
 export interface AtsConnector {
   readonly source: string;
-  fetchPostings(boardToken: string, fetcher: Fetcher): Promise<ConnectorResult>;
+  fetchPostings(
+    boardToken: string,
+    fetcher: Fetcher,
+    context?: ConnectorContext,
+  ): Promise<ConnectorResult>;
 }
+
+/** Optional per-scan collaborators a connector may use. All are optional; connectors that don't
+ *  need them ignore the argument. */
+export type ConnectorContext = {
+  /** Cached job descriptions (Workday reuses them instead of refetching unchanged jobs). */
+  descriptionCache?: DescriptionCache;
+  /** Clock for cache ages; defaults to `new Date()`. */
+  now?: () => Date;
+};

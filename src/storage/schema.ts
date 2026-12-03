@@ -129,6 +129,16 @@ CREATE TABLE IF NOT EXISTS application_notes (
   content TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Job descriptions fetched from per-job detail endpoints (Workday), keyed by job URL, so unchanged
+-- jobs aren't refetched every scan. See src/discovery/description-cache.ts.
+CREATE TABLE IF NOT EXISTS description_cache (
+  url TEXT PRIMARY KEY,
+  fingerprint TEXT NOT NULL,
+  description TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_description_cache_fetched_at ON description_cache(fetched_at);
 `;
 
 // Indexes for the hot read/scan paths. Created in `migrate()` *after* the column ALTERs, because

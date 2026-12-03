@@ -1,4 +1,10 @@
 import { makeCompanyId } from "@app/discovery/company-id";
+import {
+  type CachedDescription,
+  type CachedDescriptionEntry,
+  DESCRIPTION_CACHE_PRUNE_DAYS,
+  type DescriptionCache,
+} from "@app/discovery/description-cache";
 import type { DirectoryDiff, ScanScope, ScanStore } from "@app/discovery/scan-store";
 import type { JobPosting } from "@app/domain/types";
 import type { CompanyRef } from "@app/storage/repository";
@@ -34,7 +40,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
  * coerced with `Number`. SQL execution is validated by the opt-in `smoke:postgres` script, not unit
  * tests; the pure row mapping is unit-tested in `postgres-mappers.test.ts`.
  */
-export class PostgresScanStore implements ScanStore {
+export class PostgresScanStore implements ScanStore, DescriptionCache {
   constructor(private readonly sql: Sql) {}
 
   async startScan(kind: ScanScope = "full"): Promise<number> {
@@ -221,6 +227,45 @@ export class PostgresScanStore implements ScanStore {
    * being pruned is simply re-inserted as new by the next upsert. `retentionDays <= 0` disables
    * pruning. Returns the number of rows deleted. Worker-only, so not part of `ScanStore`.
    */
+  /** `DescriptionCache`: cached job descriptions for the given job URLs, in one query. */
+  async getDescriptions(urls: readonly string[]): Promise<Map<string, CachedDescription>> {
+    const found = new Map<string, CachedDescription>();
+    if (urls.length === 0) return found;
+    const rows = await this.sql<
+      { url: string; fingerprint: string; description: string; fetched_at: Date | string }[]
+    >`SELECT url, fingerprint, description, fetched_at FROM description_cache
+      WHERE url = ANY(${this.sql.array([...urls])})`;
+    for (const row of rows) {
+      found.set(row.url, {
+        fingerprint: row.fingerprint,
+        description: row.description,
+        fetchedAt: new Date(row.fetched_at),
+      });
+    }
+    return found;
+  }
+
+  /** `DescriptionCache`: upsert entries (chunked multi-row insert) and prune stale ones. */
+  async putDescriptions(entries: readonly CachedDescriptionEntry[]): Promise<void> {
+    for (const part of chunk([...entries], INSERT_CHUNK_SIZE)) {
+      const rows = part.map((e) => ({
+        url: e.url,
+        fingerprint: e.fingerprint,
+        description: e.description,
+        fetched_at: e.fetchedAt.toISOString(),
+      }));
+      await this.sql`
+        INSERT INTO description_cache ${this.sql(rows, "url", "fingerprint", "description", "fetched_at")}
+        ON CONFLICT (url) DO UPDATE SET
+          fingerprint = excluded.fingerprint,
+          description = excluded.description,
+          fetched_at = excluded.fetched_at`;
+    }
+    await this.sql`
+      DELETE FROM description_cache
+      WHERE fetched_at < now() - make_interval(days => ${DESCRIPTION_CACHE_PRUNE_DAYS})`;
+  }
+
   async pruneExpiredPostings(retentionDays: number): Promise<number> {
     if (!(retentionDays > 0)) return 0;
     const result = await this.sql`

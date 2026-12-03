@@ -1,6 +1,11 @@
 import { DocumentStore } from "@app/applications/documents";
 import { ApplicationStore } from "@app/applications/store";
 import { makeCompanyId } from "@app/discovery/company-id";
+import {
+  type CachedDescription,
+  type CachedDescriptionEntry,
+  DESCRIPTION_CACHE_PRUNE_DAYS,
+} from "@app/discovery/description-cache";
 import type { ScanScope } from "@app/discovery/scan-store";
 import { normalizeCareersUrl, normalizeSkill } from "@app/domain/normalize";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
@@ -556,6 +561,46 @@ export class Repository {
       careersUrl: row.careers_url,
       ...(row.name ? { name: row.name } : {}),
     }));
+  }
+
+  /** `DescriptionCache`: cached job descriptions for the given job URLs. */
+  getDescriptions(urls: readonly string[]): Map<string, CachedDescription> {
+    const found = new Map<string, CachedDescription>();
+    const select = this.db.prepare(
+      "SELECT url, fingerprint, description, fetched_at FROM description_cache WHERE url = ?",
+    );
+    for (const url of urls) {
+      const row = select.get(url) as
+        | { url: string; fingerprint: string; description: string; fetched_at: string }
+        | undefined;
+      if (row) {
+        found.set(row.url, {
+          fingerprint: row.fingerprint,
+          description: row.description,
+          fetchedAt: new Date(row.fetched_at),
+        });
+      }
+    }
+    return found;
+  }
+
+  /** `DescriptionCache`: upsert entries and prune ones not refreshed in the prune window. */
+  putDescriptions(entries: readonly CachedDescriptionEntry[]): void {
+    const upsert = this.db.prepare(
+      `INSERT INTO description_cache (url, fingerprint, description, fetched_at)
+       VALUES (@url, @fingerprint, @description, @fetchedAt)
+       ON CONFLICT(url) DO UPDATE SET
+         fingerprint = excluded.fingerprint,
+         description = excluded.description,
+         fetched_at = excluded.fetched_at`,
+    );
+    const cutoff = new Date(Date.now() - DESCRIPTION_CACHE_PRUNE_DAYS * 86_400_000).toISOString();
+    this.db.transaction(() => {
+      for (const e of entries) {
+        upsert.run({ ...e, fetchedAt: e.fetchedAt.toISOString() });
+      }
+      this.db.prepare("DELETE FROM description_cache WHERE fetched_at < ?").run(cutoff);
+    })();
   }
 
   /**

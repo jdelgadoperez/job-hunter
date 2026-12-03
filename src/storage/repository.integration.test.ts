@@ -1304,3 +1304,54 @@ describe("listFreshCompanyUrls", () => {
     }
   });
 });
+
+describe("description cache", () => {
+  const DAY = 86_400_000;
+
+  it("round-trips entries and upserts by URL", () => {
+    const repo = newRepo();
+    const fetchedAt = new Date();
+    repo.putDescriptions([
+      { url: "https://wd.example/a", fingerprint: "A", description: "first", fetchedAt },
+      { url: "https://wd.example/b", fingerprint: "B", description: "second", fetchedAt },
+    ]);
+    repo.putDescriptions([
+      { url: "https://wd.example/a", fingerprint: "A2", description: "edited", fetchedAt },
+    ]);
+
+    const got = repo.getDescriptions([
+      "https://wd.example/a",
+      "https://wd.example/b",
+      "https://wd.example/missing",
+    ]);
+    expect(got.size).toBe(2);
+    expect(got.get("https://wd.example/a")).toEqual({
+      fingerprint: "A2",
+      description: "edited",
+      fetchedAt,
+    });
+    expect(got.get("https://wd.example/b")?.description).toBe("second");
+  });
+
+  it("prunes entries not refreshed within the prune window on write", () => {
+    const repo = newRepo();
+    const now = Date.now();
+    repo.putDescriptions([
+      {
+        url: "https://wd.example/old",
+        fingerprint: "O",
+        description: "gone",
+        fetchedAt: new Date(now - 31 * DAY),
+      },
+      {
+        url: "https://wd.example/recent",
+        fingerprint: "R",
+        description: "kept",
+        fetchedAt: new Date(now - 29 * DAY),
+      },
+    ]);
+
+    const got = repo.getDescriptions(["https://wd.example/old", "https://wd.example/recent"]);
+    expect([...got.keys()]).toEqual(["https://wd.example/recent"]);
+  });
+});

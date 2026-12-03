@@ -1,10 +1,16 @@
 import type { JobPosting } from "@app/domain/types";
 import type { Fetcher, FetchInit } from "@app/net/fetcher";
 import pLimit from "p-limit";
+import {
+  type CachedDescription,
+  type CachedDescriptionEntry,
+  descriptionFingerprint,
+  planDetailFetches,
+} from "../description-cache";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
 import { WorkdayFeed, WorkdayJobDetail } from "./schemas";
-import type { AtsConnector, ConnectorResult } from "./types";
+import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
 
 const PAGE_SIZE = 20;
 const MAX_PAGES = 10; // bound a single company to ~200 roles
@@ -54,32 +60,71 @@ export class WorkdayConnector implements AtsConnector {
 
   // Workday rate-limits by client IP across every tenant; discover() runs Workday companies in their
   // own lane capped at 2, so with DETAIL_CONCURRENCY this bounds in-flight Workday requests to 6.
-  async fetchPostings(careersUrl: string, fetcher: Fetcher): Promise<ConnectorResult> {
+  async fetchPostings(
+    careersUrl: string,
+    fetcher: Fetcher,
+    context: ConnectorContext = {},
+  ): Promise<ConnectorResult> {
     const wd = parseWorkdayUrl(careersUrl);
     if (!wd) return { ok: false, warning: `unrecognized Workday URL: ${careersUrl}` };
 
     const listResult = await this.listJobs(wd, fetcher);
     if (!listResult.ok) return listResult;
 
-    const fetchedAt = new Date();
+    const fetchedAt = context.now?.() ?? new Date();
+    const jobs = listResult.jobs.map((job) => ({
+      ...job,
+      url: new URL(`/${wd.site}${job.externalPath}`, `https://${wd.host}`).href,
+      fingerprint: descriptionFingerprint({ title: job.title, location: job.locationsText }),
+    }));
+
+    // Reuse cached descriptions for unchanged jobs so a scan only pays a detail request for new,
+    // changed, or due-for-refresh jobs. Any cache error degrades to fetching everything.
+    const cache = context.descriptionCache;
+    let cached = new Map<string, CachedDescription>();
+    if (cache) {
+      try {
+        cached = await cache.getDescriptions(jobs.map((job) => job.url));
+      } catch {
+        cached = new Map();
+      }
+    }
+    const plan = planDetailFetches(jobs, cached, fetchedAt);
+
+    const descriptions = new Map(plan.reuse.map(({ job, description }) => [job.url, description]));
+    const fresh: CachedDescriptionEntry[] = [];
     const limit = pLimit(DETAIL_CONCURRENCY);
-    const postings = await Promise.all(
-      listResult.jobs.map((job) =>
+    await Promise.all(
+      plan.fetch.map((job) =>
         limit(async () => {
-          const url = new URL(`/${wd.site}${job.externalPath}`, `https://${wd.host}`).href;
           const description = await this.fetchDescription(wd, job, fetcher);
-          return {
-            id: makePostingId({ company: wd.tenant, title: job.title, url }),
-            company: wd.tenant,
-            title: job.title,
-            url,
-            source: this.source,
-            description,
-            location: job.locationsText,
-            fetchedAt,
-          } satisfies JobPosting;
+          if (description !== undefined) {
+            fresh.push({ url: job.url, fingerprint: job.fingerprint, description, fetchedAt });
+          }
+          descriptions.set(job.url, description ?? fallbackDescription(job));
         }),
       ),
+    );
+    if (cache && fresh.length > 0) {
+      try {
+        await cache.putDescriptions(fresh);
+      } catch {
+        // Best-effort: the postings are still correct, the next scan just refetches.
+      }
+    }
+
+    const postings = jobs.map(
+      (job) =>
+        ({
+          id: makePostingId({ company: wd.tenant, title: job.title, url: job.url }),
+          company: wd.tenant,
+          title: job.title,
+          url: job.url,
+          source: this.source,
+          description: descriptions.get(job.url) ?? fallbackDescription(job),
+          location: job.locationsText,
+          fetchedAt,
+        }) satisfies JobPosting,
     );
 
     return { ok: true, postings };
@@ -124,17 +169,20 @@ export class WorkdayConnector implements AtsConnector {
     return { ok: true, jobs };
   }
 
-  /** Fetch a job's full description from its detail endpoint; fall back to title + location. */
+  /** Fetch a job's full description from its detail endpoint; `undefined` when it can't be read. */
   private async fetchDescription(
     wd: WorkdaySite,
     job: WorkdayJobRef,
     fetcher: Fetcher,
-  ): Promise<string> {
-    const fallback = job.locationsText ? `${job.title} — ${job.locationsText}` : job.title;
+  ): Promise<string | undefined> {
     const detailUrl = `https://${wd.host}/wday/cxs/${wd.tenant}/${wd.site}${job.externalPath}`;
     const result = await fetchFeed(fetcher, detailUrl, WorkdayJobDetail, { headers: UA_HEADERS });
-    if (!result.ok) return fallback;
-    const description = result.data.jobPostingInfo.jobDescription?.trim();
-    return description || fallback;
+    if (!result.ok) return undefined;
+    return result.data.jobPostingInfo.jobDescription?.trim() || undefined;
   }
+}
+
+/** A job's description when its detail can't be read: title + location. Never cached. */
+function fallbackDescription(job: WorkdayJobRef): string {
+  return job.locationsText ? `${job.title} — ${job.locationsText}` : job.title;
 }

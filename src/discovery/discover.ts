@@ -9,6 +9,7 @@ import pLimit from "p-limit";
 import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
 import type { ConnectorResult } from "./connectors/types";
+import type { DescriptionCache } from "./description-cache";
 import { resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
@@ -39,6 +40,9 @@ export type DiscoverDeps = {
   settings: SettingsReader;
   /** Lead sources to run; defaults to the production registry. Injected for tests. */
   sources?: LeadSource[];
+  /** Cached job descriptions, so boards without descriptions in their list feed (Workday) only fetch
+   *  details for new, changed, or due-for-refresh jobs. Backed by the scan's store. */
+  descriptionCache?: DescriptionCache;
   /** Normalized careers URLs to exclude from the retry pass (still attempted on the main pass). */
   skipRetryFor?: Set<string>;
   /** Normalized careers URLs to skip among DIRECTORY leads (an incremental scan's fresh companies).
@@ -216,7 +220,9 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
     const resolved = resolveAts(lead.careersUrl);
     if (resolved) {
-      return resolved.connector.fetchPostings(resolved.boardToken, fetcher);
+      return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
+        ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+      });
     }
     // Hosts we don't scrape (LinkedIn/Indeed/…) would just be a ~30s headless timeout returning
     // nothing — skip the render; they're surfaced for manual review via `skipped`.

@@ -138,6 +138,8 @@ export async function runScanCommand(
           diagnostics.diag(style.dim(formatProgress(event)));
         },
         discoverDeps: {
+          // Reuse cached job descriptions (Workday) so unchanged jobs aren't refetched.
+          descriptionCache: repo,
           fetcher,
           renderer,
           sharedViewReader: new PlaywrightSharedViewReader(),
