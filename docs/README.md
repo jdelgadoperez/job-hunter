@@ -1,0 +1,49 @@
+# docs/
+
+Developer and agent-facing docs: how things work inside, why they were built that way, and how to
+run the hosted backend. For using job-hunter, see the
+[user guide wiki](https://github.com/jdelgadoperez/job-hunter/wiki); for setting up a dev
+environment, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Reference
+
+How the app behaves today.
+
+- [api.md](api.md): the local HTTP API the dashboard reads from.
+- [re-scan-behavior.md](re-scan-behavior.md): what a re-scan does to companies and postings
+  (incremental scans, expiry, revival, directory diffing).
+- [prompt-caching.md](prompt-caching.md): how the `score` step's Anthropic calls are cached, and the
+  cache stats it prints.
+- [career-page-resources.md](career-page-resources.md): lead sources and ATS connectors, what's
+  wired up, and how to add a new one.
+
+## Hosted backend (optional, experimental)
+
+The shared sourcing backend: Supabase Postgres plus a scheduled scanner worker that crawls once and
+serves a public posting feed.
+
+- [backend/supabase-setup.md](backend/supabase-setup.md): standing up the database, roles and RLS.
+- [backend/worker-runbook.md](backend/worker-runbook.md): running and scheduling the worker,
+  migrations.
+- [backend/admin-access.md](backend/admin-access.md): the operator role used by the private admin
+  app.
+
+## Decisions and explorations
+
+- [sourcing-backend-exploration.md](sourcing-backend-exploration.md): why the hosted backend looks
+  the way it does (Supabase vs. Vercel, the Playwright constraint, phases).
+- [advisor-tool-scoring-exploration.md](advisor-tool-scoring-exploration.md): evaluated and rejected
+  the advisor tool for deep-scoring.
+
+## Design history
+
+- [superpowers/specs/](superpowers/specs/): design specs for each feature, dated.
+- [superpowers/plans/](superpowers/plans/): the implementation plans that followed them.
+
+These record intent at the time they were written. The code and the reference docs above win where
+they differ.
+
+## Archive
+
+[archive/](archive/) holds one-off handoff prompts and runbooks that have been superseded. Kept for
+the record; don't follow them.

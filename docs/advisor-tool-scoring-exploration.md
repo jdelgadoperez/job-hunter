@@ -223,7 +223,7 @@ leaves the machine except as today's scoring prompt.
 
 - **Phase 0 — verify (no app code). ✅ Probe built + run — `scripts/smoke-advisor.ts` (`npm run smoke:advisor`).**
   Resolves the structured-output composition question and confirms the exact model pair against a real
-  key. Build instructions were in [`docs/advisor-tool-phase0-handoff.md`](advisor-tool-phase0-handoff.md).
+  key. Build instructions were in [`docs/archive/advisor-tool-phase0-handoff.md`](archive/advisor-tool-phase0-handoff.md).
   **Pre-run findings (from docs + the installed SDK, before the live run):**
   - The SDK exposes both `client.beta.messages.parse` and a dedicated **`betaZodOutputFormat`** helper
     (`@anthropic-ai/sdk/helpers/beta/zod`) — the beta-endpoint mirror of the `zodOutputFormat` +
