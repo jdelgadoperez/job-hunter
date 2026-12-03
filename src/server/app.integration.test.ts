@@ -25,6 +25,8 @@ function fakeScoreResult(overrides: Partial<ScoreResult> = {}): ScoreResult {
       afterCap: 0,
       alreadyScoredSkipped: 0,
       triageTitles: 0,
+      triageDropped: 0,
+      previouslyDropped: 0,
       deepScored: 0,
       remotePenalized: 0,
       locationPenalized: 0,
@@ -534,7 +536,43 @@ describe("settings", () => {
   });
 });
 
+describe("PUT /api/profile/role-keywords", () => {
+  it("replaces the role keywords, normalized and de-duplicated, keeping the skills", async () => {
+    repo.saveProfile(buildProfile({ resumeText: "TypeScript and React" }));
+    const res = await makeApp().request("/api/profile/role-keywords", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ roleKeywords: [" Platform ", "platform", "Site  Reliability", ""] }),
+    });
+    expect(res.status).toBe(200);
+    const saved = repo.getLatestProfile();
+    expect(saved?.roleKeywords).toEqual(["platform", "site reliability"]);
+    expect(saved?.skills).toEqual(expect.arrayContaining(["typescript", "react"]));
+    expect(await json(res)).toEqual(saved);
+  });
+
+  it("rejects a non-string list", async () => {
+    const res = await makeApp().request("/api/profile/role-keywords", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ roleKeywords: [1] }),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
 describe("POST /api/profile", () => {
+  it("keeps the current role keywords when a new resume is uploaded", async () => {
+    repo.saveProfile({ skills: ["go"], roleKeywords: ["platform"], categories: [] });
+    const res = await makeApp().request("/api/profile", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ resumeText: "TypeScript and React." }),
+    });
+    expect(res.status).toBe(200);
+    expect(repo.getLatestProfile()?.roleKeywords).toEqual(["platform"]);
+  });
+
   it("builds a profile from JSON resume text", async () => {
     const res = await makeApp().request("/api/profile", {
       method: "POST",

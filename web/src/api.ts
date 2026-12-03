@@ -96,6 +96,7 @@ export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 const SkillProfileSchema = z.object({
   skills: z.array(z.string()),
   roleKeywords: z.array(z.string()),
+  suggestedRoleKeywords: z.array(z.string()).optional(),
   categories: z.array(z.string()),
   yearsExperience: z.number().optional(),
 });
@@ -369,6 +370,12 @@ export const api = {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ skills }),
+    }),
+  updateRoleKeywords: (roleKeywords: string[]) =>
+    request("/api/profile/role-keywords", SkillProfileSchema, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ roleKeywords }),
     }),
   getSkills: () => request("/api/skills", z.array(SkillSchema)),
   addSkill: (name: string, category?: string) =>

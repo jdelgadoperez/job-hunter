@@ -10,6 +10,8 @@ function outcome(overrides: Partial<ScoreOutcome["counts"]> = {}): ScoreOutcome 
     afterCap: 100,
     alreadyScoredSkipped: 18,
     triageTitles: 82,
+    triageDropped: 0,
+    previouslyDropped: 0,
     deepScored: 0,
     remotePenalized: 0,
     locationPenalized: 0,
@@ -33,7 +35,12 @@ function outcome(overrides: Partial<ScoreOutcome["counts"]> = {}): ScoreOutcome 
 describe("formatScorePlan", () => {
   it("shows the db total, cap, skipped count, and estimated total for a dry run", () => {
     const result = outcome();
-    const text = formatScorePlan(result, { remoteOnly: true, limit: 100, dryRun: true });
+    const text = formatScorePlan(result, {
+      remoteOnly: true,
+      limit: 100,
+      triageLimit: 500,
+      dryRun: true,
+    });
     expect(text).toContain(String(result.counts.inDb));
     expect(text).toContain("100");
     expect(text).toContain("18");
@@ -44,6 +51,7 @@ describe("formatScorePlan", () => {
     const text = formatScorePlan(outcome({ deepScored: 80 }), {
       remoteOnly: false,
       limit: 100,
+      triageLimit: 500,
       dryRun: false,
     });
     expect(text).toContain("80");
@@ -53,6 +61,7 @@ describe("formatScorePlan", () => {
     const text = formatScorePlan(outcome({ remotePenalized: 25 }), {
       remoteOnly: true,
       limit: 100,
+      triageLimit: 500,
       dryRun: false,
     });
     expect(text).toContain("25");
@@ -63,6 +72,7 @@ describe("formatScorePlan", () => {
     const text = formatScorePlan(outcome({ remotePenalized: 0 }), {
       remoteOnly: false,
       limit: 100,
+      triageLimit: 500,
       dryRun: false,
     });
     expect(text).not.toMatch(/non-remote/i);
@@ -72,9 +82,14 @@ describe("formatScorePlan", () => {
     // already-scored postings are dropped BEFORE the limit is applied, so the plan must read as a
     // coherent decreasing funnel (skip, then cap the remainder) rather than cap-then-skip, which
     // implies more postings were considered than actually fit the cap window.
-    const text = formatScorePlan(outcome(), { remoteOnly: false, limit: 100, dryRun: true });
+    const text = formatScorePlan(outcome(), {
+      remoteOnly: false,
+      limit: 100,
+      triageLimit: 500,
+      dryRun: true,
+    });
     const skippedAt = text.indexOf("Already LLM-scored");
-    const cappedAt = text.indexOf("Cap (--limit");
+    const cappedAt = text.indexOf("Triage cap (");
     expect(skippedAt).toBeGreaterThan(-1);
     expect(cappedAt).toBeGreaterThan(-1);
     expect(skippedAt).toBeLessThan(cappedAt);

@@ -55,6 +55,7 @@ import { style } from "./style";
 export type ScoreCliOptions = {
   minHeuristic: number;
   limit: number;
+  triageLimit?: number;
   remoteOnly?: boolean;
   rescore: boolean;
   dryRun: boolean;
@@ -97,8 +98,7 @@ export async function runScanCommand(
     sources = [];
   }
 
-  const dictionary = repo.getSkillDictionary();
-  const scorer = new HeuristicScorer(dictionary.length > 0 ? dictionary : undefined);
+  const scorer = HeuristicScorer.fromCatalog(repo);
 
   const fetcher = new HttpFetcher();
   // Hybrid remote mode when a feed is configured: pull the shared feed + crawl only tracked companies.
@@ -197,7 +197,6 @@ export async function runScoreCommand(
 
   const model = resolveScorerModel(settings, provider);
   diagnostics.debug("score", `model=${model}`);
-  const dictionary = repo.getSkillDictionary();
   const warnings: Warning[] = [];
   const remoteOnly = resolveRemoteOnly(settings, options.remoteOnly);
   const homeCountry = resolveHomeCountry(settings);
@@ -211,7 +210,7 @@ export async function runScoreCommand(
   const usage = new UsageAccumulator();
   const onUsage = (u: Parameters<typeof usage.add>[0]) => usage.add(u);
 
-  const heuristic = new HeuristicScorer(dictionary.length > 0 ? dictionary : undefined);
+  const heuristic = HeuristicScorer.fromCatalog(repo);
   const rawClient = provider.createClient({ apiKey, model, onUsage });
   const abortingScorer = createAbortingScorer({
     client: rawClient,
@@ -234,6 +233,7 @@ export async function runScoreCommand(
     options: {
       minHeuristic: options.minHeuristic,
       limit: options.limit,
+      ...(options.triageLimit !== undefined ? { triageLimit: options.triageLimit } : {}),
       remoteOnly,
       rescore: options.rescore,
       dryRun: options.dryRun,
@@ -255,6 +255,8 @@ export async function runScoreCommand(
       formatScorePlan(outcome, {
         remoteOnly,
         limit: options.limit,
+        // The effective cap: runScoreRun never triages fewer titles than the deep-score limit.
+        triageLimit: Math.max(options.triageLimit ?? options.limit, options.limit),
         dryRun: options.dryRun,
       }),
     );
@@ -369,6 +371,7 @@ export async function main(): Promise<void> {
           {
             minHeuristic: command.minHeuristic,
             limit: command.limit,
+            triageLimit: command.triageLimit,
             ...(command.remoteOnly !== undefined ? { remoteOnly: command.remoteOnly } : {}),
             rescore: command.rescore,
             dryRun: command.dryRun,

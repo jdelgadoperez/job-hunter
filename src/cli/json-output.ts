@@ -44,6 +44,8 @@ export const ScoreOutcomeJsonSchema = z.object({
     afterCap: z.number(),
     alreadyScoredSkipped: z.number(),
     triageTitles: z.number(),
+    triageDropped: z.number(),
+    previouslyDropped: z.number(),
     deepScored: z.number(),
     remotePenalized: z.number(),
     locationPenalized: z.number(),

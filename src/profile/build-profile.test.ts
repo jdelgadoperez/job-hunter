@@ -21,6 +21,16 @@ describe("buildProfile", () => {
     expect(tsCount).toBe(1);
   });
 
+  it("suggests role keywords from resume title lines without applying them", () => {
+    const profile = buildProfile({ resumeText: "Staff Backend Engineer\nTypeScript" });
+    expect(profile.suggestedRoleKeywords).toEqual(["staff", "backend"]);
+    expect(profile.roleKeywords).toEqual([]);
+  });
+
+  it("omits suggestions when the resume has no title lines", () => {
+    expect(buildProfile({ resumeText: "TypeScript" })).not.toHaveProperty("suggestedRoleKeywords");
+  });
+
   it("passes through role keywords and categories", () => {
     const profile = buildProfile({
       roleKeywords: ["Frontend Engineer"],

@@ -1,6 +1,8 @@
 export type SkillProfile = {
   skills: string[];
   roleKeywords: string[];
+  /** Title words suggested from the last uploaded resume (the user picks which become roleKeywords). */
+  suggestedRoleKeywords?: string[];
   categories: string[];
   yearsExperience?: number;
 };

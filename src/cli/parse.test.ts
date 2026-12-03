@@ -1,3 +1,4 @@
+import { DEFAULT_TRIAGE_LIMIT } from "@app/matching/score-defaults";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MIN_HEURISTIC, DEFAULT_SCORE_LIMIT, hasVerboseFlag, parseCli } from "./parse";
 
@@ -274,6 +275,7 @@ describe("score command", () => {
       kind: "score",
       minHeuristic: DEFAULT_MIN_HEURISTIC,
       limit: DEFAULT_SCORE_LIMIT,
+      triageLimit: DEFAULT_TRIAGE_LIMIT,
       rescore: false,
       dryRun: false,
       json: false,
@@ -288,6 +290,8 @@ describe("score command", () => {
         "40",
         "--limit",
         "25",
+        "--triage-limit",
+        "300",
         "--rescore",
         "--dry-run",
         "--remote",
@@ -296,10 +300,18 @@ describe("score command", () => {
       kind: "score",
       minHeuristic: 40,
       limit: 25,
+      triageLimit: 300,
       remoteOnly: true,
       rescore: true,
       dryRun: true,
       json: false,
+    });
+  });
+
+  it("rejects an invalid --triage-limit", () => {
+    expect(parseCli(["score", "--triage-limit", "0"])).toMatchObject({
+      kind: "help",
+      error: expect.stringContaining("--triage-limit"),
     });
   });
 

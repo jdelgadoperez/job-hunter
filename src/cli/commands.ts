@@ -67,9 +67,13 @@ export async function runProfile(
 ): Promise<SkillProfile> {
   const resumeText = await deps.readResume(resumePath);
   const dictionary = deps.repo.getSkillDictionary();
+  // Role keywords and categories aren't in the resume: keep whatever the user already set.
+  const current = deps.repo.getLatestProfile();
   const profile = buildProfile({
     resumeText,
     dictionary: dictionary.length > 0 ? dictionary : undefined,
+    roleKeywords: current?.roleKeywords,
+    categories: current?.categories,
   });
   deps.repo.saveProfile(profile);
   const detected = detectHomeCountry(resumeText, resolveHomeCountry(deps.repo));
@@ -357,7 +361,8 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
     sourced.postings.map((posting) =>
       scoreLimit(async () => {
         try {
-          repo.saveMatchResult(posting.id, await deps.scorer.score(deps.profile, posting));
+          // Heuristic save: never overwrites an AI score or a remembered triage drop.
+          repo.saveHeuristicResult(posting.id, await deps.scorer.score(deps.profile, posting));
         } catch (error) {
           // Failures degrade, never crash: sourcing already committed; a single posting's scoring
           // failure must not abort the scan (mirrors recordScanFailures below).
@@ -462,7 +467,7 @@ function usd(amount: number): string {
 /** A human-readable plan/summary for a `score` run (dry-run preview or post-run report). */
 export function formatScorePlan(
   outcome: ScoreOutcome,
-  opts: { remoteOnly: boolean; limit: number; dryRun: boolean },
+  opts: { remoteOnly: boolean; limit: number; triageLimit: number; dryRun: boolean },
 ): string {
   const { counts, estimate } = outcome;
   const lines = [
@@ -476,12 +481,14 @@ export function formatScorePlan(
         ]
       : []),
     `  Already LLM-scored: ${counts.alreadyScoredSkipped} skipped   (--rescore to re-score)`,
-    `  Cap (--limit ${opts.limit}):   ${counts.afterCap} selected   (of those not yet scored)`,
+    `  Already dropped:    ${counts.previouslyDropped} skipped   (triage rejected them earlier)`,
+    `  Triage cap (${opts.triageLimit}):  ${counts.afterCap} selected   (--triage-limit)`,
     `  Triage:             ${estimate.triageTitles} titles (${estimate.triageBatches} batch(es))   est. ~${usd(estimate.triageUsd)}`,
-    `  Deep-score (max):   ${estimate.deepScores}                 est. ~${usd(estimate.deepScoreUsd)}`,
+    `  Deep-score (max):   ${estimate.deepScores}   (--limit ${opts.limit})   est. ~${usd(estimate.deepScoreUsd)}`,
     `  Estimated total:                          ~${usd(estimate.totalUsd)}`,
   ];
   if (!opts.dryRun) {
+    lines.push(`  Triage dropped:     ${counts.triageDropped}`);
     lines.push(`  Deep-scored:        ${counts.deepScored}`);
     if (outcome.abortedOnLimit) {
       lines.push(style.warn("  ! Stopped early — provider usage limit reached."));
