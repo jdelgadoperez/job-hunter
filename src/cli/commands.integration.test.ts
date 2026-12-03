@@ -346,8 +346,49 @@ describe("runScan + listMatches", () => {
     expect(result.count).toBe(1);
     expect(out.lines.some((line) => line.includes("Failed to score posting"))).toBe(true);
     expect(out.lines.some((line) => line.includes("LLM exploded"))).toBe(true);
+    // Also returned as one summary warning, so `scan` and the dashboard surface it (issue #141).
+    expect(result.warnings).toContainEqual({
+      source: "scoring",
+      message: "Failed to score 1 of 1 posting(s): LLM exploded",
+    });
     // Nothing got persisted for the failed posting, since saveMatchResult never ran.
     expect(repo.listScoredPostings(0)).toHaveLength(0);
+    repo.close();
+  });
+
+  it("returns a scan-failure-history error as a warning instead of only logging it", async () => {
+    const repo = newRepo();
+    repo.recordScanFailures = () => {
+      throw new Error("disk full");
+    };
+    const result = await runScan(
+      {
+        repo,
+        profile,
+        scorer: new HeuristicScorer(),
+        discoverDeps: {
+          fetcher: new RouteFetcher({
+            "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": JSON.stringify({
+              jobs: [],
+            }),
+          }),
+          renderer: new NullRenderer(),
+          sharedViewReader: new FakeSharedViewReader(
+            airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
+          ),
+          shareUrl: "https://airtable.com/appX/shrX/tblX",
+          delayMs: 0,
+          settings: { getSetting: () => undefined },
+          sources: [new AirtableSource()],
+        },
+      },
+      capture().log,
+    );
+
+    expect(result.warnings).toContainEqual({
+      source: "scan-history",
+      message: "Failed to record scan-failure history: disk full",
+    });
     repo.close();
   });
 
