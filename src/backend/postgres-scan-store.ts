@@ -239,7 +239,10 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
 
   /** `DescriptionCache`: upsert entries (chunked multi-row insert) and prune stale ones. */
   async putDescriptions(entries: readonly CachedDescriptionEntry[]): Promise<void> {
-    for (const part of chunk([...entries], INSERT_CHUNK_SIZE)) {
+    // One INSERT … ON CONFLICT DO UPDATE can't touch a row twice, so a repeated URL would fail its
+    // whole chunk; keep the last entry per URL.
+    const unique = [...new Map(entries.map((e) => [e.url, e])).values()];
+    for (const part of chunk(unique, INSERT_CHUNK_SIZE)) {
       const rows = part.map((e) => ({
         url: e.url,
         fingerprint: e.fingerprint,

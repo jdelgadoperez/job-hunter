@@ -72,11 +72,16 @@ export class WorkdayConnector implements AtsConnector {
     if (!listResult.ok) return listResult;
 
     const fetchedAt = context.now?.() ?? new Date();
-    const jobs = listResult.jobs.map((job) => ({
-      ...job,
-      url: new URL(`/${wd.site}${job.externalPath}`, `https://${wd.host}`).href,
-      fingerprint: descriptionFingerprint({ title: job.title, location: job.locationsText }),
-    }));
+    // Offset paging can return a job twice if the list shifts mid-crawl; keep the first copy so a
+    // job is fetched, cached, and posted once.
+    const byUrl = new Map<string, WorkdayJobRef & { url: string; fingerprint: string }>();
+    for (const job of listResult.jobs) {
+      const url = new URL(`/${wd.site}${job.externalPath}`, `https://${wd.host}`).href;
+      if (byUrl.has(url)) continue;
+      const fingerprint = descriptionFingerprint({ title: job.title, location: job.locationsText });
+      byUrl.set(url, { ...job, url, fingerprint });
+    }
+    const jobs = [...byUrl.values()];
 
     // Reuse cached descriptions for unchanged jobs so a scan only pays a detail request for new,
     // changed, or due-for-refresh jobs. Any cache error degrades to fetching everything.

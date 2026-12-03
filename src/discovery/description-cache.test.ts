@@ -53,9 +53,10 @@ describe("planDetailFetches", () => {
   });
 
   it("scales the refresh cap with board size so a big board cycles within the max age", () => {
-    const jobs = Array.from({ length: 140 }, (_, i) => job(i));
+    const jobs = Array.from({ length: 280 }, (_, i) => job(i));
     const cached = new Map(jobs.map((_, i) => entry(i, daysAgo(30))));
-    expect(planDetailFetches(jobs, cached, NOW).fetch).toHaveLength(20); // ceil(140 / 7)
+    // Two runs a day over 7 days: ceil(280 / 14).
+    expect(planDetailFetches(jobs, cached, NOW).fetch).toHaveLength(20);
   });
 });
 

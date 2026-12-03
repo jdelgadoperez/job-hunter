@@ -205,6 +205,32 @@ describe("WorkdayConnector", () => {
       );
     });
 
+    it("fetches, caches, and posts a job listed twice only once", async () => {
+      const parsed = JSON.parse(FEED) as { total: number; jobPostings: unknown[] };
+      const doubled = JSON.stringify({
+        total: 3,
+        jobPostings: [...parsed.jobPostings, parsed.jobPostings[0]],
+      });
+      const cache = new MemoryDescriptionCache();
+      const puts: number[] = [];
+      const spy = {
+        getDescriptions: (urls: readonly string[]) => cache.getDescriptions(urls),
+        putDescriptions: (entries: Parameters<typeof cache.putDescriptions>[0]) => {
+          puts.push(entries.length);
+          cache.putDescriptions(entries);
+        },
+      };
+      const fetcher = countingFetcher(doubled);
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, fetcher, {
+        descriptionCache: spy,
+        now: () => NOW,
+      });
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(2);
+      expect(fetcher.calls.filter((url) => url === DETAIL_1)).toHaveLength(1);
+      expect(puts).toEqual([2]);
+    });
+
     it("falls back to fetching everything when the cache errors", async () => {
       const broken = {
         getDescriptions: () => {

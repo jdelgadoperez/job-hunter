@@ -266,8 +266,8 @@ description, so each one costs an extra request, and those requests are most of 
 throttles. A scan caches each description by the job's URL and reuses it while the job's title and
 location are unchanged. A new job, or one whose title or location changed, is always fetched fresh.
 To catch edits to the description text alone, a cached description older than 7 days is refetched,
-oldest first and at most `max(10, jobs ÷ 7)` per board per scan, so a big board's refreshes spread
-across the week. A job that disappears from the list is handled by expiry as usual, and a description
+oldest first and at most `max(10, jobs ÷ 14)` per board per scan (sized for two scans a day), so a
+big board's refreshes spread across the week. A job that disappears from the list is handled by expiry as usual, and a description
 that failed to load (title + location shown instead) is never cached. Cache entries untouched for 30
 days are pruned.
 

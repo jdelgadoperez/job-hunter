@@ -22,6 +22,11 @@ export interface DescriptionCache {
 
 /** Refetch a cached description once it's older than this, even if nothing visible changed. */
 export const DESCRIPTION_MAX_AGE_DAYS = 7;
+/**
+ * Runs per day the refresh cap is sized for: the hosted worker scans twice a day. A board's backlog
+ * of due entries then clears over about a week; a once-a-day local scan takes about two.
+ */
+export const DESCRIPTION_REFRESH_RUNS_PER_DAY = 2;
 /** Entries untouched this long belong to jobs that are long gone; stores prune them on write. */
 export const DESCRIPTION_CACHE_PRUNE_DAYS = 30;
 
@@ -42,8 +47,9 @@ export type DetailPlan<T> = {
 /**
  * Decide which of a board's jobs need a detail fetch. New or changed jobs (no entry, or a different
  * fingerprint) are always fetched. Jobs whose entry is older than `maxAgeDays` are refreshed oldest
- * first, but at most `max(10, ceil(jobs / maxAgeDays))` per board per run, so a large board's
- * refreshes spread across the week instead of all landing on the same day; the rest reuse the cache.
+ * first, but at most `max(10, ceil(jobs / (maxAgeDays * DESCRIPTION_REFRESH_RUNS_PER_DAY)))` per board
+ * per run, so a large board's refreshes spread across the week instead of all landing on the same
+ * day; the rest reuse the cache.
  */
 export function planDetailFetches<T extends { url: string; fingerprint: string }>(
   jobs: readonly T[],
@@ -67,7 +73,10 @@ export function planDetailFetches<T extends { url: string; fingerprint: string }
     }
   }
 
-  const refreshCap = Math.max(10, Math.ceil(jobs.length / maxAgeDays));
+  const refreshCap = Math.max(
+    10,
+    Math.ceil(jobs.length / (maxAgeDays * DESCRIPTION_REFRESH_RUNS_PER_DAY)),
+  );
   stale.sort((a, b) => a.entry.fetchedAt.getTime() - b.entry.fetchedAt.getTime());
   stale.forEach(({ job, entry }, i) => {
     if (i < refreshCap) fetch.push(job);
