@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.11.1...job-hunter-v0.12.0) (2026-12-03)
+
+
+### Features
+
+* **matching:** sharpen the offline score and let triage do the filtering ([#194](https://github.com/jdelgadoperez/job-hunter/issues/194)) ([48f7373](https://github.com/jdelgadoperez/job-hunter/commit/48f73732dce6b155733ac92b3d5152935595d137))
+
+
+### Performance Improvements
+
+* **discovery:** cache Workday job descriptions across scans ([#195](https://github.com/jdelgadoperez/job-hunter/issues/195)) ([991ee65](https://github.com/jdelgadoperez/job-hunter/commit/991ee65f414e12d41d1c2712e052f66380491be8))
+
 ## [0.11.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.11.0...job-hunter-v0.11.1) (2026-12-03)
 
 
