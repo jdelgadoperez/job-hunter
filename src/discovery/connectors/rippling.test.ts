@@ -102,7 +102,7 @@ describe("RipplingConnector", () => {
     });
     expect(await new RipplingConnector().fetchPostings(SLUG, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at items[0].id",
     });
   });
 

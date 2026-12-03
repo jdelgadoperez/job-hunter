@@ -75,6 +75,11 @@ export function resolveAts(careersUrl: string): ResolvedAts | null {
   }
 
   if (host === "boards.greenhouse.io" || host === "job-boards.greenhouse.io") {
+    // Embedded boards name the board in a query param: `/embed/job_board?for=<token>`.
+    if (token === "embed") {
+      const embedded = parsed.searchParams.get("for")?.trim();
+      return embedded ? { connector: greenhouseConnector, boardToken: embedded } : null;
+    }
     return { connector: greenhouseConnector, boardToken: token };
   }
   if (host === "jobs.lever.co") {

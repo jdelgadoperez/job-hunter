@@ -69,7 +69,7 @@ describe("SmartRecruitersConnector", () => {
     });
     expect(await new SmartRecruitersConnector().fetchPostings(SLUG, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at content[0].id",
     });
   });
 

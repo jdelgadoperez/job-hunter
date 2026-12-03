@@ -14,6 +14,13 @@ describe("resolveAts", () => {
     }
   });
 
+  it("reads the board from a Greenhouse embed URL's `for` param", () => {
+    const resolved = resolveAts("https://job-boards.greenhouse.io/embed/job_board?for=cribl");
+    expect(resolved?.connector.source).toBe("greenhouse");
+    expect(resolved?.boardToken).toBe("cribl");
+    expect(resolveAts("https://boards.greenhouse.io/embed/job_board")).toBeNull();
+  });
+
   it("detects Lever", () => {
     const resolved = resolveAts("https://jobs.lever.co/acme");
     expect(resolved?.connector.source).toBe("lever");

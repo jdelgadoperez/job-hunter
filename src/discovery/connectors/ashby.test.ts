@@ -40,10 +40,40 @@ describe("AshbyConnector", () => {
 
   it("fails (not empty) for a malformed feed", async () => {
     const fetcher = new FakeFetcher({
-      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: '{"jobs":[{"nope":true}]}' },
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: '{"jobs":{"nope":true}}' },
+    });
+    expect(await new AshbyConnector().fetchPostings("acme", fetcher)).toEqual({
+      ok: false,
+      warning: "response failed schema validation at jobs",
+    });
+  });
+
+  it("accepts null optional fields and skips a malformed job instead of the whole board", async () => {
+    const body = JSON.stringify({
+      jobs: [
+        {
+          title: "Engineer",
+          jobUrl: "https://jobs.ashbyhq.com/acme/1",
+          descriptionPlain: null,
+          location: null,
+          isRemote: null,
+          workplaceType: null,
+        },
+        { nope: true },
+        { title: "Designer", jobUrl: "https://jobs.ashbyhq.com/acme/2", workplaceType: "Remote" },
+      ],
+    });
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: body },
     });
     const result = await new AshbyConnector().fetchPostings("acme", fetcher);
-    expect(result.ok).toBe(false);
+    if (!result.ok) throw new Error(result.warning);
+    expect(result.postings.map((p) => p.title)).toEqual(["Engineer", "Designer"]);
+    const [engineer, designer] = result.postings;
+    expect(engineer?.description).toBe("");
+    expect(engineer && "location" in engineer).toBe(false);
+    expect(engineer && "remote" in engineer).toBe(false);
+    expect(designer?.remote).toBe(true);
   });
 
   it("fails for a non-200 status", async () => {

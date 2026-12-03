@@ -1,6 +1,6 @@
 import type { Fetcher } from "@app/net/fetcher";
 import { fetchAtsPostings } from "./ats-feed";
-import { AshbyFeed } from "./schemas";
+import { AshbyFeed, AshbyJob } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
 /**
@@ -9,11 +9,19 @@ import type { AtsConnector, ConnectorResult } from "./types";
  * present — a Hybrid role is NOT remote. Fall back to `isRemote` only when workplaceType is absent.
  */
 export function ashbyRemote(
-  workplaceType: string | undefined,
-  isRemote: boolean | undefined,
+  workplaceType: string | null | undefined,
+  isRemote: boolean | null | undefined,
 ): boolean | undefined {
-  if (workplaceType !== undefined) return workplaceType === "Remote";
-  return isRemote;
+  if (workplaceType != null) return workplaceType === "Remote";
+  return isRemote ?? undefined;
+}
+
+/** The feed's jobs that parse; a job missing its title/URL (or with a mistyped field) is skipped. */
+function validJobs(feed: AshbyFeed): AshbyJob[] {
+  return feed.jobs.flatMap((job) => {
+    const parsed = AshbyJob.safeParse(job);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 export class AshbyConnector implements AtsConnector {
@@ -25,12 +33,12 @@ export class AshbyConnector implements AtsConnector {
       boardToken,
       url: `https://api.ashbyhq.com/posting-api/job-board/${boardToken}`,
       schema: AshbyFeed,
-      jobs: (feed) => feed.jobs,
+      jobs: validJobs,
       map: (job) => ({
         title: job.title,
         url: job.jobUrl,
         description: job.descriptionPlain ?? "",
-        location: job.location,
+        location: job.location ?? undefined,
         remote: ashbyRemote(job.workplaceType, job.isRemote),
       }),
     });

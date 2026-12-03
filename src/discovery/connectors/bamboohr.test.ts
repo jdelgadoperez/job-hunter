@@ -87,7 +87,7 @@ describe("BambooHrConnector", () => {
     });
     expect(await new BambooHrConnector().fetchPostings(SLUG, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at result[0].id",
     });
   });
 

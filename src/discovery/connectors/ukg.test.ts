@@ -78,7 +78,7 @@ describe("UkgConnector", () => {
     });
     expect(await new UkgConnector().fetchPostings(CAREERS, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at opportunities[0].Id",
     });
   });
 
