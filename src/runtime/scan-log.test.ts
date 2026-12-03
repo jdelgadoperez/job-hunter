@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -50,6 +50,9 @@ describe("startScanLog", () => {
     expect(text).toContain("! [Genesys] unexpected status 429 — https://g.example/jobs");
     expect(text).toContain("! [themuse] unexpected status 403\n");
     expect(text).toContain("scan finished: 7 posting(s), 2 warning(s)");
+    if (process.platform !== "win32") {
+      expect(statSync(log.path as string).mode & 0o777).toBe(0o600);
+    }
   });
 
   it("records a failed run", () => {

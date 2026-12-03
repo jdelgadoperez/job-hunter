@@ -48,9 +48,12 @@ export function startScanLog(opts: {
 
   let path: string | undefined = join(dir, `${PREFIX}${stamp}${SUFFIX}`);
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     pruneScanLogs(dir, keep - 1);
-    appendFileSync(path, `scan started ${startedAt.toISOString()} (scope: ${opts.scope})\n`);
+    // Owner-only: logs aren't secret, but they're personal scan history on a possibly shared machine.
+    appendFileSync(path, `scan started ${startedAt.toISOString()} (scope: ${opts.scope})\n`, {
+      mode: 0o600,
+    });
   } catch {
     path = undefined;
   }
