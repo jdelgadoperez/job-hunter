@@ -248,8 +248,10 @@ unconditional. Scan deliberately rather than on a frequent auto-refresh if API c
 use the free offline scorer (no API key).
 
 **Why do some companies show "unexpected status 429"?** The job board is throttling us. Workday
-rate-limits by client IP across every `*.myworkdayjobs.com` tenant, so a scan crawls at most two
-Workday companies at once and retries a 429 up to three times with backoff (2s, 5s, 10s) before
+rate-limits by client IP across every `*.myworkdayjobs.com` tenant. A scan crawls companies in
+parallel lanes, one per board type (Greenhouse, Lever, Ashby, …, plus the browser fallback), each
+with its own cap; the Workday and browser lanes run at most two companies at once. A throttled
+request is retried up to three times with backoff (2s, 5s, 10s) before
 giving up with that warning. The next scan retries the company. Each run's warnings, with their
 careers URLs, are in the run log under `~/.job-hunter/logs/`.
 

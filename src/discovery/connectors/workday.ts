@@ -9,10 +9,6 @@ import type { AtsConnector, ConnectorResult } from "./types";
 const PAGE_SIZE = 20;
 const MAX_PAGES = 10; // bound a single company to ~200 roles
 const DETAIL_CONCURRENCY = 3; // per-company cap on the follow-up description fetches
-// Workday rate-limits by client IP across every tenant (`*.myworkdayjobs.com`), so cap how many
-// Workday companies crawl at once, scan-wide. With DETAIL_CONCURRENCY this bounds in-flight
-// Workday requests to 6 instead of discovery's concurrency x 6.
-const BOARD_CONCURRENCY = 2;
 
 // Some Workday tenants 403 a non-browser client; present an ordinary desktop Chrome.
 const DESKTOP_UA =
@@ -55,14 +51,10 @@ export function parseWorkdayUrl(careersUrl: string): WorkdaySite | null {
  */
 export class WorkdayConnector implements AtsConnector {
   readonly source = "workday";
-  // Shared by every call on this instance (registry.ts keeps a single one), so it gates the scan.
-  private readonly boards = pLimit(BOARD_CONCURRENCY);
 
-  fetchPostings(careersUrl: string, fetcher: Fetcher): Promise<ConnectorResult> {
-    return this.boards(() => this.fetchBoard(careersUrl, fetcher));
-  }
-
-  private async fetchBoard(careersUrl: string, fetcher: Fetcher): Promise<ConnectorResult> {
+  // Workday rate-limits by client IP across every tenant; discover() runs Workday companies in their
+  // own lane capped at 2, so with DETAIL_CONCURRENCY this bounds in-flight Workday requests to 6.
+  async fetchPostings(careersUrl: string, fetcher: Fetcher): Promise<ConnectorResult> {
     const wd = parseWorkdayUrl(careersUrl);
     if (!wd) return { ok: false, warning: `unrecognized Workday URL: ${careersUrl}` };
 

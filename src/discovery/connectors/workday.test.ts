@@ -99,24 +99,4 @@ describe("WorkdayConnector", () => {
     });
     expect((await new WorkdayConnector().fetchPostings(CAREERS, fetcher)).ok).toBe(false);
   });
-
-  it("crawls at most two Workday boards at once on one connector", async () => {
-    let inFlight = 0;
-    let peak = 0;
-    const fetcher = {
-      fetch: async (url: string) => {
-        inFlight += 1;
-        peak = Math.max(peak, inFlight);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        inFlight -= 1;
-        const body = url.endsWith("/jobs") ? JSON.stringify({ total: 0, jobPostings: [] }) : "";
-        return { statusCode: 200, finalUrl: url, bodyText: body };
-      },
-    };
-    const connector = new WorkdayConnector();
-    const boards = ["a", "b", "c", "d", "e"].map((t) => `https://${t}.wd1.myworkdayjobs.com/Site`);
-    const results = await Promise.all(boards.map((b) => connector.fetchPostings(b, fetcher)));
-    expect(results.every((r) => r.ok)).toBe(true);
-    expect(peak).toBe(2);
-  });
 });
