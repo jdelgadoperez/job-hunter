@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { MAX_ROLE_KEYWORD_SUGGESTIONS, suggestRoleKeywords } from "./suggest-role-keywords";
+
+const resume = `# Alex Example
+Senior Software Engineer, Platform Engineering — Acme (2022–present)
+Led a migration of our workflow platform to a new orchestration layer, cutting failures in half and
+mentoring four engineers along the way across several teams.
+### Senior Full-Stack Engineer | Beta Co | 2019–2022
+Software Engineer, Back-end · Gamma Inc
+Skills: TypeScript, Node.js, AWS`;
+
+describe("suggestRoleKeywords", () => {
+  it("picks seniority and focus words from title lines, most frequent first", () => {
+    expect(suggestRoleKeywords(resume)).toEqual([
+      "senior",
+      "software engineer",
+      "platform",
+      "full stack",
+      "backend",
+    ]);
+  });
+
+  it("ignores long sentences that merely mention engineers", () => {
+    const text =
+      "I partnered with the data platform and security engineers to ship a staff-wide onboarding program for every new hire";
+    expect(suggestRoleKeywords(text)).toEqual([]);
+  });
+
+  it("returns nothing for a resume with no title lines", () => {
+    expect(suggestRoleKeywords("Skills: TypeScript\nEducation: BS")).toEqual([]);
+  });
+
+  it("caps the number of suggestions", () => {
+    const many =
+      "Senior Staff Principal Backend Frontend Platform Infrastructure DevOps Cloud Data Engineer";
+    expect(suggestRoleKeywords(many)).toHaveLength(MAX_ROLE_KEYWORD_SUGGESTIONS);
+  });
+});

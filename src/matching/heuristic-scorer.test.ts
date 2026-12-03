@@ -79,6 +79,16 @@ describe("HeuristicScorer", () => {
     expect(scorer.score(kw, posting({ title: "Account Executive" })).score).toBe(0);
   });
 
+  it("matches role keywords across hyphenated titles", () => {
+    const kw: SkillProfile = {
+      skills: [],
+      roleKeywords: ["full stack", "backend"],
+      categories: [],
+    };
+    expect(scorer.score(kw, posting({ title: "Senior Full-Stack Engineer" })).score).toBe(20);
+    expect(scorer.score(kw, posting({ title: "Back-end Engineer" })).score).toBe(20);
+  });
+
   it("ignores posting skills outside the profile's skill areas", () => {
     const categories = new Map([
       ["typescript", "engineering"],

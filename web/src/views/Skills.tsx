@@ -107,6 +107,8 @@ function RoleKeywords() {
   const [draft, setDraft] = useState("");
 
   const keywords = profile.data?.roleKeywords ?? [];
+  const current = new Set(keywords);
+  const suggestions = (profile.data?.suggestedRoleKeywords ?? []).filter((k) => !current.has(k));
 
   function add(e: FormEvent) {
     e.preventDefault();
@@ -151,6 +153,36 @@ function RoleKeywords() {
               ))
             )}
           </div>
+          {suggestions.length > 0 ? (
+            <div className="mt-4">
+              <p className="text-sm text-muted">Suggested from your resume's job titles:</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {suggestions.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => update.mutate([...keywords, k])}
+                    disabled={update.isPending}
+                    aria-label={`Add suggested keyword ${k}`}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-sm text-fg transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
+                  >
+                    + {k}
+                  </button>
+                ))}
+                {suggestions.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-7 px-2.5"
+                    onClick={() => update.mutate([...keywords, ...suggestions])}
+                    disabled={update.isPending}
+                  >
+                    Add all
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           <form onSubmit={add} className="mt-4 flex gap-2">
             <input
               value={draft}

@@ -115,7 +115,9 @@ export class HeuristicScorer implements Scorer {
 }
 
 function titleFit(roleKeywords: string[], title: string): number {
-  const haystack = title.toLowerCase();
-  const hits = roleKeywords.filter((keyword) => haystack.includes(keyword)).length;
+  // Match "Full-Stack" for "full stack" and "Back-end" for "backend".
+  const lower = title.toLowerCase();
+  const haystacks = [lower, lower.replace(/-/g, " "), lower.replace(/-/g, "")];
+  const hits = roleKeywords.filter((keyword) => haystacks.some((h) => h.includes(keyword))).length;
   return Math.min(1, hits / TITLE_HITS_FOR_FULL_CREDIT);
 }

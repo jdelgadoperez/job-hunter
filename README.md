@@ -166,8 +166,9 @@ have, counting only skills in your areas (dictionary categories where you have a
 so benefits boilerplate like "onboarding" or "tax" doesn't count against you. Fewer than 3 matched
 skills earn partial credit, so one stray keyword can't push an unrelated role to the top. Add
 **role keywords** on the Skills page (title words such as "platform", "backend", "staff"): each one
-found in a title earns half the title credit, which is 40% of the score. Without role keywords the
-score is skills only.
+found in a title earns half the title credit, which is 40% of the score. Uploading a resume suggests
+role keywords from its job titles, and you pick which to add. Without role keywords the score is
+skills only.
 
 **Deep-score from the dashboard or the CLI.** The dashboard's "3 · Deep-score with Claude" panel is
 the easiest way in — Preview for a cost estimate, a Limit input, Remote-only and Re-score toggles,

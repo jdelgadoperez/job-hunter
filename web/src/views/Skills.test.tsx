@@ -6,9 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Skills } from "./Skills";
 
 /** Serves the profile + dictionary and records each PUT to the role-keywords endpoint. */
-function mockApi(roleKeywords: string[]) {
+function mockApi(roleKeywords: string[], suggestedRoleKeywords?: string[]) {
   const puts: unknown[] = [];
-  let profile = { skills: ["typescript"], roleKeywords, categories: [] as string[] };
+  let profile = {
+    skills: ["typescript"],
+    roleKeywords,
+    categories: [] as string[],
+    ...(suggestedRoleKeywords ? { suggestedRoleKeywords } : {}),
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
@@ -59,5 +64,28 @@ describe("Skills role keywords", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Remove platform" }));
     await waitFor(() => expect(puts.at(-1)).toEqual({ roleKeywords: ["backend"] }));
+  });
+
+  it("offers resume suggestions that aren't already keywords", async () => {
+    const puts = mockApi(["platform"], ["platform", "backend", "staff"]);
+    renderSkills();
+    expect(
+      await screen.findByRole("button", { name: "Add suggested keyword backend" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add suggested keyword platform" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add suggested keyword staff" }));
+    await waitFor(() => expect(puts.at(-1)).toEqual({ roleKeywords: ["platform", "staff"] }));
+  });
+
+  it("adds every new suggestion with Add all", async () => {
+    const puts = mockApi(["platform"], ["platform", "backend", "staff"]);
+    renderSkills();
+    await userEvent.click(await screen.findByRole("button", { name: "Add all" }));
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({ roleKeywords: ["platform", "backend", "staff"] }),
+    );
   });
 });

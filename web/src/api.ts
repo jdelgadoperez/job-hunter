@@ -96,6 +96,7 @@ export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 const SkillProfileSchema = z.object({
   skills: z.array(z.string()),
   roleKeywords: z.array(z.string()),
+  suggestedRoleKeywords: z.array(z.string()).optional(),
   categories: z.array(z.string()),
   yearsExperience: z.number().optional(),
 });
