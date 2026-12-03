@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.11.0...job-hunter-v0.11.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **discovery:** back off on 429s, crawl board types in parallel lanes, tolerate Ashby nulls ([#190](https://github.com/jdelgadoperez/job-hunter/issues/190)) ([ad052d5](https://github.com/jdelgadoperez/job-hunter/commit/ad052d5a0cc23fd4a8a9b197a66f03a682123fda))
+* **security:** validate Greenhouse embed slugs, create run logs owner-only ([#193](https://github.com/jdelgadoperez/job-hunter/issues/193)) ([1a62f86](https://github.com/jdelgadoperez/job-hunter/commit/1a62f86dc42a494aec1bb2a0e98afea317134a4a))
+
 ## [0.11.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.10.0...job-hunter-v0.11.0) (2026-12-02)
 
 
