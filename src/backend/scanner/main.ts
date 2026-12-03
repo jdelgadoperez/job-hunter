@@ -27,12 +27,13 @@ import { runScannerOnce } from "./run-once";
  */
 
 /**
- * Wall-clock budget for the crawl, kept safely under the scheduler's job timeout (45 min in the
- * GitHub Action). The directory grows over time, so an unbounded crawl eventually overruns the
+ * Wall-clock budget for the crawl, kept safely under the scheduler's job timeout (100 min in the
+ * GitHub Action). Generous on purpose: the Workday lane is rate-limited (2 boards at a time, with
+ * 429 backoff), so completeness wins over speed; the repo is public, so runner minutes are free. The directory grows over time, so an unbounded crawl eventually overruns the
  * timeout and gets hard-killed with nothing persisted. With a budget, discover stops early and the
  * worker still writes what it gathered — a partial feed this run, the rest picked up next run.
  */
-const DEFAULT_BUDGET_MS = 25 * 60 * 1000;
+const DEFAULT_BUDGET_MS = 75 * 60 * 1000;
 const crawlBudgetMs = Number(process.env.JOB_HUNTER_SCAN_BUDGET_MS) || DEFAULT_BUDGET_MS;
 
 /**
