@@ -10,8 +10,9 @@ name: scan-worker
 
 on:
   schedule:
-    # Once a day at 09:17 UTC (off the :00 stampede). GitHub cron is always UTC.
-    - cron: "17 9 * * *"
+    # Twice a day at 00:17 and 12:17 UTC (off the :00 stampede); a run takes ~35 min, so runs never
+    # overlap, and the concurrency group queues one if they would. GitHub cron is always UTC.
+    - cron: "17 0,12 * * *"
   workflow_dispatch: {}
 
 # A crawl can run ~30-60 min (Workday is crawled slowly to stay under its rate limit) and grows with

@@ -1,5 +1,6 @@
 import { FakeFetcher } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
+import { MemoryDescriptionCache } from "../description-cache";
 import { makePostingId } from "../posting-id";
 import { parseWorkdayUrl, WorkdayConnector } from "./workday";
 
@@ -98,5 +99,153 @@ describe("WorkdayConnector", () => {
       [API]: { statusCode: 500, finalUrl: API, bodyText: "" },
     });
     expect((await new WorkdayConnector().fetchPostings(CAREERS, fetcher)).ok).toBe(false);
+  });
+
+  describe("description cache", () => {
+    const DETAIL_2 =
+      "https://genesys.wd1.myworkdayjobs.com/wday/cxs/genesys/Genesys/job/NYC/Product-Manager_JR-101";
+    const DETAIL_2_BODY = JSON.stringify({
+      jobPostingInfo: { jobDescription: "<p>Own the roadmap.</p>" },
+    });
+    const NOW = new Date("2026-12-03T12:00:00Z");
+
+    /** A fetcher over the feed + both detail pages that records which URLs were requested. */
+    function countingFetcher(feed = FEED) {
+      const calls: string[] = [];
+      const routes: Record<string, string> = {
+        [API]: feed,
+        [DETAIL_1]: DETAIL_1_BODY,
+        [DETAIL_2]: DETAIL_2_BODY,
+      };
+      return {
+        calls,
+        fetch: async (url: string) => {
+          calls.push(url);
+          const body = routes[url];
+          return body === undefined
+            ? { statusCode: 404, finalUrl: url, bodyText: "" }
+            : { statusCode: 200, finalUrl: url, bodyText: body };
+        },
+      };
+    }
+
+    it("reuses cached descriptions on the next scan instead of refetching", async () => {
+      const cache = new MemoryDescriptionCache();
+      const connector = new WorkdayConnector();
+      const first = countingFetcher();
+      const r1 = await connector.fetchPostings(CAREERS, first, {
+        descriptionCache: cache,
+        now: () => NOW,
+      });
+      expect(first.calls).toEqual(expect.arrayContaining([DETAIL_1, DETAIL_2]));
+      expect(cache.entries.size).toBe(2);
+
+      const second = countingFetcher();
+      const later = new Date(NOW.getTime() + 86_400_000);
+      const r2 = await connector.fetchPostings(CAREERS, second, {
+        descriptionCache: cache,
+        now: () => later,
+      });
+      expect(second.calls).toEqual([API]); // list only, no detail requests
+      if (!r1.ok || !r2.ok) throw new Error("expected ok");
+      expect(r2.postings.map((p) => p.description)).toEqual(r1.postings.map((p) => p.description));
+      expect(r2.postings[0]?.fetchedAt).toEqual(later);
+    });
+
+    it("refetches a job whose title changed in the list", async () => {
+      const cache = new MemoryDescriptionCache();
+      const connector = new WorkdayConnector();
+      await connector.fetchPostings(CAREERS, countingFetcher(), {
+        descriptionCache: cache,
+        now: () => NOW,
+      });
+
+      const renamed = FEED.replace("Senior Software Engineer", "Staff Software Engineer");
+      const fetcher = countingFetcher(renamed);
+      await connector.fetchPostings(CAREERS, fetcher, { descriptionCache: cache, now: () => NOW });
+      expect(fetcher.calls).toEqual([API, DETAIL_1]);
+    });
+
+    it("never caches the title-only fallback, so a failed detail is retried next scan", async () => {
+      const cache = new MemoryDescriptionCache();
+      const fetcher = new FakeFetcher({
+        [API]: { statusCode: 200, finalUrl: API, bodyText: FEED },
+        [DETAIL_1]: { statusCode: 200, finalUrl: DETAIL_1, bodyText: DETAIL_1_BODY },
+      });
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, fetcher, {
+        descriptionCache: cache,
+        now: () => NOW,
+      });
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings[1]?.description).toBe("Product Manager");
+      expect([...cache.entries.keys()]).toEqual([result.postings[0]?.url]);
+    });
+
+    it("keeps the cached description when a due refresh fails", async () => {
+      const cache = new MemoryDescriptionCache();
+      const connector = new WorkdayConnector();
+      const first = await connector.fetchPostings(CAREERS, countingFetcher(), {
+        descriptionCache: cache,
+        now: () => NOW,
+      });
+      if (!first.ok) throw new Error(first.warning);
+
+      // Eight days on, both entries are due; the details now fail (e.g. a 429 that outlasts retries).
+      const later = new Date(NOW.getTime() + 8 * 86_400_000);
+      const fetcher = new FakeFetcher({
+        [API]: { statusCode: 200, finalUrl: API, bodyText: FEED },
+      });
+      const result = await connector.fetchPostings(CAREERS, fetcher, {
+        descriptionCache: cache,
+        now: () => later,
+      });
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings.map((p) => p.description)).toEqual(
+        first.postings.map((p) => p.description),
+      );
+    });
+
+    it("fetches, caches, and posts a job listed twice only once", async () => {
+      const parsed = JSON.parse(FEED) as { total: number; jobPostings: unknown[] };
+      const doubled = JSON.stringify({
+        total: 3,
+        jobPostings: [...parsed.jobPostings, parsed.jobPostings[0]],
+      });
+      const cache = new MemoryDescriptionCache();
+      const puts: number[] = [];
+      const spy = {
+        getDescriptions: (urls: readonly string[]) => cache.getDescriptions(urls),
+        putDescriptions: (entries: Parameters<typeof cache.putDescriptions>[0]) => {
+          puts.push(entries.length);
+          cache.putDescriptions(entries);
+        },
+      };
+      const fetcher = countingFetcher(doubled);
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, fetcher, {
+        descriptionCache: spy,
+        now: () => NOW,
+      });
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(2);
+      expect(fetcher.calls.filter((url) => url === DETAIL_1)).toHaveLength(1);
+      expect(puts).toEqual([2]);
+    });
+
+    it("falls back to fetching everything when the cache errors", async () => {
+      const broken = {
+        getDescriptions: () => {
+          throw new Error("db down");
+        },
+        putDescriptions: async () => {
+          throw new Error("db down");
+        },
+      };
+      const fetcher = countingFetcher();
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, fetcher, {
+        descriptionCache: broken,
+      });
+      expect(result.ok).toBe(true);
+      expect(fetcher.calls).toEqual(expect.arrayContaining([DETAIL_1, DETAIL_2]));
+    });
   });
 });
