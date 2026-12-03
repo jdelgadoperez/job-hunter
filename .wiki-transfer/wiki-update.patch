@@ -1,0 +1,615 @@
+From d639a8d8564b2a403d60f90c298d39ad5c3a86af Mon Sep 17 00:00:00 2001
+From: Jess Delgado Perez <jess@delgadoperez.com>
+Date: Thu, 3 Dec 2026 22:16:45 +0000
+Subject: [PATCH] docs: catch the guide up with Applications, role keywords and
+ triage
+
+Add a Tracking Applications page; document the Applications tab, role
+keywords, how the offline score works, triage and the app command; fix
+stale defaults (min-heuristic 20, Sonnet 5.5 model picker).
+---
+ CLI-Reference.md              | 80 ++++++++++++++++++++++++++---
+ FAQ.md                        | 23 +++++----
+ Getting-Started.md            | 17 ++++--
+ Home.md                       |  7 +--
+ Settings.md                   |  8 +--
+ Tracking-Applications.md      | 97 +++++++++++++++++++++++++++++++++++
+ Understanding-Your-Matches.md | 31 +++++++++++
+ Using-the-Dashboard.md        | 51 ++++++++++++++----
+ _Sidebar.md                   |  1 +
+ 9 files changed, 275 insertions(+), 40 deletions(-)
+ create mode 100644 Tracking-Applications.md
+
+diff --git a/CLI-Reference.md b/CLI-Reference.md
+index a84809f..e661baa 100644
+--- a/CLI-Reference.md
++++ b/CLI-Reference.md
+@@ -17,9 +17,10 @@ for a single command's detailed page.
+ | `scan` | Discover and store new postings, ranked by the free offline scorer. |
+ | `score` | Deep-score the best postings from the last scan with Claude. |
+ | `list` | Show your stored matches. |
++| `app` | Track the jobs you've applied to. |
+ | `serve` | Start the local web dashboard (the recommended way to use the tool). |
+ | `service` | Keep the dashboard running in the background (starts at login). |
+-| `config` | Persist the remote-only preference. |
++| `config` | Save the remote-only preference. |
+ | `profile` | Build your skill profile from a resume. |
+ | `track` | Track companies alongside the public directory. |
+ 
+@@ -43,16 +44,21 @@ npm run cli -- scan --retry-failed
+ 
+ ## `score` — deep-score with Claude (optional, paid)
+ 
+-Ranks stored postings by their offline score, batch-triages titles with Claude, then deep-scores the
+-survivors. Preview the plan and cost with `--dry-run` before spending anything.
++Ranks stored postings by their offline score, has Claude quickly triage their titles in batches, then
++deep-scores the survivors against the full job description. Titles that triage rejects are remembered
++and skipped on later runs (changing your skills or role keywords clears them). Re-running works down
++a large backlog, and a run stops cleanly if it hits your provider's usage limit. Preview the plan and
++cost with `--dry-run` before spending anything.
+ 
+ | Option | Meaning |
+ | --- | --- |
+ | `--dry-run` | Print the plan + estimated cost and exit without spending. |
+ | `-l`, `--limit N` | Deep-score at most N postings (default 100). |
+-| `--min-heuristic N` | Only consider postings scoring at least N on the free scorer (default 30). |
++| `--min-heuristic N` | Only consider postings scoring at least N on the free scorer (default 20). |
++| `--triage-limit N` | Triage at most N new titles (default 500, never below `--limit`). Stops early once `--limit` titles are kept. |
+ | `--remote` / `--no-remote` | Override the saved remote-only filter for this run. |
+-| `--rescore` | Re-score postings already Claude-scored in a prior run. |
++| `--rescore` | Re-score postings already Claude-scored, and re-triage rejected titles. |
++| `--json` | Print the run summary as JSON. |
+ 
+ ```bash
+ npm run cli -- score --dry-run
+@@ -70,12 +76,50 @@ Prints stored matches, highest score first. Expired and dismissed postings are h
+ | `--country CC` | Only roles in the given country (plus roles whose country is unknown). |
+ | `--only-applied` | Only roles you've marked applied (including expired ones). |
+ | `--include-applied` | Also include applied roles, which are hidden by default. |
++| `--json` | Print matches as a JSON array. |
+ 
+ ```bash
+ npm run cli -- list
+ npm run cli -- list --min-score 70 --remote-only
+ ```
+ 
++## `app` — track your applications
++
++Tracks the jobs you've applied to, with a status and dated notes. Marking a match applied in the
++dashboard creates one automatically. Wherever a subcommand takes `<company>`, you can type part of
++the company name (case doesn't matter) or the application's id. See
++[[Tracking Applications|Tracking-Applications]] for the full picture.
++
++Statuses: `applied`, `screened`, `interviewed`, `offered`, `rejected`, `ghosted`, `withdrawn`.
++
++| Subcommand | What it does |
++| --- | --- |
++| `app add <company> <role>` | Record an application. Options: `--url`, `--source`, `--salary`, `--recruiter`, `--date` (default today), `--posting <id>` to link a stored match. |
++| `app list [status]` | List active applications, optionally one status. `--archived` for archived ones. |
++| `app view <company>` | Show one application with its notes. |
++| `app status <company> <status>` | Move it to a new status (logged as a note). `--date` to backdate. |
++| `app note <company> <text>` | Add a dated note. |
++| `app edit <company>` | Change fields (`--company`, `--role`, `--url`, `--source`, `--salary`, `--recruiter`, `--date`). An empty value clears an optional field. |
++| `app search <term>` | Search every field and note, archived included. |
++| `app stats` | Counts by status. |
++| `app archive [company]` | Archive a closed application. With no company, lists the ones you can archive. |
++| `app unarchive <company>` | Restore an archived application. |
++| `app remove <company>` | Delete an application, its notes and documents. |
++| `app docs <company>` | List an application's documents. |
++| `app doc <company> <name>` | Print a note's markdown. |
++| `app import-docs <folder>` | Attach a folder of per-company prep docs. `--into <company>` for one folder, `--overwrite` to replace. |
++| `app import [path]` | Import from the old `jt` tracker (default `~/.jobtrack/jobtrack.db`). Safe to re-run. |
++| `app export` | Export applications and notes as markdown. `--file out.md`, `--archived`. |
++
++`list`, `view`, `search`, `stats`, `docs` and `add` also take `--json`.
++
++```bash
++npm run cli -- app add Acme "Staff Engineer" --url https://acme.example/jobs/1
++npm run cli -- app status acme interviewed
++npm run cli -- app note acme "Onsite loop Nov 18"
++npm run cli -- app list
++```
++
+ ## `serve` — start the dashboard
+ 
+ Starts the local web dashboard — the recommended way to use the tool.
+@@ -102,7 +146,7 @@ for details and log locations.
+ | --- | --- |
+ | `service install` | Set up the service and start it now (runs at every login). |
+ | `service uninstall` | Remove the service (stops keeping the dashboard running). |
+-| `service start` / `stop` | Start or stop it now. |
++| `service start` / `stop` / `restart` | Start, stop, or restart it now. |
+ | `service status` | Show whether it's running, plus recent log lines. |
+ 
+ ```bash
+@@ -110,9 +154,12 @@ npm run cli -- service install
+ npm run cli -- service status
+ ```
+ 
+-## `config` — persist the remote-only preference
++## `config` — save the remote-only preference
+ 
+-Saves the remote-only preference applied by `score` (overridable per-run with `--remote` / `--no-remote`).
++With `config remote on`, non-remote roles are ranked lower and skipped by `score`, so you don't
++spend Claude budget on them. They still show up at the bottom of your matches; to hide them, use
++`list --remote-only` or the dashboard's **Remote only** toggle. Override it for one run with
++`score --remote` / `--no-remote`.
+ 
+ ```bash
+ npm run cli -- config remote on
+@@ -141,3 +188,20 @@ every scan.
+ npm run cli -- track add https://boards.greenhouse.io/acme --name "Acme"
+ npm run cli -- track list
+ ```
++
++## Options for every command
++
++| Option | Meaning |
++| --- | --- |
++| `-h`, `--help` | Show help. `<command> --help` shows one command's page. |
++| `-v`, `--version` | Print the installed version. |
++| `--verbose` | Extra diagnostic logging (also on with `DEBUG=job-hunter*`). |
++
++## Scripting
++
++`list`, `score` and most `app` subcommands accept `--json`. JSON goes to stdout and all progress,
++warnings and `--verbose` logging go to stderr, so `list --json | jq` works cleanly, and
++`list --json --verbose 2>/dev/null` still gives clean JSON.
++
++Press `Ctrl+C` at any time to stop. `serve` shuts down gracefully (exit code 0); an interrupted `scan`
++closes the browser it uses so nothing is left running (exit code 130).
+diff --git a/FAQ.md b/FAQ.md
+index 788b776..cdcfe40 100644
+--- a/FAQ.md
++++ b/FAQ.md
+@@ -16,8 +16,8 @@ call ever fails, it falls back to the free scorer automatically and notes it; sc
+ search.
+ 
+ **How do I run Claude scoring?**
+-The easiest way is the dashboard: after a scan, open the **Home** tab and use the **3 ·
+-Deep-score with Claude** panel — click **Preview** to see the estimated cost, then **Deep-score**.
++The easiest way is the dashboard: after a scan, open the **Home** tab and use the **Deep-score
++with Claude** panel — click **Preview** to see the estimated cost, then **Deep-score**.
+ You'll get a live progress bar, and can set a **Limit** or toggle **Remote only** / **Re-score
+ already-scored**.
+ 
+@@ -28,10 +28,11 @@ npm run cli -- score --dry-run     # preview the plan + estimated cost, no spend
+ npm run cli -- score --limit 50    # deep-score up to 50 postings not yet scored
+ ```
+ 
+-Either way, scoring ranks postings by their free offline score, skips postings it already scored
+-(unless you re-score), then caps the remainder at your limit and batch-triages + deep-scores the
+-survivors — so raising the limit adds more postings to the run, and re-running works down a large
+-backlog. It aborts cleanly if it hits your provider usage limit.
++Either way, scoring ranks postings by their free offline score and skips ones it already scored
++(unless you re-score). Claude first triages the titles in cheap batches and drops ones that clearly
++don't fit you; those are remembered, so later runs don't pay to triage them again. It then
++deep-scores the survivors, up to your limit. Raising the limit adds more postings to the run, and
++re-running works down a large backlog. It stops cleanly if it hits your provider's usage limit.
+ 
+ **How do I add or change my API key / model?**
+ The easiest way is the dashboard's **Settings** tab (see [[Settings]] for what each option does). You
+@@ -40,7 +41,7 @@ can also re-run `npm run setup`, or set these directly in your local settings:
+ | Setting | Meaning | Default |
+ |---|---|---|
+ | `anthropicApiKey` | Anthropic API key for Claude scoring | unset → free offline scorer |
+-| `scorerModel` | Model used for deep-scoring | `claude-sonnet-5` |
++| `scorerModel` | Model used for deep-scoring | `claude-sonnet-5-5` |
+ | `scorerProvider` | Scoring provider | `anthropic` |
+ | `scanFreshnessHours` | Hours a company stays fresh before a normal scan re-visits it (`0` = always rescan) | `24` |
+ 
+@@ -99,7 +100,11 @@ does **not** read sites like LinkedIn or Indeed.
+ - macOS / Linux: `~/.job-hunter/jobhunter.db`
+ - Windows: `%APPDATA%\job-hunter\jobhunter.db`
+ 
+-Set `JOB_HUNTER_HOME` to move it. Delete the file to start completely fresh.
++Application documents that aren't notes (PDFs, images) are kept in a `docs/` folder next to it, and
++each scan writes a run log to `logs/` there (the 5 most recent are kept). Back up the database and
++`docs/` together.
++
++Set `JOB_HUNTER_HOME` to move it all. Delete the database file to start completely fresh.
+ 
+ ## Common problems
+ 
+@@ -116,4 +121,4 @@ Set `JOB_HUNTER_HOME` to move it. Delete the file to start completely fresh.
+ 
+ ---
+ 
+-*For developers: the [project README](https://github.com/jdelgadoperez/job-hunter/blob/main/README.md) and [re-scan behavior reference](https://github.com/jdelgadoperez/job-hunter/blob/main/docs/re-scan-behavior.md) cover internals.*
++*For developers: [CONTRIBUTING.md](https://github.com/jdelgadoperez/job-hunter/blob/main/CONTRIBUTING.md) covers the dev setup, and the [docs folder](https://github.com/jdelgadoperez/job-hunter/blob/main/docs/README.md) covers internals.*
+diff --git a/Getting-Started.md b/Getting-Started.md
+index d05cb1b..7dfc96d 100644
+--- a/Getting-Started.md
++++ b/Getting-Started.md
+@@ -19,12 +19,13 @@ Once you have Node.js, run the one-step installer from the repo folder:
+ 
+ **Windows 11+ (PowerShell):**
+ ```powershell
+-./install.ps1
++powershell -ExecutionPolicy Bypass -File .\install.ps1
+ ```
+ 
+ The installer runs `npm install`, downloads the browser the tool uses to read company career pages
+-(Chromium), builds the web dashboard, and seeds the skill dictionary. It is safe to run more than
+-once.
++(Chromium), builds the web dashboard, and seeds the skill dictionary. It also offers to add a
++`job-hunter` command to your PATH, so you can type `job-hunter <command>` instead of
++`npm run cli -- <command>`. It is safe to run more than once.
+ 
+ ## 2. Add your resume
+ 
+@@ -36,7 +37,12 @@ npm run cli -- profile ./resume.pdf
+ ```
+ 
+ Your resume can be a `.pdf`, `.docx`, `.md`, or `.txt` file. This extracts your skills and stores
+-them locally — your file never leaves your machine.
++them locally — your file never leaves your machine. You can also upload it from the dashboard's
++**Home** tab.
++
++Then add a few **role keywords** on the dashboard's **Skills** tab: title words like "platform",
++"backend" or "staff". They make up 40% of the free score, and after a resume upload the tab suggests
++some from your job titles.
+ 
+ Setup also asks whether to add an Anthropic API key. With a key, your matches are scored by Claude
+ for a much better fit; without one, a free offline scorer is used. You can add a key later — see the
+@@ -71,7 +77,7 @@ changes the window.)*
+ 
+ ## 5. (Optional) Deep-score the best matches with Claude
+ 
+-If you added an Anthropic API key, the **3 · Deep-score with Claude** panel on the Home tab has
++If you added an Anthropic API key, the **Deep-score with Claude** panel on the Home tab has
+ Claude score the strongest matches and write a short rationale for each — the only step that spends
+ API budget. Click **Preview** to see the estimated cost first, then **Deep-score**. Skip it and you
+ stay on the free scorer.
+@@ -106,4 +112,5 @@ See the [FAQ](FAQ#tracking-your-own-companies) for which careers pages are suppo
+ 
+ - Your list empty or shorter than expected? → [[Understanding Your Matches|Understanding-Your-Matches]]
+ - Want a tour of the dashboard? → [[Using the Dashboard|Using-the-Dashboard]]
++- Applied somewhere? → [[Tracking Applications|Tracking-Applications]]
+ - Want the dashboard always available without a terminal open? → [keep it running at login](Using-the-Dashboard#keep-the-dashboard-always-running)
+diff --git a/Home.md b/Home.md
+index b460de8..43540bf 100644
+--- a/Home.md
++++ b/Home.md
+@@ -2,7 +2,7 @@
+ 
+ job-hunter finds open roles for you. It reads a public directory of hiring companies (plus any you
+ add yourself), compares each open role to your resume, and gives you a ranked list of the best
+-matches — all on your own computer. You drive it from a local **web dashboard** (a full command-line
++matches — all on your own computer. Once you apply, it tracks your applications too. You drive it from a local **web dashboard** (a full command-line
+ tool does the same if you prefer the terminal). Scanning is **free** and runs entirely on your
+ machine; an optional second step can deep-score the best matches with Claude. Nothing about you is
+ uploaded anywhere unless you opt into Claude scoring (see [privacy](FAQ#privacy)).
+@@ -12,11 +12,12 @@ uploaded anywhere unless you opt into Claude scoring (see [privacy](FAQ#privacy)
+ - **New here?** → [[Getting Started|Getting-Started]] — install it, add your resume, run your first search.
+ - **Confused by your results?** → [[Understanding Your Matches|Understanding-Your-Matches]] — what the scores mean, and why your list might be empty or short.
+ - **Using the dashboard?** → [[Using the Dashboard|Using-the-Dashboard]] — a tour of each screen.
++- **Applied somewhere?** → [[Tracking Applications|Tracking-Applications]] — statuses, notes, prep documents, and importing from `jt`.
+ - **Prefer the terminal?** → [[CLI Reference|CLI-Reference]] — every command and flag in one place.
+ - **Tuning the tool?** → [[Settings|Settings]] — what each setting does and when to change it.
+ - **Quick question?** → [[FAQ]] — costs, privacy, where your data lives, and fixes for common problems.
+ 
+ ---
+ 
+-*Looking for technical detail? See the [re-scan behavior reference](https://github.com/jdelgadoperez/job-hunter/blob/main/docs/re-scan-behavior.md) and the
+-[project README](https://github.com/jdelgadoperez/job-hunter/blob/main/README.md).*
++*Looking for technical detail? See the [re-scan behavior reference](https://github.com/jdelgadoperez/job-hunter/blob/main/docs/re-scan-behavior.md), and the
++[docs folder](https://github.com/jdelgadoperez/job-hunter/blob/main/docs/README.md) for internals.*
+diff --git a/Settings.md b/Settings.md
+index a1ef370..4c068e1 100644
+--- a/Settings.md
++++ b/Settings.md
+@@ -12,7 +12,8 @@ the value, and the key is never sent back to the browser.
+ | Setting | What it does | Default |
+ | --- | --- | --- |
+ | **Anthropic API key** | Enables Claude scoring. Without it, job-hunter uses the free offline scorer (keyword matching) and the Home tab's deep-score panel is disabled. | unset → free offline scorer |
+-| **Scorer model** | The Claude model used for deep-scoring. Leave blank to use the default. | `claude-sonnet-5` |
++| **Scorer model** | The Claude model used for deep-scoring. Pick Claude Sonnet 5.5 (balanced), Haiku 5.5 (cheapest, good for big backlogs) or Opus 5.5 (most thorough, about twice Sonnet's price), or choose "Other model…" and type any model ID. | Claude Sonnet 5.5 |
++| **Home country** | Your country (for example `US`). On-site roles in other countries are ranked lower and skipped when deep-scoring, so you don't spend Claude budget on roles you can't take. Filled in from your resume when possible. | unset |
+ 
+ The `ANTHROPIC_API_KEY` environment variable is honored as a fallback if the setting isn't stored.
+ 
+@@ -21,14 +22,13 @@ The `ANTHROPIC_API_KEY` environment variable is honored as a fallback if the set
+ | Setting | What it does | Default |
+ | --- | --- | --- |
+ | **Scan freshness (hours)** | How long a company stays "fresh" before a normal (incremental) scan re-visits it. Set to `0` to always re-scan every company. You can also override it for a single run with **Rescan all** on the Home scan panel. | `24` |
+-| **Home country** | Your location. On-site roles in other countries are ranked lower and skipped when deep-scoring, so you don't spend Claude budget on roles you can't take. | unset |
+ 
+-## Extra lead sources (optional)
++## Extra lead sources and the remote feed (optional)
+ 
+ | Setting | What it does | Default |
+ | --- | --- | --- |
+ | **The Muse API key** | Adds [The Muse](https://www.themuse.com/developers/api/v2) as an extra source of job leads (register an app on their developer site to get a key). | unset |
+-| **Feed URL + key** | Connects to an optional hosted shared feed (an experimental sourcing backend that runs the crawl once for everyone). Your resume and scores still never leave your machine — only public posting data is exchanged. | unset |
++| **Remote feed URL + key** | Merges an optional hosted job feed (an experimental shared backend that runs the crawl once for everyone) into your scans. Your tracked companies are still crawled locally, and your resume and scores never leave your machine; only public posting data is exchanged. | unset |
+ 
+ ## Related
+ 
+diff --git a/Tracking-Applications.md b/Tracking-Applications.md
+new file mode 100644
+index 0000000..313a79b
+--- /dev/null
++++ b/Tracking-Applications.md
+@@ -0,0 +1,97 @@
++# Tracking applications
++
++Once you apply somewhere, job-hunter can track it for you: where each application stands, a dated
++history of what happened, and the prep documents that go with it. It all lives in the same local
++database as your matches, and it's never sent anywhere (not even to the optional hosted feed).
++
++## Adding an application
++
++The easiest way is to **Mark applied** on a role in the dashboard's **Matches** tab. That opens an
++application for it automatically, with the company, role and link filled in.
++
++For a role you found somewhere else, use **Add an application** on the **Applications** tab, or the
++terminal:
++
++```bash
++npm run cli -- app add Acme "Staff Engineer" --url https://acme.example/jobs/1
++```
++
++Applications copy the company, role and URL rather than depending on the posting, so they outlive
++postings that close and work for roles job-hunter never found.
++
++If you un-mark a match, its application is deleted only if you haven't touched it yet (no extra
++notes, no documents). Otherwise it's kept and just unlinked from the match.
++
++## Statuses and notes
++
++Each application has a status:
++
++| Status | Meaning |
++| --- | --- |
++| `applied` | You've sent it. |
++| `screened` | You've had a recruiter or screening call. |
++| `interviewed` | You're in, or through, the interview loop. |
++| `offered` | You have an offer. |
++| `rejected` / `ghosted` / `withdrawn` | It's closed. |
++
++Change the status from the dropdown on the **Applications** tab (or with `app status`). Every change
++is logged as a dated note, and you can add your own notes too (`app note`). Expand a row to see its
++full note history.
++
++```bash
++npm run cli -- app status acme interviewed
++npm run cli -- app note acme "Onsite loop Nov 18"
++npm run cli -- app list                # active applications
++npm run cli -- app list interviewed    # just one status
++```
++
++Wherever a command takes a company, you can type part of the name (case doesn't matter) or the
++application's id. If the name matches more than one application, it lists the ids to use.
++
++## Archiving
++
++Closed applications (rejected, ghosted, withdrawn) can be archived to keep the active list short.
++Archive one from its row on the Applications tab, or with `app archive <company>`. Run
++`app archive` with no company to see which ones are eligible. `app unarchive` brings one back.
++
++## Documents
++
++Each application can carry documents: interview prep, the job description, the resume you sent,
++diagrams.
++
++- **Markdown and text files** are stored as **notes**. Open one on the Applications tab to read it
++  rendered (tables included), edit it, or start a new one.
++- **Everything else** (PDFs, images, slides) is copied into the `docs/` folder next to your
++  database. Open it from the dashboard and it opens in a new tab.
++
++From the terminal, `app docs <company>` lists an application's documents and `app doc <company>
++<name>` prints a note, so you can pipe it into another tool. Deleting an application deletes its
++documents too.
++
++### Importing prep folders
++
++If you keep a folder per company (for example a `job-hunt` repo with `acme/prep.md`), import them
++all at once:
++
++```bash
++npm run cli -- app import-docs ~/code/job-hunt
++```
++
++Each company folder, including those under `archive/`, is attached to the application with the same
++company name. Folders that don't match an application are listed with the command to import them
++into a specific one (`--into <company>`). Hidden files like `.DS_Store` are skipped. Re-running skips
++documents that are already attached; add `--overwrite` to replace them.
++
++## Coming from `jt`?
++
++job-hunter replaces the old standalone `jt` tracker. Copy your history over once:
++
++```bash
++npm run cli -- app import
++```
++
++It reads `~/.jobtrack/jobtrack.db` (or `$JOBTRACK_DB`, or a path you pass), never modifies that
++database, and is safe to re-run. `app export --file apps.md` writes your applications back out as
++markdown in the same format `jt export` used.
++
++See the [[CLI Reference|CLI-Reference#app--track-your-applications]] for every `app` subcommand.
+diff --git a/Understanding-Your-Matches.md b/Understanding-Your-Matches.md
+index 1373c6a..9e52cc5 100644
+--- a/Understanding-Your-Matches.md
++++ b/Understanding-Your-Matches.md
+@@ -13,6 +13,35 @@ after you run `npm run cli -- score` — see the [FAQ](FAQ#scoring).
+ 
+ The list is sorted best-first. By default, `list` shows roles scoring **50 or higher**.
+ 
++## How the offline score works
++
++The free offline scorer looks at two things:
++
++- **Skills (60% of the score).** Skills are found in your resume and in each role by matching the
++  skill dictionary (editable on the Skills tab). The skill score is the share of the role's skills
++  you have. It only counts skills in your areas (dictionary categories where you have at least 2
++  skills), so boilerplate like "onboarding" or "tax" doesn't count against you. A role that matches
++  fewer than 3 of your skills only gets partial credit, so one stray keyword can't push an unrelated
++  role to the top.
++- **Title (40%).** Add **role keywords** on the Skills tab: title words like "platform", "backend"
++  or "staff". Each one found in a role's title earns half of the title credit. Uploading a resume
++  suggests keywords from your job titles, and you choose which to add. With no role keywords, the
++  score is skills only.
++
++Claude deep-scoring replaces this with a read of the full job description, and a scan never
++overwrites a Claude score.
++
++### Remote and location
++
++If you set **Home country** in Settings, on-site roles in other countries rank lower. If you turn on
++the remote preference (`config remote on`), non-remote roles rank lower. Either way they still appear,
++just further down, and they're skipped when deep-scoring so you don't pay for them. To hide them
++instead, use the **Remote only** toggle or **Country** filter on the Matches tab.
++
++"Remote" comes from the job board's own remote flag when it has one, otherwise from the location
++text. A role with an unknown location counts as remote, and the Country filter keeps roles whose
++country couldn't be worked out (badged "Unknown location"), so nothing is hidden by accident.
++
+ ## What the score means
+ 
+ A higher score means more of what the role asks for already appears in your resume. It is a
+@@ -30,6 +59,8 @@ A few common reasons, and the fix for each:
+ - **You haven't deep-scored with Claude.** A plain `scan` uses the free keyword scorer, which tends
+   to score lower and shallower. Run the [`score`](FAQ#scoring) step (needs an Anthropic API key) for
+   semantic scoring with rationales.
++- **You have no role keywords.** Without them the title part of the score is unused. Add a few on
++  the [Skills tab](Using-the-Dashboard#skills).
+ - **Your skill profile is thin.** If the resume parser missed skills, fewer roles match. Add the
+   missing ones in the dashboard's [Skills tab](Using-the-Dashboard#skills).
+ - **It was a quiet scan.** Companies that failed to load are skipped (with warnings). Re-running the
+diff --git a/Using-the-Dashboard.md b/Using-the-Dashboard.md
+index 7595a13..bfc6e04 100644
+--- a/Using-the-Dashboard.md
++++ b/Using-the-Dashboard.md
+@@ -4,7 +4,7 @@ The dashboard is the main way to use job-hunter — you can do everything here w
+ terminal: upload your resume, run scans, deep-score with Claude, and browse your ranked matches.
+ 
+ Start it with `npm run cli -- serve` and open the address it prints (usually
+-<http://localhost:48373>). It has five tabs — **Home, Matches, Skills, Companies, Settings** — and
++<http://localhost:48373>). It has six tabs — **Home, Matches, Applications, Skills, Companies, Settings** — and
+ a light/dark theme toggle in the header. When a newer version is available, a banner appears telling
+ you to run `./update.sh`.
+ 
+@@ -14,22 +14,24 @@ you to run `./update.sh`.
+ 
+ Your at-a-glance home. From here you can:
+ 
+-- **Upload your resume** — drop in a `.pdf`/`.docx`/`.md`/`.txt` file to (re)build your skill profile.
+-- **Run a scan** — the **Scan now** button kicks off a search. By default it's **incremental** — it
++- **Upload your resume** — in **Your profile**, drop in a `.pdf`/`.docx`/`.md`/`.txt` file to
++  (re)build your skill profile. It also suggests role keywords from your job titles, which you can
++  add on the Skills tab.
++- **Run a scan** — in **Scan for jobs**, the **Scan now** button kicks off a search. By default it's **incremental** — it
+   skips companies checked recently (within the freshness window) and re-visits only the rest, so
+   routine scans stay quick; companies you track yourself are always checked. Tick **Rescan all** beside
+   the button to re-visit every company now. It runs as a **background job** with live status (a
+   progress bar, an elapsed-seconds counter, and a rolling log of the companies being visited), so you
+   can switch tabs or close the page and it keeps going. When it finishes you'll see the result plus any
+   warning count.
+-- **Deep-score with Claude** — the **3 · Deep-score with Claude** panel scores the best matches with
++- **Deep-score with Claude** — the **Deep-score with Claude** panel scores the best matches with
+   Claude for sharper relevance (it reads the full job description against your resume). Click
+   **Preview** first to see the estimated cost, then **Deep-score** to run it — with the same live
+   progress bar and rolling log as a scan. A **Limit** sets how many postings to score this run
+   (highest matches first; already-scored ones are skipped, so re-run to work down a large backlog),
+   and toggles let you score **Remote only** or **Re-score already-scored** postings. Needs an
+   Anthropic API key (add one in Settings); without it this panel is disabled.
+-- **See what changed** — the latest search's directory delta: companies that are **new** to the
++- **See what changed** — **Last scan** shows the latest search's directory delta: companies that are **new** to the
+   directory and ones that are **no longer listed**.
+ 
+ The server also **auto-refreshes** on a schedule (every 6 hours by default; tune with
+@@ -64,15 +66,36 @@ links (company website, Glassdoor, LinkedIn, Crunchbase) and a **Remote** badge
+ Why roles expire is explained in the
+ [re-scan reference](https://github.com/jdelgadoperez/job-hunter/blob/main/docs/re-scan-behavior.md).
+ 
++## Applications
++
++<!-- SCREENSHOT: the Applications tab -->
++
++The roles you've applied to. Marking a match applied puts it here automatically, and **Add an
++application** covers roles you found elsewhere.
++
++- Change an application's **status** from its dropdown, or **filter by status** at the top.
++- **Search** across company, role, and notes.
++- **Expand a row** to see its dated note history, add a note, and see its **documents**: open a
++  markdown note to read it rendered, edit it, or create a new one; other files (PDFs, images) open
++  in a new tab.
++- **Archive** closed applications (rejected, ghosted, withdrawn) to keep the list short.
++
++See [[Tracking Applications|Tracking-Applications]] for statuses, documents, and importing from the
++old `jt` tracker.
++
+ ## Skills
+ 
+ <!-- SCREENSHOT: the Skills tab -->
+ 
+-Two panels:
++Three panels:
+ 
+ - **Your skills** — the skills pulled from your resume, which every score is based on. Add ones the
+   parser missed and remove any that are wrong; better skills mean better matches. Worth a look after
+   your first search.
++- **Role keywords** — title words that describe the roles you want (for example "platform",
++  "backend", "staff"). A role whose title contains one scores higher. After a resume upload, words
++  from your job titles are offered as suggestions; click one to add it. See
++  [[Understanding Your Matches|Understanding-Your-Matches#how-the-offline-score-works]].
+ - **Skill dictionary** — the full vocabulary the resume parser recognizes (a broad ~340-term default
+   ships out of the box). Search it, add new terms, or remove ones you don't want recognized.
+ 
+@@ -81,20 +104,26 @@ Two panels:
+ <!-- SCREENSHOT: the Companies tab -->
+ 
+ The companies you track yourself, scanned alongside the public directory and the free remote-job
+-feeds. Add one by its careers-page URL, or remove one you're no longer interested in (removal asks
+-you to confirm). A separate **Review manually** list surfaces directory companies on hosts the tool
++feeds. Add one by its careers-page URL in **Track a company**, or remove one you're no longer
++interested in (removal asks you to confirm). A separate **Review manually** list surfaces directory companies on hosts the tool
+ won't auto-scan (LinkedIn/Indeed), with links so you can check them by hand.
+ 
+ A **Needs attention** panel appears when some companies have failed to load on several consecutive
+ scans — it shows the error and failure count, with a **Rescan** button that retries just those
+ companies in the background.
+ 
++**All companies** lists every company a scan covers (the directory plus your tracked list): how each
++one is scanned (Greenhouse, Lever, Ashby, Workday, a rendered web page, or not scanned), its open
++roles, when it was last checked, and whether it's failing. Search it, or filter to tracked, failing,
++or not-scanned companies.
++
+ ## Settings
+ 
+ <!-- SCREENSHOT: the Settings tab -->
+ 
+-Your scoring setup — your **Anthropic API key** and **scorer model** (defaults to `claude-sonnet-5`;
+-leave the model blank to use the default). **Scan freshness (hours)** sets how long a company stays
++Your scoring setup — your **Anthropic API key**, the **scorer model** (pick Claude Sonnet 5.5, Haiku
++5.5 or Opus 5.5 from the list, or choose "Other model…" and type any model ID), and your **home
++country**. **Scan freshness (hours)** sets how long a company stays
+ "fresh" before a normal scan re-visits it (default 24); set it to `0` to always rescan every company,
+ or tick **Rescan all** on the Home scan panel to override it for a single run. Optionally a
+ [The Muse](https://www.themuse.com/developers/api/v2) API key (an extra lead source) and a remote **feed URL + key**
+@@ -118,7 +147,7 @@ The dashboard stays available at <http://localhost:48373> after every login. Man
+ | Command | What it does |
+ | --- | --- |
+ | `job-hunter service install` | Start at login, from now on (and start it now) |
+-| `job-hunter service start` / `stop` | Start or stop it now |
++| `job-hunter service start` / `stop` / `restart` | Start, stop, or restart it now |
+ | `job-hunter service status` | Is it running? (also shows recent log lines) |
+ | `job-hunter service uninstall` | Stop starting it at login |
+ 
+diff --git a/_Sidebar.md b/_Sidebar.md
+index da7360f..75b64c6 100644
+--- a/_Sidebar.md
++++ b/_Sidebar.md
+@@ -4,6 +4,7 @@
+ - [[Getting Started|Getting-Started]] — install and run your first search
+ - [[Understanding Your Matches|Understanding-Your-Matches]] — what the scores mean
+ - [[Using the Dashboard|Using-the-Dashboard]] — a tour of each screen
++- [[Tracking Applications|Tracking-Applications]] — the jobs you've applied to
+ - [[CLI Reference|CLI-Reference]] — every command and flag
+ - [[Settings|Settings]] — what each setting does
+ - [[FAQ]] — costs, privacy, and fixes for common problems
+-- 
+2.43.0
+
