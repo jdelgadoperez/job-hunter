@@ -53,6 +53,7 @@ export function createScanRunner(repo: Repository) {
               console.log(`${style.dim("[scan]")} ${formatProgress(event)}`);
             },
             discoverDeps: {
+              descriptionCache: repo,
               fetcher,
               renderer: new PlaywrightRenderer(),
               sharedViewReader: new PlaywrightSharedViewReader(),
@@ -106,6 +107,7 @@ export function createRetryFailedScanRunner(repo: Repository): ScanRunner {
             console.log(`${style.dim("[scan]")} ${formatProgress(event)}`);
           },
           discoverDeps: {
+            descriptionCache: repo,
             fetcher,
             renderer: new PlaywrightRenderer(),
             sharedViewReader: new PlaywrightSharedViewReader(),

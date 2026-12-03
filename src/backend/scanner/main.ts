@@ -73,6 +73,8 @@ async function main(): Promise<void> {
     const outcome = await runScannerOnce({
       store,
       discoverDeps: {
+        // Reuse cached job descriptions (Workday) so unchanged jobs aren't refetched every run.
+        descriptionCache: store,
         fetcher: new HttpFetcher(),
         renderer: new PlaywrightRenderer(),
         sharedViewReader: new PlaywrightSharedViewReader(),

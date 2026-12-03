@@ -87,11 +87,14 @@ env vars via the platform's secrets.
 
 ## Cadence & safety
 
-- **Interval:** the committed workflow runs **once a day** (09:17 UTC); tune to how fresh the feed
+- **Interval:** the committed workflow runs **twice a day** (00:17 and 12:17 UTC); tune to how fresh the feed
   must be vs. load on the ATS boards. One central crawler is far gentler than N independent clients.
 - **Run length:** a full crawl takes ~30-60 min and grows with the directory. Workday is the long
   pole: it rate-limits by client IP across all tenants, so its lane crawls 2 boards at a time and
-  backs off on 429s rather than dropping job descriptions. The worker enforces a 75-min crawl budget
+  backs off on 429s rather than dropping job descriptions. Workday's list endpoint omits the
+  description, so each job costs a detail request; those are cached in the `description_cache`
+  table and reused while the job's title and location are unchanged, refreshing entries older than
+  7 days a slice at a time (see the re-scan FAQ). The first run after a fresh DB fills the cache. The worker enforces a 75-min crawl budget
   (`JOB_HUNTER_SCAN_BUDGET_MS`) so it always persists within the `timeout-minutes: 100` cap instead
   of being hard-killed mid-crawl; if the budget is hit it writes a partial feed this run (a "Time
   budget reached" warning) and picks up the rest next run. The repo is public, so these

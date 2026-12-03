@@ -261,6 +261,16 @@ request is retried up to three times with backoff (2s, 5s, 10s) before
 giving up with that warning. The next scan retries the company. Each run's warnings, with their
 careers URLs, are in the run log under `~/.job-hunter/logs/`.
 
+**Does a scan re-download every Workday job description?** No. Workday's job list leaves out the
+description, so each one costs an extra request, and those requests are most of what Workday
+throttles. A scan caches each description by the job's URL and reuses it while the job's title and
+location are unchanged. A new job, or one whose title or location changed, is always fetched fresh.
+To catch edits to the description text alone, a cached description older than 7 days is refetched,
+oldest first and at most `max(10, jobs ÷ 14)` per board per scan (sized for two scans a day), so a
+big board's refreshes spread across the week. A job that disappears from the list is handled by expiry as usual, and a description
+that failed to load (title + location shown instead) is never cached. Cache entries untouched for 30
+days are pruned.
+
 **What does "response failed schema validation at …" mean?** The board's feed didn't match the shape
 we expect; the path names the field (e.g. `jobs[3].workplaceType`). For Ashby boards a malformed
 job is skipped rather than failing the whole board, so this warning means the feed as a whole is off.
