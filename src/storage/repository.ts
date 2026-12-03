@@ -94,6 +94,12 @@ function normalizeScanKind(kind: string | null): ScanScope {
   return "full";
 }
 
+/** Order-insensitive equality of two string lists. */
+function sameSet(a: string[], b: string[]): boolean {
+  const left = new Set(a);
+  return left.size === new Set(b).size && b.every((x) => left.has(x));
+}
+
 /** Map the nullable stored `scorer` string to a known ScorerTag, defaulting unknown/legacy to heuristic. */
 function normalizeScorerTag(scorer: string | null): ScorerTag {
   if (scorer === "llm") return "llm";
@@ -249,10 +255,28 @@ export class Repository {
     this.db.exec(INDEXES);
   }
 
+  /**
+   * Append a profile version. When the skills or role keywords changed, forget earlier triage
+   * rejections: they were judged against the old profile, so the next score run triages them again.
+   */
   saveProfile(profile: SkillProfile): number {
-    const statement = this.db.prepare("INSERT INTO profiles (data) VALUES (?)");
-    const info = statement.run(JSON.stringify(profile));
-    return Number(info.lastInsertRowid);
+    const previous = this.getLatestProfile();
+    const changed =
+      previous === undefined ||
+      !sameSet(previous.skills, profile.skills) ||
+      !sameSet(previous.roleKeywords, profile.roleKeywords);
+    const insert = this.db.transaction(() => {
+      const info = this.db
+        .prepare("INSERT INTO profiles (data) VALUES (?)")
+        .run(JSON.stringify(profile));
+      if (changed) {
+        this.db
+          .prepare("UPDATE match_results SET scorer = 'heuristic' WHERE scorer = 'triage-dropped'")
+          .run();
+      }
+      return Number(info.lastInsertRowid);
+    });
+    return insert();
   }
 
   /** The most recently saved profile, or undefined if none has been built yet. */

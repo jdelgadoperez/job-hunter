@@ -620,6 +620,32 @@ describe("scorer tagging + listPostingsForScoring", () => {
     repo.close();
   });
 
+  it("forgets triage rejections when the profile's skills or role keywords change", () => {
+    const repo = newRepo();
+    const p = makePosting("dropped", "Sales Rep");
+    repo.savePosting(p);
+    repo.saveProfile({ skills: ["go"], roleKeywords: [], categories: [] });
+    const drop = () =>
+      repo.saveMatchResult(
+        p.id,
+        { score: 40, matchedSkills: [], missingSkills: [] },
+        "triage-dropped",
+      );
+    const tag = () => repo.listPostingsForScoring({ minHeuristic: 0 })[0]?.scorer;
+
+    drop();
+    repo.saveProfile({ skills: ["go"], roleKeywords: [], categories: ["x"] });
+    expect(tag()).toBe("triage-dropped");
+
+    repo.saveProfile({ skills: ["go"], roleKeywords: ["platform"], categories: [] });
+    expect(tag()).toBe("heuristic");
+
+    drop();
+    repo.saveProfile({ skills: ["go", "rust"], roleKeywords: ["platform"], categories: [] });
+    expect(tag()).toBe("heuristic");
+    repo.close();
+  });
+
   it("round-trips the heuristic-location-penalized scorer tag", () => {
     const repo = newRepo();
     const p = makePosting("location-penalized", "Backend Engineer");

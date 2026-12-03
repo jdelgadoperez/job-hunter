@@ -154,7 +154,8 @@ recently — anything scanned within the freshness window (the `scanFreshnessHou
 Force a full re-visit with `scan --all`, or override the window for one run with
 `scan --freshness-hours N` (`0` re-visits every company). `score` then spends Claude budget only on
 the best of those. It ranks by the offline score, respects `--min-heuristic` (default 20), and skips
-postings already Claude-scored and titles triage already rejected (unless `--rescore`). It
+postings already Claude-scored and titles triage already rejected (unless `--rescore`; changing your
+skills or role keywords also clears the rejections). It
 batch-triages up to `--triage-limit` titles (default 500, cheap), then deep-scores up to `--limit` of
 the survivors (default 100), so re-running works down a large backlog. It aborts cleanly if it hits
 your provider usage limit. `score --dry-run`

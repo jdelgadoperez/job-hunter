@@ -116,7 +116,8 @@ always re-runs (see below). Claude scores are kept.
 
 - A posting **Claude already scored** keeps its Claude score. The scan doesn't touch it.
 - A posting whose title **triage rejected** gets the fresh heuristic score but stays marked as
-  rejected, so `score` doesn't pay to triage it again.
+  rejected, so `score` doesn't pay to triage it again. Changing your skills or role keywords clears
+  these marks, since they were judged against the old profile.
 
 There's no per-posting heuristic cache, but the heuristic is free, so re-scan cost is just CPU.
 
