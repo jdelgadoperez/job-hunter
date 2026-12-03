@@ -255,7 +255,8 @@ export async function runScoreCommand(
       formatScorePlan(outcome, {
         remoteOnly,
         limit: options.limit,
-        triageLimit: options.triageLimit ?? options.limit,
+        // The effective cap: runScoreRun never triages fewer titles than the deep-score limit.
+        triageLimit: Math.max(options.triageLimit ?? options.limit, options.limit),
         dryRun: options.dryRun,
       }),
     );

@@ -22,7 +22,7 @@ const TITLE_TERMS: { pattern: RegExp; keyword: string }[] = [
   { pattern: /\bmachine learning\b|\bml\b/, keyword: "machine learning" },
   { pattern: /\bmobile\b|\bios\b|\bandroid\b/, keyword: "mobile" },
   { pattern: /\bsecurity\b/, keyword: "security" },
-  { pattern: /\bsoftware engineer(ing)?\b/, keyword: "software engineer" },
+  { pattern: /\bsoftware engineer\b/, keyword: "software engineer" },
   { pattern: /\bsoftware developer\b/, keyword: "software developer" },
   { pattern: /\barchitect\b/, keyword: "architect" },
   { pattern: /\bengineering manager\b/, keyword: "engineering manager" },
@@ -31,6 +31,7 @@ const TITLE_TERMS: { pattern: RegExp; keyword: string }[] = [
 /** A line counts as a title when it names a role and is short enough not to be a sentence. */
 const ROLE_NOUN = /\b(engineer|engineering|developer|architect|sre|lead|manager)\b/;
 const MAX_TITLE_WORDS = 14;
+const BULLET = /^\s*(?:[-•·▪◦‣–]|\*\s|\+\s|\d+[.)]\s)/;
 
 /** Up to this many suggestions, most frequent first. */
 export const MAX_ROLE_KEYWORD_SUGGESTIONS = 8;
@@ -38,6 +39,8 @@ export const MAX_ROLE_KEYWORD_SUGGESTIONS = 8;
 export function suggestRoleKeywords(resumeText: string): string[] {
   const counts = new Map<string, number>();
   for (const raw of resumeText.split(/\r?\n/)) {
+    // Bullet points describe work, not titles ("- Led the data platform migration for engineering").
+    if (BULLET.test(raw)) continue;
     // Strip markdown markers so "### Senior Engineer" reads like any other title line.
     const line = raw
       .toLowerCase()

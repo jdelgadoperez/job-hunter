@@ -151,15 +151,16 @@ export async function runScoreRun(deps: {
   // `heuristic-remote-penalized` is skipped so repeated remote-only runs don't compound the penalty.
   // Already-LLM-scored rows are skipped too (unless --rescore), matching the remote path. The cap is
   // respected so a remote-only run doesn't do unbounded writes.
+  // A remembered triage drop is left alone: re-tagging it would forget the drop.
   const nonRemoteToPenalize = nonRemotePenalized
-    .filter((c) => c.scorer !== "heuristic-remote-penalized")
+    .filter((c) => c.scorer !== "heuristic-remote-penalized" && c.scorer !== "triage-dropped")
     .filter((c) => options.rescore || !c.alreadyLlmScored)
     .slice(0, options.limit);
 
   // Same shape as nonRemoteToPenalize, but for known-foreign non-remote roles. Idempotency is
   // guarded on the LOCATION tag so repeated runs don't compound the penalty.
   const offCountryToPenalize = offCountry
-    .filter((c) => c.scorer !== "heuristic-location-penalized")
+    .filter((c) => c.scorer !== "heuristic-location-penalized" && c.scorer !== "triage-dropped")
     .filter((c) => options.rescore || !c.alreadyLlmScored)
     .slice(0, options.limit);
 
@@ -203,36 +204,51 @@ export async function runScoreRun(deps: {
     );
   }
 
-  // Stage 4 — batch title triage (fail-open inside the triager for ordinary errors).
+  // Stage 4 — batch title triage (fail-open inside the triager for ordinary errors), one batch at a
+  // time, best heuristic first, stopping once `limit` titles are kept: triaging further would pay
+  // for kept titles this run can't deep-score (they'd just be triaged again next run).
   // A usage-limit error from triage propagates out of the triager (it does NOT fail-open those);
   // catch it here so we can abort cleanly without entering the deep-score loop.
-  const items: TriageItem[] = eligible.map((c) => ({
-    id: c.posting.id,
-    title: c.posting.title,
-    ...(c.posting.location ? { location: c.posting.location } : {}),
-  }));
+  onProgress?.({ kind: "triaging", total: eligible.length });
 
-  onProgress?.({ kind: "triaging", total: items.length });
+  const kept: ScoringCandidate[] = [];
+  let triaged = 0;
+  for (let start = 0; start < eligible.length && kept.length < options.limit; ) {
+    const batch = eligible.slice(start, start + options.batchSize);
+    start += batch.length;
+    const items: TriageItem[] = batch.map((c) => ({
+      id: c.posting.id,
+      title: c.posting.title,
+      ...(c.posting.location ? { location: c.posting.location } : {}),
+    }));
 
-  let keptIds: Set<string>;
-  try {
-    ({ keptIds } = await triager.triage(profile, items));
-  } catch (error) {
-    if (isUsageLimitError(error)) {
-      warn("hit the provider usage limit during triage; no postings were deep-scored");
-      return { counts, estimate, warnings, abortedOnLimit: true };
+    let keptIds: Set<string>;
+    try {
+      ({ keptIds } = await triager.triage(profile, items));
+    } catch (error) {
+      if (isUsageLimitError(error)) {
+        counts.triageTitles = triaged;
+        warn("hit the provider usage limit during triage; no postings were deep-scored");
+        return { counts, estimate, warnings, abortedOnLimit: true };
+      }
+      throw error; // unexpected: let it bubble (triager should not throw non-limit errors)
     }
-    throw error; // unexpected: let it bubble (triager should not throw non-limit errors)
-  }
+    triaged += batch.length;
 
-  const kept = eligible.filter((c) => keptIds.has(c.posting.id));
-  // Remember rejected titles: keep the stored heuristic result, tagged so later runs skip them.
-  for (const c of eligible) {
-    if (!keptIds.has(c.posting.id)) repo.saveMatchResult(c.posting.id, c.current, "triage-dropped");
+    for (const c of batch) {
+      if (keptIds.has(c.posting.id)) {
+        kept.push(c);
+      } else if (c.scorer === "heuristic" || c.scorer === "triage-dropped") {
+        // Remember the rejection on its plain heuristic result. A Claude score (under --rescore) or
+        // a penalized score is left as it is, so neither is lost or penalized twice later.
+        repo.saveMatchResult(c.posting.id, c.current, "triage-dropped");
+        counts.triageDropped += 1;
+      }
+    }
   }
-  counts.triageDropped = eligible.length - kept.length;
+  counts.triageTitles = triaged;
   const survivors = kept.slice(0, options.limit);
-  onProgress?.({ kind: "triaged", kept: kept.length, total: items.length });
+  onProgress?.({ kind: "triaged", kept: kept.length, total: triaged });
 
   // Stage 5 — deep score concurrently (bounded). Once a usage-limit error surfaces we stop launching
   // new work; scores already in flight are allowed to finish (no point discarding completed work).

@@ -38,9 +38,13 @@ export function applyConfig(repo: Repository, answers: SetupAnswers): SetupResul
   const resumeText = answers.resumeText?.trim();
   if (resumeText) {
     const dictionary = repo.getSkillDictionary();
+    // Role keywords and categories aren't in the resume: keep whatever the user already set.
+    const current = repo.getLatestProfile();
     const profile = buildProfile({
       resumeText,
       dictionary: dictionary.length > 0 ? dictionary : undefined,
+      roleKeywords: current?.roleKeywords,
+      categories: current?.categories,
     });
     repo.saveProfile(profile);
     profileSkills = profile.skills.length;

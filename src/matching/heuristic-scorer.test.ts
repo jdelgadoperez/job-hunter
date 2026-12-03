@@ -89,6 +89,27 @@ describe("HeuristicScorer", () => {
     expect(scorer.score(kw, posting({ title: "Back-end Engineer" })).score).toBe(20);
   });
 
+  it("always counts a skill you have, even outside your skill areas", () => {
+    const categories = new Map([
+      ["python", "engineering"],
+      ["go", "engineering"],
+      ["aws", "cloud"],
+      ["tax", "finance"],
+    ]);
+    const scoped = new HeuristicScorer(["Python", "Go", "AWS", "tax"], categories);
+    const p: SkillProfile = { skills: ["python", "go", "aws"], roleKeywords: [], categories: [] };
+    const result = scoped.score(p, posting({ description: "Python and AWS, tax-free perks." }));
+    expect(result.matchedSkills.sort()).toEqual(["aws", "python"]);
+    expect(result.missingSkills).toEqual([]);
+  });
+
+  it("doesn't give title credit for a keyword inside another word", () => {
+    const kw: SkillProfile = { skills: [], roleKeywords: ["staff", "data"], categories: [] };
+    expect(scorer.score(kw, posting({ title: "Staffing Coordinator, Database Team" })).score).toBe(
+      0,
+    );
+  });
+
   it("ignores posting skills outside the profile's skill areas", () => {
     const categories = new Map([
       ["typescript", "engineering"],

@@ -35,6 +35,14 @@ describe("applyConfig", () => {
     repo.close();
   });
 
+  it("keeps the role keywords already on the profile when re-run with a resume", () => {
+    const repo = newRepo();
+    repo.saveProfile({ skills: [], roleKeywords: ["platform"], categories: [] });
+    applyConfig(repo, { resumeText: "TypeScript" });
+    expect(repo.getLatestProfile()?.roleKeywords).toEqual(["platform"]);
+    repo.close();
+  });
+
   it("skips key and profile when omitted", () => {
     const repo = newRepo();
     const result = applyConfig(repo, {});

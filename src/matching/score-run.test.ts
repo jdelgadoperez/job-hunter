@@ -320,6 +320,79 @@ describe("runScoreRun", () => {
     expect(forced.counts.triageTitles).toBe(2);
   });
 
+  it("stops triaging once limit titles are kept", async () => {
+    const candidates = Array.from({ length: 100 }, (_, i) =>
+      candidate(`e${i}`, `Engineer ${i}`, 90 - (i % 50)),
+    );
+    let calls = 0;
+    const client = new FakeTriageClient((request) => {
+      calls += 1;
+      return {
+        decisions: request.user
+          .split("\n")
+          .filter((line) => line.includes("id="))
+          .map((line) => ({
+            id: line.split("id=")[1]?.split(" ")[0] ?? "",
+            keep: true,
+            reason: "k",
+          })),
+      };
+    });
+    const outcome = await runScoreRun({
+      repo: fakeRepo(candidates).repo,
+      profile,
+      triager: new LlmTriager(client, 10),
+      scorer: deepScorer,
+      options: { ...baseOptions, batchSize: 10, limit: 15, triageLimit: 100 },
+    });
+    expect(calls).toBe(2);
+    expect(outcome.counts.triageTitles).toBe(20);
+    expect(outcome.counts.deepScored).toBe(15);
+  });
+
+  it("keeps a Claude score when --rescore triage rejects its title", async () => {
+    const candidates = [candidate("x", "Sales Rep", 85, { alreadyLlmScored: true })];
+    const { repo, saved } = fakeRepo(candidates);
+    const outcome = await runScoreRun({
+      repo,
+      profile,
+      triager: engineerOnlyTriager(),
+      scorer: deepScorer,
+      options: { ...baseOptions, rescore: true },
+    });
+    expect(saved).toEqual([]);
+    expect(outcome.counts.triageDropped).toBe(0);
+  });
+
+  it("doesn't re-tag a penalized score as a triage drop", async () => {
+    const candidates = [candidate("p", "Sales Rep", 30, { scorer: "heuristic-remote-penalized" })];
+    const { repo, saved } = fakeRepo(candidates);
+    await runScoreRun({
+      repo,
+      profile,
+      triager: engineerOnlyTriager(),
+      scorer: deepScorer,
+      options: baseOptions,
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it("leaves a remembered triage drop alone in a remote-only run", async () => {
+    const candidates = [
+      candidate("y", "Sales Rep", 60, { remote: false, scorer: "triage-dropped" }),
+    ];
+    const { repo, saved } = fakeRepo(candidates);
+    const outcome = await runScoreRun({
+      repo,
+      profile,
+      triager: keepAllTriager(),
+      scorer: deepScorer,
+      options: { ...baseOptions, remoteOnly: true },
+    });
+    expect(outcome.counts.remotePenalized).toBe(0);
+    expect(saved).toEqual([]);
+  });
+
   it("does not record drops when triage fails open", async () => {
     const candidates = [candidate("a", "Sales Rep", 90)];
     const { repo, saved } = fakeRepo(candidates);

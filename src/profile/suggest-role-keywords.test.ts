@@ -26,6 +26,15 @@ describe("suggestRoleKeywords", () => {
     expect(suggestRoleKeywords(text)).toEqual([]);
   });
 
+  it("skips bullet points that mention engineering", () => {
+    const text = `Senior Software Engineer
+- Built data platform used by the engineering org
+- Led cloud migration for engineering
+* Mentored the data engineering team
+1. Ran the platform engineering guild`;
+    expect(suggestRoleKeywords(text)).toEqual(["senior", "software engineer"]);
+  });
+
   it("returns nothing for a resume with no title lines", () => {
     expect(suggestRoleKeywords("Skills: TypeScript\nEducation: BS")).toEqual([]);
   });

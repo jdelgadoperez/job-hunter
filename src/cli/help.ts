@@ -53,7 +53,10 @@ export const COMMANDS: CommandHelp[] = [
         "Only consider postings scoring at least N heuristically (default 20).",
       ],
       ["-l, --limit N", "Deep-score at most N postings (default 100)."],
-      ["--triage-limit N", "Triage at most N not-yet-triaged titles (default 500)."],
+      [
+        "--triage-limit N",
+        "Triage at most N not-yet-triaged titles (default 500, never below --limit). Triage stops early once --limit titles are kept.",
+      ],
       ["--remote / --no-remote", "Override the saved remote-only filter for this run."],
       [
         "--rescore",

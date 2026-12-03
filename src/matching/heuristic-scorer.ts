@@ -1,5 +1,6 @@
 import { extractSkills } from "@app/domain/extract-skills";
 import { normalizeSkill } from "@app/domain/normalize";
+import { titleHasKeyword } from "@app/domain/title-keywords";
 import type { JobPosting, MatchResult, Scorer, SkillProfile } from "@app/domain/types";
 
 /** Share of the score that comes from the title when the profile has role keywords. */
@@ -78,8 +79,12 @@ export class HeuristicScorer implements Scorer {
     const text = `${posting.title}\n${posting.description}`;
     const profileSkills = new Set(profile.skills);
     const areas = this.skillAreas(profile.skills);
+    // Skills you have always count; other skills count only when they're in one of your areas.
     const postingSkills = extractSkills(text, this.dictionary).filter(
-      (skill) => areas === undefined || areas.has(this.categories.get(skill) ?? ""),
+      (skill) =>
+        areas === undefined ||
+        profileSkills.has(skill) ||
+        areas.has(this.categories.get(skill) ?? ""),
     );
 
     const matchedSkills = postingSkills.filter((skill) => profileSkills.has(skill));
@@ -115,9 +120,6 @@ export class HeuristicScorer implements Scorer {
 }
 
 function titleFit(roleKeywords: string[], title: string): number {
-  // Match "Full-Stack" for "full stack" and "Back-end" for "backend".
-  const lower = title.toLowerCase();
-  const haystacks = [lower, lower.replace(/-/g, " "), lower.replace(/-/g, "")];
-  const hits = roleKeywords.filter((keyword) => haystacks.some((h) => h.includes(keyword))).length;
+  const hits = roleKeywords.filter((keyword) => titleHasKeyword(title, keyword)).length;
   return Math.min(1, hits / TITLE_HITS_FOR_FULL_CREDIT);
 }

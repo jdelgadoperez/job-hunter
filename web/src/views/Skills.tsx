@@ -11,15 +11,24 @@ import {
   useUpdateRoleKeywords,
 } from "../hooks";
 
-function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
+function Chip({
+  label,
+  onRemove,
+  disabled = false,
+}: {
+  label: string;
+  onRemove: () => void;
+  disabled?: boolean;
+}) {
   return (
     <span className="inline-flex h-7 items-center gap-1 rounded-md bg-subtle pr-1 pl-2.5 text-sm text-fg">
       {label}
       <button
         type="button"
         onClick={onRemove}
+        disabled={disabled}
         aria-label={`Remove ${label}`}
-        className="flex h-5 w-5 items-center justify-center rounded text-faint transition-colors hover:bg-active hover:text-danger focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="flex h-5 w-5 items-center justify-center rounded text-faint transition-colors hover:bg-active hover:text-danger focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
       >
         <X size={13} aria-hidden="true" />
       </button>
@@ -55,7 +64,8 @@ function ProfileSkills() {
       />
       <p className="mt-1 text-sm text-muted">
         These are matched against every posting. Search the dictionary or type a brand-new skill —
-        changes apply on the next scan.
+        changes apply on the next scan. Postings Claude already scored keep their scores until you
+        re-score.
       </p>
 
       {profile.isPending ? (
@@ -73,6 +83,8 @@ function ProfileSkills() {
                   key={s}
                   label={s}
                   onRemove={() => update.mutate(skills.filter((x) => x !== s))}
+                  // Each save sends the whole list, so a second click mid-save would undo the first.
+                  disabled={update.isPending}
                 />
               ))
             )}
@@ -127,7 +139,7 @@ function RoleKeywords() {
       <p className="mt-1 text-sm text-muted">
         Words to look for in job titles, like "platform", "backend" or "staff". A title with two or
         more of them gets full title credit (40% of the match score). Changes apply on the next
-        scan.
+        scan. Postings Claude already scored keep their scores until you re-score.
       </p>
 
       {profile.isPending ? (
@@ -149,6 +161,7 @@ function RoleKeywords() {
                   key={k}
                   label={k}
                   onRemove={() => update.mutate(keywords.filter((x) => x !== k))}
+                  disabled={update.isPending}
                 />
               ))
             )}
