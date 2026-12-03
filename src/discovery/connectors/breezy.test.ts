@@ -81,7 +81,7 @@ describe("BreezyConnector", () => {
     });
     expect(await new BreezyConnector().fetchPostings(SLUG, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at [0].id",
     });
   });
 

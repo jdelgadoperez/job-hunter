@@ -8,7 +8,7 @@ import type { AtsConnector, ConnectorResult } from "./types";
 
 const PAGE_SIZE = 20;
 const MAX_PAGES = 10; // bound a single company to ~200 roles
-const DETAIL_CONCURRENCY = 6; // per-company cap on the follow-up description fetches
+const DETAIL_CONCURRENCY = 3; // per-company cap on the follow-up description fetches
 
 // Some Workday tenants 403 a non-browser client; present an ordinary desktop Chrome.
 const DESKTOP_UA =
@@ -52,6 +52,8 @@ export function parseWorkdayUrl(careersUrl: string): WorkdaySite | null {
 export class WorkdayConnector implements AtsConnector {
   readonly source = "workday";
 
+  // Workday rate-limits by client IP across every tenant; discover() runs Workday companies in their
+  // own lane capped at 2, so with DETAIL_CONCURRENCY this bounds in-flight Workday requests to 6.
   async fetchPostings(careersUrl: string, fetcher: Fetcher): Promise<ConnectorResult> {
     const wd = parseWorkdayUrl(careersUrl);
     if (!wd) return { ok: false, warning: `unrecognized Workday URL: ${careersUrl}` };

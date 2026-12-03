@@ -4,7 +4,7 @@ import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import { makeCompanyId } from "./company-id";
 import type { PageRenderer } from "./connectors/browser";
-import { discover } from "./discover";
+import { discover, laneKey } from "./discover";
 import { FakeSharedViewReader } from "./sources/airtable";
 import { AirtableSource } from "./sources/airtable-source";
 import type { LeadSource } from "./sources/types";
@@ -139,9 +139,61 @@ describe("discover", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]?.source).toBe("Boom");
 
-    // Concurrency never exceeds the cap, and work genuinely overlapped.
-    expect(gauge.max).toBeLessThanOrEqual(2);
-    expect(gauge.max).toBeGreaterThan(1);
+    // Each lane (Greenhouse, browser) stays within the cap of 2, and the lanes run side by side.
+    expect(gauge.max).toBeLessThanOrEqual(4);
+    expect(gauge.max).toBeGreaterThan(2);
+  });
+
+  it("caps the Workday lane at 2 while other board types keep running", async () => {
+    const workday = Array.from({ length: 5 }, (_, i) => ({
+      name: `Wd${i}`,
+      url: `https://wd${i}.wd1.myworkdayjobs.com/Site`,
+    }));
+    const greenhouse = Array.from({ length: 4 }, (_, i) => ({
+      name: `Gh${i}`,
+      url: `https://boards.greenhouse.io/gh${i}`,
+    }));
+    const inFlight = { workday: 0, greenhouse: 0 };
+    const peak = { workday: 0, greenhouse: 0, total: 0 };
+    const fetcher: Fetcher = {
+      async fetch(url) {
+        const lane = url.includes("myworkdayjobs.com") ? "workday" : "greenhouse";
+        inFlight[lane] += 1;
+        peak[lane] = Math.max(peak[lane], inFlight[lane]);
+        peak.total = Math.max(peak.total, inFlight.workday + inFlight.greenhouse);
+        await sleep(10);
+        inFlight[lane] -= 1;
+        const body =
+          lane === "workday"
+            ? JSON.stringify({ total: 0, jobPostings: [] })
+            : JSON.stringify({ jobs: [] });
+        return { statusCode: 200, finalUrl: url, bodyText: body };
+      },
+    };
+
+    const { warnings } = await discover({
+      fetcher,
+      renderer: { render: async () => "" },
+      sharedViewReader: new FakeSharedViewReader(airtableData([...workday, ...greenhouse])),
+      shareUrl: SHARE_URL,
+      concurrency: 4,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+
+    expect(warnings).toHaveLength(0);
+    expect(peak.workday).toBe(2);
+    expect(peak.greenhouse).toBe(4);
+    // Greenhouse leads (listed after every Workday lead) ran alongside Workday, not behind it.
+    expect(peak.total).toBe(6);
+  });
+
+  it("assigns each careers URL to its board type's lane", () => {
+    expect(laneKey("https://acme.wd1.myworkdayjobs.com/Site")).toBe("workday");
+    expect(laneKey("https://boards.greenhouse.io/acme")).toBe("greenhouse");
+    expect(laneKey("https://acme.com/careers")).toBe("browser");
+    expect(laneKey("https://www.linkedin.com/company/acme/jobs")).toBe("unscrapable");
   });
 
   it("stamps each posting with its company's companyId", async () => {

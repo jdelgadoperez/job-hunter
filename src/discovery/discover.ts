@@ -61,10 +61,28 @@ export type DiscoverResult = {
 
 const DEFAULT_CONCURRENCY = 4;
 const DEFAULT_DELAY_MS = 250;
+/** Lanes that get a tighter cap than `concurrency`: Workday rate-limits by client IP across every
+ *  tenant, and browser renders are slow and heavy. */
+const TIGHT_LANE_CAP = 2;
+const TIGHT_LANES = new Set(["workday", "browser"]);
 /** Cap for the post-crawl browser teardown. Closing the shared headless browser should be near-
  *  instant; if it ever hangs, this bounds the wait to a few seconds (then degrades to a warning)
  *  instead of a silent stall that runs the run's clock down to the job timeout. */
 const DISPOSE_TIMEOUT_MS = 15_000;
+
+type Lane = {
+  limit: ReturnType<typeof pLimit>;
+  /** Spaces lead starts by `delayMs`; resolves `false` once the budget is spent. */
+  waitTurn: () => Promise<boolean>;
+};
+
+/** Which crawl lane a lead runs in: its ATS connector's source, else the browser fallback. Hosts we
+ *  don't scrape get their own lane, so their instant skips don't queue behind real renders. */
+export function laneKey(careersUrl: string): string {
+  const source = resolveAts(careersUrl)?.connector.source;
+  if (source) return source;
+  return isUnscrapableHost(careersUrl) ? "unscrapable" : "browser";
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -128,7 +146,8 @@ async function collectLeads(
 /**
  * Network-bound entry point: discover companies (Airtable directory + tracked), then resolve and
  * fetch each one's postings (ATS connector when recognized, browser fallback otherwise).
- * Politeness is enforced by a concurrency cap and an inter-request delay, both injectable.
+ * Politeness is enforced per lane (board type) by a concurrency cap and an inter-request delay,
+ * both injectable; Workday and browser lanes are capped tighter.
  * Connector failures (and any thrown error) become `Warning`s and never abort the run — discovery
  * always returns partial results.
  */
@@ -151,7 +170,6 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
 
   const browser = new BrowserConnector();
   const byId = new Map<string, JobPosting>();
-  const limit = pLimit(concurrency);
   let started = 0;
 
   // Space request *starts* by delayMs without holding a concurrency slot during the
@@ -164,15 +182,35 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   // blows — burning minutes of dead sleep past the budget. Checking within the chain means each
   // turn sees the clock advanced by the fetches that already ran, and over-budget turns resolve
   // immediately with no sleep.
-  let gate = Promise.resolve();
-  const waitTurn = (): Promise<boolean> => {
-    const next = gate.then(async () => {
-      if (overBudget()) return false;
-      if (delayMs > 0) await sleep(delayMs);
-      return true;
-    });
-    gate = next.then(() => undefined);
-    return next;
+  const makeLane = (cap: number): Lane => {
+    let gate = Promise.resolve();
+    return {
+      limit: pLimit(cap),
+      waitTurn: () => {
+        const next = gate.then(async () => {
+          if (overBudget()) return false;
+          if (delayMs > 0) await sleep(delayMs);
+          return true;
+        });
+        gate = next.then(() => undefined);
+        return next;
+      },
+    };
+  };
+
+  // Leads crawl in parallel lanes, one per board type (each ATS, the browser fallback), each with
+  // its own concurrency cap and politeness gate. Different board types hit different hosts, so they
+  // can run side by side, and a slow or throttled lane (Workday, browser renders) never holds slots
+  // the fast JSON feeds could use.
+  const lanes = new Map<string, Lane>();
+  const laneFor = (lead: CompanyLead): Lane => {
+    const key = laneKey(lead.careersUrl);
+    let lane = lanes.get(key);
+    if (!lane) {
+      lane = makeLane(TIGHT_LANES.has(key) ? Math.min(concurrency, TIGHT_LANE_CAP) : concurrency);
+      lanes.set(key, lane);
+    }
+    return lane;
   };
 
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
@@ -196,31 +234,34 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     const collected = await Promise.all(
       leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
         // `null` result === skipped because the budget is spent (distinct from a crawl failure).
-        // waitTurn() itself skips the politeness sleep once the budget is spent, so remaining leads
+        // lane.waitTurn() itself skips the politeness sleep once the budget is spent, so remaining leads
         // don't burn `delayMs` each past the deadline.
-        if (!(await waitTurn())) {
+        const lane = laneFor(lead);
+        if (!(await lane.waitTurn())) {
           return { lead, result: null };
         }
-        return limit(async (): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
-          if (overBudget()) {
-            return { lead, result: null };
-          }
-          started += 1;
-          deps.onProgress?.({
-            kind: "company",
-            name: lead.company,
-            // Same-named employers can appear under several distinct boards; the host disambiguates
-            // them in the progress line (e.g. "LawnStarter (boards.greenhouse.io)").
-            host: hostnameOf(lead.careersUrl),
-            index: started,
-            total: leads.length,
-          });
-          try {
-            return { lead, result: await fetchLead(lead) };
-          } catch (error) {
-            return { lead, result: { ok: false, warning: errorMessage(error) } };
-          }
-        });
+        return lane.limit(
+          async (): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
+            if (overBudget()) {
+              return { lead, result: null };
+            }
+            started += 1;
+            deps.onProgress?.({
+              kind: "company",
+              name: lead.company,
+              // Same-named employers can appear under several distinct boards; the host disambiguates
+              // them in the progress line (e.g. "LawnStarter (boards.greenhouse.io)").
+              host: hostnameOf(lead.careersUrl),
+              index: started,
+              total: leads.length,
+            });
+            try {
+              return { lead, result: await fetchLead(lead) };
+            } catch (error) {
+              return { lead, result: { ok: false, warning: errorMessage(error) } };
+            }
+          },
+        );
       }),
     );
 
@@ -253,13 +294,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       toRetry.map(
         async ({ lead }): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
           // Same budget-aware wait as the main pass: if the budget is spent partway through the retry
-          // pass, waitTurn() returns false without sleeping. `null` === abandoned; the lead keeps its
+          // pass, lane.waitTurn() returns false without sleeping. `null` === abandoned; the lead keeps its
           // main-pass warning (surfaced by the loop below).
-          if (!(await waitTurn())) {
+          const lane = laneFor(lead);
+          if (!(await lane.waitTurn())) {
             retryAbandoned.add(normalizeCareersUrl(lead.careersUrl));
             return { lead, result: null };
           }
-          return limit(async (): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
+          return lane.limit(async (): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
             retryStarted += 1;
             deps.onProgress?.({
               kind: "company",

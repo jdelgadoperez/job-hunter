@@ -89,7 +89,7 @@ describe("WorkdayConnector", () => {
     });
     expect(await new WorkdayConnector().fetchPostings(CAREERS, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at jobPostings[0].title",
     });
   });
 

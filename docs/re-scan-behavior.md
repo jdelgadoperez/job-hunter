@@ -247,6 +247,18 @@ that sees it will **revive** it automatically.
 unconditional. Scan deliberately rather than on a frequent auto-refresh if API cost is a concern, or
 use the free offline scorer (no API key).
 
+**Why do some companies show "unexpected status 429"?** The job board is throttling us. Workday
+rate-limits by client IP across every `*.myworkdayjobs.com` tenant. A scan crawls companies in
+parallel lanes, one per board type (Greenhouse, Lever, Ashby, …, plus the browser fallback), each
+with its own cap; the Workday and browser lanes run at most two companies at once. A throttled
+request is retried up to three times with backoff (2s, 5s, 10s) before
+giving up with that warning. The next scan retries the company. Each run's warnings, with their
+careers URLs, are in the run log under `~/.job-hunter/logs/`.
+
+**What does "response failed schema validation at …" mean?** The board's feed didn't match the shape
+we expect; the path names the field (e.g. `jobs[3].workplaceType`). For Ashby boards a malformed
+job is skipped rather than failing the whole board, so this warning means the feed as a whole is off.
+
 **Does "gone company" mean it's deleted?** No — it means the company left the directory (or you
 untracked it). Its already-discovered postings remain until they expire on their own.
 

@@ -44,7 +44,7 @@ describe("GreenhouseConnector", () => {
     });
     expect(await new GreenhouseConnector().fetchPostings("acme", fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation",
+      warning: "response failed schema validation at jobs[0].title",
     });
   });
 

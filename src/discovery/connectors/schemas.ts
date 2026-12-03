@@ -35,18 +35,22 @@ export const LeverFeed = z.array(LeverPosting);
 export type LeverFeed = z.infer<typeof LeverFeed>;
 
 // Ashby — https://api.ashbyhq.com/posting-api/job-board/{token}
-const AshbyJob = z
+// Optional fields are `nullish`: some boards send `null` for an unset location/workplace type.
+export const AshbyJob = z
   .object({
     title: z.string(),
     jobUrl: z.string(),
-    descriptionPlain: z.string().optional(),
-    location: z.string().optional(),
-    isRemote: z.boolean().optional(),
-    workplaceType: z.string().optional(),
+    descriptionPlain: z.string().nullish(),
+    location: z.string().nullish(),
+    isRemote: z.boolean().nullish(),
+    workplaceType: z.string().nullish(),
   })
   .passthrough();
+export type AshbyJob = z.infer<typeof AshbyJob>;
 
-export const AshbyFeed = z.object({ jobs: z.array(AshbyJob) }).passthrough();
+// Jobs are validated one by one in the connector, so a single malformed job is skipped instead of
+// failing the whole board.
+export const AshbyFeed = z.object({ jobs: z.array(z.unknown()) }).passthrough();
 export type AshbyFeed = z.infer<typeof AshbyFeed>;
 
 // Workday — POST https://{tenant}.{dc}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
