@@ -275,6 +275,12 @@ days are pruned.
 we expect; the path names the field (e.g. `jobs[3].workplaceType`). For Ashby boards a malformed
 job is skipped rather than failing the whole board, so this warning means the feed as a whole is off.
 
+**What do the `[scoring]` and `[scan-history]` warnings mean?** They come from after discovery.
+`[scoring] Failed to score N of M posting(s): …` means the scorer threw for those postings. They were
+still saved from sourcing but have no new score this run. It is one summary line with the first error;
+the run log lists each posting. `[scan-history] Failed to record scan-failure history: …` means the
+scan finished but the needs-attention bookkeeping wasn't updated, so that list may be one run stale.
+
 **Does "gone company" mean it's deleted?** No — it means the company left the directory (or you
 untracked it). Its already-discovered postings remain until they expire on their own.
 
