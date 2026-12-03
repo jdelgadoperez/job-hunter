@@ -2,8 +2,8 @@
 
 Thanks for your interest in improving job-hunter. This is a local-first job-search
 engine — a CLI plus a local web dashboard over a shared SQLite database. See
-[`README.md`](README.md) for the user-facing guide and [`CLAUDE.md`](CLAUDE.md) for a
-tour of the architecture.
+[`README.md`](README.md) and the [user guide wiki](https://github.com/jdelgadoperez/job-hunter/wiki)
+for how to use it, and [`CLAUDE.md`](CLAUDE.md) for a tour of the architecture.
 
 ## Getting set up
 
@@ -32,6 +32,18 @@ npm run build:web     # dashboard build
 ```
 
 `npm test` runs the unit and integration suites together.
+
+Opt-in, network-bound checks (excluded from CI and the coverage gate):
+
+```bash
+npm run smoke:airtable    # read the live Airtable directory (WRITE_FIXTURE=1 refreshes the fixture)
+npm run smoke:scorer      # exercise the live Claude scorer (ANTHROPIC_API_KEY, or the key saved in Settings)
+npm run smoke:scan        # a full live scan against a throwaway database
+npm run smoke:postgres    # exercise the hosted Postgres store (needs DATABASE_URL)
+```
+
+The hosted scanner worker runs with `npm run scan:worker` (needs `DATABASE_URL`). Design docs,
+the local HTTP API, and backend runbooks are indexed in [`docs/`](docs/README.md).
 
 CI runs `lint → typecheck → typecheck:web → test:unit → test:integration → test:coverage →
 test:web → build:web`. The coverage gate lives in `vitest.config.ts` (statements 92 / branches 85 /
@@ -65,7 +77,7 @@ rather than lowering the floor.
   - A CI check lints your **PR title** — because PRs are squash-merged, the title becomes the
     commit on `main`, so it must be a valid Conventional Commit too.
 - Keep the PR description focused on **what changed and why** to ease review.
-- Update the README, `INSTALL.md`, or `CLAUDE.md` when your change affects user-facing
+- Update the wiki, README, `INSTALL.md`, or `CLAUDE.md` when your change affects user-facing
   behavior or the architecture. This is **enforced**: the `Docs & Wiki` CI check fails a PR
   that touches product source (`src/`, `web/src/`) without also touching a doc surface
   (`README`/`INSTALL`/`CONTRIBUTING`/`CLAUDE` or `docs/**`). If a change genuinely needs no docs

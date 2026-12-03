@@ -1,7 +1,7 @@
 # Handoff: advisor-tool Phase 0 smoke probe
 
 > **For local work.** This is a self-contained spec to build and run the Phase 0 probe from
-> [`docs/advisor-tool-scoring-exploration.md`](advisor-tool-scoring-exploration.md). It runs against
+> [`docs/advisor-tool-scoring-exploration.md`](../advisor-tool-scoring-exploration.md). It runs against
 > the **live Anthropic API** (needs a real `ANTHROPIC_API_KEY`), so it can't run in CI or the cloud
 > sandbox — do it on your machine. It's an **opt-in smoke script**, like `smoke:scorer` — excluded
 > from the unit suite and the coverage gate.

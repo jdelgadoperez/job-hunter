@@ -1,0 +1,65 @@
+# Local HTTP API
+
+`job-hunter serve` starts a [Hono](https://hono.dev) server (default port 48373) that serves the
+dashboard's static build and the JSON API it reads from. The app is built in
+[`src/server/app.ts`](../src/server/app.ts); the client-side contract (zod schemas) is in
+[`web/src/api.ts`](../web/src/api.ts).
+
+The server binds to loopback only and rejects requests whose `Host` header isn't a loopback name
+(a DNS-rebinding guard). Secret settings are write-only: `GET /api/settings` reports whether a key is
+set, never its value. Domain validation errors (`ApplicationError`) come back as `400`.
+
+## Health
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | liveness check |
+| `GET /api/version` | installed version and whether an update is available |
+
+## Matches, profile, skills
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/matches?minScore=` | ranked matches |
+| `PUT\|DELETE /api/matches/:id/action` | save / dismiss / mark-applied a match (or clear the action) |
+| `GET /api/profile` | the skill profile (with suggested role keywords) |
+| `POST /api/profile` | upload a resume (`.txt`/`.md`/`.pdf`/`.docx`) or post `{ "resumeText": … }` |
+| `PUT /api/profile/skills` | replace the profile's skill list |
+| `PUT /api/profile/role-keywords` | replace the profile's role (title) keywords |
+| `GET\|POST /api/skills` · `DELETE /api/skills/:name` | the skill dictionary |
+| `GET\|PUT /api/settings` | settings (secret keys are write-only) |
+
+## Companies
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET\|POST /api/companies` · `DELETE /api/companies?url=` | tracked companies (add/remove) |
+| `GET /api/companies/all` | every known company with its scan method, open roles, last-checked time, and latest failure |
+| `GET /api/companies/needs-attention` | companies failing on several consecutive scans |
+| `GET /api/companies/manual-review` | directory companies on hosts we don't auto-scan (LinkedIn/Indeed/…) |
+
+## Scans and scoring
+
+Scans and deep-scores run as background jobs; start one, then poll its status.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/scan` · `GET /api/scan/status` | start a background scan, then poll its live status |
+| `POST /api/scan/retry-failed` | rescan only the needs-attention companies |
+| `GET /api/scans/latest` | the most recent scan's summary (directory delta, counts) |
+| `POST /api/score/preview` | the deep-score plan and estimated cost (no spend) |
+| `POST /api/score` · `GET /api/score/status` | start a deep-score run, then poll its progress |
+
+## Applications and documents
+
+Local-only; never part of the hosted feed.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET\|POST /api/applications` · `GET /api/applications/stats` | list / add applications, counts by status |
+| `GET\|PATCH\|DELETE /api/applications/:id` | one application (with notes); edit; delete |
+| `POST /api/applications/:id/notes` | add a dated note |
+| `POST /api/applications/:id/archive` · `…/unarchive` | archive a closed application, or restore it |
+| `GET\|POST /api/applications/:id/documents` | list / attach documents |
+| `GET\|PUT\|DELETE /api/applications/:id/documents/:docId` | read / edit (notes only) / delete a document |
+| `GET /api/applications/:id/documents/:docId/raw` | the file itself (inert types inline, everything else as a sandboxed download) |
