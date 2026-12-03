@@ -87,7 +87,7 @@ env vars via the platform's secrets.
 
 ## Cadence & safety
 
-- **Interval:** the committed workflow runs **once a day** (09:17 UTC); tune to how fresh the feed
+- **Interval:** the committed workflow runs **twice a day** (00:17 and 12:17 UTC); tune to how fresh the feed
   must be vs. load on the ATS boards. One central crawler is far gentler than N independent clients.
 - **Run length:** a full crawl takes ~30-60 min and grows with the directory. Workday is the long
   pole: it rate-limits by client IP across all tenants, so its lane crawls 2 boards at a time and
