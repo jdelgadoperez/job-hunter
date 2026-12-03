@@ -496,7 +496,8 @@ function DeepScoreCard({
 
           {previewData ? (
             <p className="num mt-3 text-sm text-muted">
-              ~{formatCount(previewData.counts.triageTitles)} posting(s) to score · est.{" "}
+              {formatCount(previewData.counts.triageTitles)} title(s) to triage, up to{" "}
+              {formatCount(previewData.estimate.deepScores)} to deep-score · est.{" "}
               <span className="font-semibold text-fg">
                 ${previewData.estimate.totalUsd.toFixed(2)}
               </span>

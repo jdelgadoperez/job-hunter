@@ -1,6 +1,11 @@
 import type { JobPosting, SkillProfile } from "@app/domain/types";
 import { describe, expect, it } from "vitest";
-import { applyRemotePenalty, HeuristicScorer, REMOTE_PENALTY_FACTOR } from "./heuristic-scorer";
+import {
+  applyRemotePenalty,
+  FULL_EVIDENCE_SKILLS,
+  HeuristicScorer,
+  REMOTE_PENALTY_FACTOR,
+} from "./heuristic-scorer";
 
 function posting(overrides: Partial<JobPosting>): JobPosting {
   return {
@@ -43,6 +48,86 @@ describe("HeuristicScorer", () => {
     const full = scorer.score(profile, posting({ description: "TypeScript and React." }));
     const partial = scorer.score(profile, posting({ description: "TypeScript, React, Go, AWS." }));
     expect(full.score).toBeGreaterThan(partial.score);
+  });
+
+  it("scales down a posting that matches fewer than FULL_EVIDENCE_SKILLS skills", () => {
+    const noTitle: SkillProfile = {
+      skills: ["typescript", "react", "aws"],
+      roleKeywords: [],
+      categories: [],
+    };
+    const one = scorer.score(noTitle, posting({ description: "TypeScript." }));
+    const three = scorer.score(noTitle, posting({ description: "TypeScript, React, AWS." }));
+    expect(three.score).toBe(100);
+    expect(one.score).toBe(Math.round(100 / FULL_EVIDENCE_SKILLS));
+  });
+
+  it("uses skills alone when the profile has no role keywords", () => {
+    const noTitle: SkillProfile = { ...profile, roleKeywords: [] };
+    const result = scorer.score(
+      noTitle,
+      posting({ title: "Anything", description: "TypeScript, React, Go, AWS." }),
+    );
+    // 2 of 4 posting skills matched, 2 of 3 evidence: 0.5 * (2/3).
+    expect(result.score).toBe(33);
+  });
+
+  it("gives half title credit per role keyword, full credit at two", () => {
+    const kw: SkillProfile = { skills: [], roleKeywords: ["platform", "backend"], categories: [] };
+    expect(scorer.score(kw, posting({ title: "Platform Engineer" })).score).toBe(20);
+    expect(scorer.score(kw, posting({ title: "Backend Platform Engineer" })).score).toBe(40);
+    expect(scorer.score(kw, posting({ title: "Account Executive" })).score).toBe(0);
+  });
+
+  it("ignores posting skills outside the profile's skill areas", () => {
+    const categories = new Map([
+      ["typescript", "engineering"],
+      ["react", "engineering"],
+      ["aws", "engineering"],
+      ["onboarding", "people"],
+      ["tax", "finance"],
+    ]);
+    const scoped = new HeuristicScorer(
+      ["TypeScript", "React", "AWS", "onboarding", "tax"],
+      categories,
+    );
+    const p: SkillProfile = {
+      skills: ["typescript", "react", "aws"],
+      roleKeywords: [],
+      categories: [],
+    };
+    const result = scoped.score(
+      p,
+      posting({ description: "TypeScript, React and AWS. Great onboarding and tax-free perks." }),
+    );
+    expect(result.score).toBe(100);
+    expect(result.missingSkills).toEqual([]);
+  });
+
+  it("counts every posting skill when the profile has no area with enough skills", () => {
+    const categories = new Map([
+      ["typescript", "engineering"],
+      ["tax", "finance"],
+    ]);
+    const scoped = new HeuristicScorer(["TypeScript", "tax"], categories);
+    const p: SkillProfile = { skills: ["typescript"], roleKeywords: [], categories: [] };
+    expect(scoped.score(p, posting({ description: "TypeScript and tax." })).missingSkills).toEqual([
+      "tax",
+    ]);
+  });
+
+  it("builds from a skill catalog, falling back to the default dictionary when it's empty", () => {
+    const fromEmpty = HeuristicScorer.fromCatalog({ listSkills: () => [] });
+    const p: SkillProfile = { skills: ["typescript"], roleKeywords: [], categories: [] };
+    expect(fromEmpty.score(p, posting({ description: "TypeScript" })).matchedSkills).toEqual([
+      "typescript",
+    ]);
+    const fromCatalog = HeuristicScorer.fromCatalog({
+      listSkills: () => [{ name: "Elixir", category: "engineering" }],
+    });
+    expect(
+      fromCatalog.score(p, posting({ description: "TypeScript, Elixir" })).matchedSkills,
+    ).toEqual([]);
   });
 
   it("rewards a role-keyword match in the title", () => {

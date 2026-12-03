@@ -21,7 +21,10 @@ const DEEP_SCORE_CONCURRENCY = 4;
 
 export type ScoreOptions = {
   minHeuristic: number;
+  /** Max postings to deep-score this run (taken from the triage survivors, best heuristic first). */
   limit: number;
+  /** Max not-yet-triaged titles to send to triage this run (never below `limit`; defaults to it). */
+  triageLimit?: number;
   remoteOnly: boolean;
   rescore: boolean;
   dryRun: boolean;
@@ -38,6 +41,10 @@ export type ScoreStageCounts = {
   afterCap: number;
   alreadyScoredSkipped: number;
   triageTitles: number;
+  /** Titles triage rejected this run (remembered, so later runs skip them). */
+  triageDropped: number;
+  /** Postings skipped because an earlier run's triage already rejected their title. */
+  previouslyDropped: number;
   deepScored: number;
   /** Non-remote postings saved a penalized heuristic score this run (only under remoteOnly). */
   remotePenalized: number;
@@ -125,7 +132,17 @@ export async function runScoreRun(deps: {
     : inCountryOrKept.filter((c) => !c.alreadyLlmScored);
   // Post-location-filter: off-country roles are penalized (below), not counted as skipped here.
   const alreadyScoredSkipped = inCountryOrKept.length - notYetScored.length;
-  const eligible = notYetScored.slice(0, options.limit);
+  // Titles an earlier triage rejected stay rejected (no point paying again) unless --rescore.
+  const notYetTriaged = options.rescore
+    ? notYetScored
+    : notYetScored.filter((c) => c.scorer !== "triage-dropped");
+  const previouslyDropped = notYetScored.length - notYetTriaged.length;
+  // Two caps: triage looks at up to `triageLimit` titles (cheap), and deep-scoring takes up to
+  // `limit` of the survivors (expensive). Both keep the query's best-heuristic-first order.
+  // The triage cap never undercuts the deep-score cap.
+  const triageCap = Math.max(options.triageLimit ?? options.limit, options.limit);
+  const eligible = notYetTriaged.slice(0, triageCap);
+  const maxDeepScores = Math.min(options.limit, eligible.length);
 
   // Determine which non-remote postings get a penalized heuristic score (the actual save happens
   // after the dry-run gate). These never reach the triager or LLM, so there's no cost and no
@@ -150,10 +167,12 @@ export async function runScoreRun(deps: {
     inDb,
     afterRemote: afterRemote.length,
     afterHeuristic: gated.length,
-    // Postings that will actually be scored this run (already-scored dropped first, then capped).
+    // Postings selected for triage this run (already-scored and already-dropped removed, then capped).
     afterCap: eligible.length,
     alreadyScoredSkipped,
     triageTitles: eligible.length,
+    triageDropped: 0,
+    previouslyDropped,
     deepScored: 0,
     remotePenalized: nonRemoteToPenalize.length,
     locationPenalized: offCountryToPenalize.length,
@@ -161,7 +180,7 @@ export async function runScoreRun(deps: {
 
   const estimate = estimateCost({
     triageTitles: eligible.length,
-    deepScores: eligible.length,
+    deepScores: maxDeepScores,
     batchSize: options.batchSize,
     cost: options.cost,
   });
@@ -206,8 +225,14 @@ export async function runScoreRun(deps: {
     throw error; // unexpected: let it bubble (triager should not throw non-limit errors)
   }
 
-  const survivors = eligible.filter((c) => keptIds.has(c.posting.id));
-  onProgress?.({ kind: "triaged", kept: survivors.length, total: items.length });
+  const kept = eligible.filter((c) => keptIds.has(c.posting.id));
+  // Remember rejected titles: keep the stored heuristic result, tagged so later runs skip them.
+  for (const c of eligible) {
+    if (!keptIds.has(c.posting.id)) repo.saveMatchResult(c.posting.id, c.current, "triage-dropped");
+  }
+  counts.triageDropped = eligible.length - kept.length;
+  const survivors = kept.slice(0, options.limit);
+  onProgress?.({ kind: "triaged", kept: kept.length, total: items.length });
 
   // Stage 5 — deep score concurrently (bounded). Once a usage-limit error surfaces we stop launching
   // new work; scores already in flight are allowed to finish (no point discarding completed work).

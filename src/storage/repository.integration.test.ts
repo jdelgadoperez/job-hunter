@@ -588,6 +588,38 @@ describe("scorer tagging + listPostingsForScoring", () => {
     repo.close();
   });
 
+  it("saveHeuristicResult leaves an LLM score alone and keeps a triage-dropped tag", () => {
+    const repo = newRepo();
+    const fresh = makePosting("fresh", "Backend Engineer");
+    const llm = makePosting("llm", "Staff Engineer");
+    const dropped = makePosting("dropped", "Sales Rep");
+    const penalized = makePosting("penalized", "Platform Engineer");
+    for (const p of [fresh, llm, dropped, penalized]) repo.savePosting(p);
+    repo.saveMatchResult(llm.id, { score: 88, matchedSkills: [], missingSkills: [] }, "llm");
+    repo.saveMatchResult(
+      dropped.id,
+      { score: 50, matchedSkills: [], missingSkills: [] },
+      "triage-dropped",
+    );
+    repo.saveMatchResult(
+      penalized.id,
+      { score: 18, matchedSkills: [], missingSkills: [] },
+      "heuristic-remote-penalized",
+    );
+
+    const next = { score: 30, matchedSkills: ["aws"], missingSkills: [] };
+    for (const p of [fresh, llm, dropped, penalized]) repo.saveHeuristicResult(p.id, next);
+
+    const byId = new Map(
+      repo.listPostingsForScoring({ minHeuristic: 0 }).map((c) => [c.posting.id, c]),
+    );
+    expect(byId.get(fresh.id)).toMatchObject({ heuristicScore: 30, scorer: "heuristic" });
+    expect(byId.get(llm.id)).toMatchObject({ heuristicScore: 88, scorer: "llm" });
+    expect(byId.get(dropped.id)).toMatchObject({ heuristicScore: 30, scorer: "triage-dropped" });
+    expect(byId.get(penalized.id)).toMatchObject({ heuristicScore: 30, scorer: "heuristic" });
+    repo.close();
+  });
+
   it("round-trips the heuristic-location-penalized scorer tag", () => {
     const repo = newRepo();
     const p = makePosting("location-penalized", "Backend Engineer");

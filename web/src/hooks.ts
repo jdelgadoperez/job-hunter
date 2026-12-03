@@ -139,6 +139,14 @@ export function useUpdateProfileSkills() {
   });
 }
 
+export function useUpdateRoleKeywords() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (roleKeywords: string[]) => api.updateRoleKeywords(roleKeywords),
+    onSuccess: (profile) => qc.setQueryData(["profile"], profile),
+  });
+}
+
 export function useSkills() {
   return useQuery({ queryKey: ["skills"], queryFn: api.getSkills });
 }

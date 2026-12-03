@@ -101,6 +101,20 @@ function keepAllTriager(): LlmTriager {
   return new LlmTriager(client, baseOptions.batchSize);
 }
 
+/** Triager keeping only the ids whose title contains "Engineer". */
+function engineerOnlyTriager(): LlmTriager {
+  const client = new FakeTriageClient((request) => ({
+    decisions: request.user
+      .split("\n")
+      .filter((line) => line.includes("id="))
+      .map((line) => {
+        const id = line.split("id=")[1]?.split(" ")[0] ?? "";
+        return { id, keep: line.includes("Engineer"), reason: "test" };
+      }),
+  }));
+  return new LlmTriager(client, baseOptions.batchSize);
+}
+
 describe("runScoreRun", () => {
   it("gates by heuristic floor, caps by limit, and deep-scores survivors", async () => {
     const candidates = [
@@ -235,6 +249,90 @@ describe("runScoreRun", () => {
     expect(outcome.counts.deepScored).toBe(2);
     expect(outcome.counts.alreadyScoredSkipped).toBe(2);
     expect(saved.map((s) => s.id)).toEqual(["new-1", "new-2"]);
+  });
+
+  it("triages past the deep-score cap and deep-scores up to limit of the survivors", async () => {
+    const candidates = [
+      candidate("s1", "Sales Rep", 90),
+      candidate("s2", "Account Executive", 85),
+      candidate("e1", "Platform Engineer", 40),
+      candidate("e2", "Backend Engineer", 35),
+      candidate("e3", "Infra Engineer", 32),
+    ];
+    const { repo, saved } = fakeRepo(candidates);
+
+    const outcome = await runScoreRun({
+      repo,
+      profile,
+      triager: engineerOnlyTriager(),
+      scorer: deepScorer,
+      options: { ...baseOptions, limit: 2, triageLimit: 5 },
+    });
+
+    expect(outcome.counts.triageTitles).toBe(5);
+    expect(outcome.counts.triageDropped).toBe(2);
+    expect(outcome.counts.deepScored).toBe(2);
+    expect(outcome.estimate.deepScores).toBe(2);
+    expect(saved.filter((s) => s.scorer === "llm").map((s) => s.id)).toEqual(["e1", "e2"]);
+    // Rejected titles are remembered with their existing heuristic result.
+    expect(saved.filter((s) => s.scorer === "triage-dropped")).toEqual([
+      { id: "s1", result: candidates[0]?.current, scorer: "triage-dropped" },
+      { id: "s2", result: candidates[1]?.current, scorer: "triage-dropped" },
+    ]);
+  });
+
+  it("never triages fewer titles than the deep-score limit", async () => {
+    const candidates = [candidate("a", "A Engineer", 80), candidate("b", "B Engineer", 70)];
+    const outcome = await runScoreRun({
+      repo: fakeRepo(candidates).repo,
+      profile,
+      triager: keepAllTriager(),
+      scorer: deepScorer,
+      options: { ...baseOptions, limit: 2, triageLimit: 1 },
+    });
+    expect(outcome.counts.triageTitles).toBe(2);
+    expect(outcome.counts.deepScored).toBe(2);
+  });
+
+  it("skips titles an earlier triage dropped unless rescore is set", async () => {
+    const candidates = [
+      candidate("gone", "Sales Rep", 90, { scorer: "triage-dropped" }),
+      candidate("new", "Backend Engineer", 50),
+    ];
+    const skip = await runScoreRun({
+      repo: fakeRepo(candidates).repo,
+      profile,
+      triager: keepAllTriager(),
+      scorer: deepScorer,
+      options: baseOptions,
+    });
+    expect(skip.counts.previouslyDropped).toBe(1);
+    expect(skip.counts.triageTitles).toBe(1);
+
+    const forced = await runScoreRun({
+      repo: fakeRepo(candidates).repo,
+      profile,
+      triager: keepAllTriager(),
+      scorer: deepScorer,
+      options: { ...baseOptions, rescore: true },
+    });
+    expect(forced.counts.previouslyDropped).toBe(0);
+    expect(forced.counts.triageTitles).toBe(2);
+  });
+
+  it("does not record drops when triage fails open", async () => {
+    const candidates = [candidate("a", "Sales Rep", 90)];
+    const { repo, saved } = fakeRepo(candidates);
+    const triager = new LlmTriager(new FakeTriageClient(new Error("boom")), baseOptions.batchSize);
+    const outcome = await runScoreRun({
+      repo,
+      profile,
+      triager,
+      scorer: deepScorer,
+      options: baseOptions,
+    });
+    expect(outcome.counts.triageDropped).toBe(0);
+    expect(saved.map((s) => s.scorer)).toEqual(["llm"]);
   });
 
   it("partitions remote vs non-remote when remoteOnly is on (unknown location treated as remote)", async () => {

@@ -153,11 +153,21 @@ recently — anything scanned within the freshness window (the `scanFreshnessHou
 **24h**) is skipped — so routine scans stay fast. Companies you track yourself are always scanned.
 Force a full re-visit with `scan --all`, or override the window for one run with
 `scan --freshness-hours N` (`0` re-visits every company). `score` then spends Claude budget only on
-the best of those: it ranks by the offline score, respects `--min-heuristic`, skips postings already
-Claude-scored (unless `--rescore`), then caps the remainder at `--limit` — so raising `--limit` adds
-more postings to the run, and re-running works down a large backlog. It batch-triages titles,
-deep-scores the survivors, and aborts cleanly if it hits your provider usage limit. `score --dry-run`
+the best of those. It ranks by the offline score, respects `--min-heuristic` (default 20), and skips
+postings already Claude-scored and titles triage already rejected (unless `--rescore`). It
+batch-triages up to `--triage-limit` titles (default 500, cheap), then deep-scores up to `--limit` of
+the survivors (default 100), so re-running works down a large backlog. It aborts cleanly if it hits
+your provider usage limit. `score --dry-run`
 prints the plan and estimated cost without spending anything.
+
+**How the offline score works.** Skills are found in your resume and in each posting by matching a
+skill dictionary (editable on the Skills page). A posting's skill fit is the share of its skills you
+have, counting only skills in your areas (dictionary categories where you have at least 2 skills),
+so benefits boilerplate like "onboarding" or "tax" doesn't count against you. Fewer than 3 matched
+skills earn partial credit, so one stray keyword can't push an unrelated role to the top. Add
+**role keywords** on the Skills page (title words such as "platform", "backend", "staff"): each one
+found in a title earns half the title credit, which is 40% of the score. Without role keywords the
+score is skills only.
 
 **Deep-score from the dashboard or the CLI.** The dashboard's "3 · Deep-score with Claude" panel is
 the easiest way in — Preview for a cost estimate, a Limit input, Remote-only and Re-score toggles,

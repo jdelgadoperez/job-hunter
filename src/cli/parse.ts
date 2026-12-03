@@ -1,5 +1,9 @@
 import { type ParseArgsConfig, parseArgs } from "node:util";
-import { DEFAULT_MIN_HEURISTIC, DEFAULT_SCORE_LIMIT } from "@app/matching/score-defaults";
+import {
+  DEFAULT_MIN_HEURISTIC,
+  DEFAULT_SCORE_LIMIT,
+  DEFAULT_TRIAGE_LIMIT,
+} from "@app/matching/score-defaults";
 import { COMMAND_NAMES } from "./help";
 import { type AppCommand, AppParseError, parseAppCommand } from "./parse-app";
 import { describeParseError } from "./parse-error";
@@ -31,6 +35,7 @@ export type Command =
       kind: "score";
       minHeuristic: number;
       limit: number;
+      triageLimit: number;
       remoteOnly?: boolean;
       rescore: boolean;
       dryRun: boolean;
@@ -222,6 +227,7 @@ export function parseCli(argv: string[]): Command {
         options: {
           "min-heuristic": { type: "string" },
           limit: { type: "string", short: "l" },
+          "triage-limit": { type: "string" },
           remote: { type: "boolean" },
           "no-remote": { type: "boolean" },
           rescore: { type: "boolean" },
@@ -242,10 +248,16 @@ export function parseCli(argv: string[]): Command {
       if (!Number.isInteger(limit) || limit < 1) {
         return { kind: "help", error: `invalid --limit: ${limitRaw}` };
       }
+      const triageRaw = values["triage-limit"];
+      const triageLimit = triageRaw === undefined ? DEFAULT_TRIAGE_LIMIT : Number(triageRaw);
+      if (!Number.isInteger(triageLimit) || triageLimit < 1) {
+        return { kind: "help", error: `invalid --triage-limit: ${triageRaw}` };
+      }
       const cmd: Extract<Command, { kind: "score" }> = {
         kind: "score",
         minHeuristic,
         limit,
+        triageLimit,
         rescore: Boolean(values.rescore),
         dryRun: Boolean(values["dry-run"]),
         json: Boolean(values.json),

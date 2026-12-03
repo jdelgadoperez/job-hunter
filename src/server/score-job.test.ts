@@ -13,6 +13,8 @@ function counts(overrides: Partial<ScoreStageCounts> = {}): ScoreStageCounts {
     afterCap: 0,
     alreadyScoredSkipped: 0,
     triageTitles: 0,
+    triageDropped: 0,
+    previouslyDropped: 0,
     deepScored: 0,
     remotePenalized: 0,
     locationPenalized: 0,

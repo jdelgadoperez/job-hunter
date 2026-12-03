@@ -135,6 +135,18 @@ describe("runProfile", () => {
     expect(out.lines[0]).toContain("Saved profile");
     repo.close();
   });
+
+  it("keeps the role keywords already on the profile", async () => {
+    const repo = newRepo();
+    repo.saveProfile({ skills: [], roleKeywords: ["platform"], categories: [] });
+    const built = await runProfile(
+      { repo, readResume: async () => "TypeScript." },
+      "/tmp/cv.txt",
+      capture().log,
+    );
+    expect(built.roleKeywords).toEqual(["platform"]);
+    repo.close();
+  });
 });
 
 describe("runScan + listMatches", () => {
@@ -181,6 +193,56 @@ describe("runScan + listMatches", () => {
     listMatches(repo, 0, listOut.log);
     expect(listOut.lines[0]).toContain("Senior TypeScript Engineer");
     expect(listOut.lines[0]).toContain("boards.greenhouse.io/acme");
+    repo.close();
+  });
+
+  it("keeps an earlier AI score when a later scan re-scores the posting", async () => {
+    const repo = newRepo();
+    const greenhouse = JSON.stringify({
+      jobs: [
+        {
+          title: "Senior TypeScript Engineer",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/1",
+          content: "We need TypeScript and React.",
+          location: { name: "Remote" },
+        },
+      ],
+    });
+    const scan = () =>
+      runScan(
+        {
+          repo,
+          profile,
+          scorer: new HeuristicScorer(),
+          discoverDeps: {
+            fetcher: new RouteFetcher({
+              "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": greenhouse,
+            }),
+            renderer: new NullRenderer(),
+            sharedViewReader: new FakeSharedViewReader(
+              airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
+            ),
+            shareUrl: "https://airtable.com/appX/shrX/tblX",
+            delayMs: 0,
+            settings: { getSetting: () => undefined },
+            sources: [new AirtableSource()],
+          },
+        },
+        capture().log,
+      );
+
+    await scan();
+    const [first] = repo.listPostingsForScoring({ minHeuristic: 0 });
+    if (!first) throw new Error("expected a scored posting");
+    repo.saveMatchResult(
+      first.posting.id,
+      { score: 91, matchedSkills: [], missingSkills: [], rationale: "deep" },
+      "llm",
+    );
+
+    await scan();
+    const [after] = repo.listPostingsForScoring({ minHeuristic: 0 });
+    expect(after).toMatchObject({ heuristicScore: 91, scorer: "llm" });
     repo.close();
   });
 

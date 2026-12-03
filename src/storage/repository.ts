@@ -54,12 +54,15 @@ export type ListMatchesOptions = {
  * already had the remote penalty applied, so a later remote-only run skips it instead of penalizing
  * it again (the penalty is applied exactly once). `heuristic-location-penalized` marks the same idea
  * for the off-country location penalty, kept distinct so each penalty's idempotency guard stays precise.
+ * `triage-dropped` marks a heuristic score whose title the LLM triage rejected, so later score runs
+ * don't pay to triage it again (unless `--rescore`).
  */
 export type ScorerTag =
   | "heuristic"
   | "llm"
   | "heuristic-remote-penalized"
-  | "heuristic-location-penalized";
+  | "heuristic-location-penalized"
+  | "triage-dropped";
 
 /** A posting eligible for LLM scoring: its heuristic score plus whether the LLM already scored it. */
 export type ScoringCandidate = {
@@ -96,6 +99,7 @@ function normalizeScorerTag(scorer: string | null): ScorerTag {
   if (scorer === "llm") return "llm";
   if (scorer === "heuristic-remote-penalized") return "heuristic-remote-penalized";
   if (scorer === "heuristic-location-penalized") return "heuristic-location-penalized";
+  if (scorer === "triage-dropped") return "triage-dropped";
   return "heuristic";
 }
 
@@ -323,6 +327,35 @@ export class Repository {
         missing: JSON.stringify(result.missingSkills),
         rationale: result.rationale ?? null,
         scorer,
+      });
+  }
+
+  /**
+   * Save a scan-time heuristic score without clobbering later pipeline work: an LLM score is left
+   * untouched, and a `triage-dropped` row gets the fresh heuristic score but keeps its tag (so it
+   * isn't re-triaged). Penalized rows are refreshed as plain heuristic rows, and the next score run
+   * re-applies the penalty once to the fresh score.
+   */
+  saveHeuristicResult(postingId: string, result: MatchResult): void {
+    this.db
+      .prepare(
+        `INSERT INTO match_results (posting_id, score, matched_skills, missing_skills, rationale, scorer)
+         VALUES (@postingId, @score, @matched, @missing, @rationale, 'heuristic')
+         ON CONFLICT(posting_id) DO UPDATE SET
+           score = excluded.score,
+           matched_skills = excluded.matched_skills,
+           missing_skills = excluded.missing_skills,
+           rationale = excluded.rationale,
+           scorer = CASE WHEN match_results.scorer = 'triage-dropped'
+                         THEN 'triage-dropped' ELSE 'heuristic' END
+         WHERE match_results.scorer IS NOT 'llm'`,
+      )
+      .run({
+        postingId,
+        score: result.score,
+        matched: JSON.stringify(result.matchedSkills),
+        missing: JSON.stringify(result.missingSkills),
+        rationale: result.rationale ?? null,
       });
   }
 

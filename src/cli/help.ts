@@ -43,18 +43,22 @@ export const COMMANDS: CommandHelp[] = [
   {
     name: "score",
     invocation:
-      "score [--min-heuristic N] [-l|--limit N] [--remote|--no-remote] [--rescore] [--dry-run] [--json]",
+      "score [--min-heuristic N] [-l|--limit N] [--triage-limit N] [--remote|--no-remote] [--rescore] [--dry-run] [--json]",
     summary: "LLM-score the best postings from the last scan",
     details:
-      "Ranks stored postings by their heuristic score, batch-triages titles with the LLM, then deep-scores the survivors. Bounded by --min-heuristic (floor) and --limit (cap). Use --dry-run to preview the plan and estimated cost without spending.",
+      "Ranks stored postings by their heuristic score, batch-triages titles with the LLM, then deep-scores the survivors. Bounded by --min-heuristic (floor), --triage-limit (titles to triage) and --limit (deep-score cap). Titles triage rejects are remembered and skipped on later runs. Use --dry-run to preview the plan and estimated cost without spending.",
     options: [
       [
         "--min-heuristic N",
-        "Only consider postings scoring at least N heuristically (default 30).",
+        "Only consider postings scoring at least N heuristically (default 20).",
       ],
       ["-l, --limit N", "Deep-score at most N postings (default 100)."],
+      ["--triage-limit N", "Triage at most N not-yet-triaged titles (default 500)."],
       ["--remote / --no-remote", "Override the saved remote-only filter for this run."],
-      ["--rescore", "Re-score postings already LLM-scored in a prior run."],
+      [
+        "--rescore",
+        "Re-score postings already LLM-scored, and re-triage titles rejected, in a prior run.",
+      ],
       ["--dry-run", "Print the plan + estimated cost and exit without calling the LLM."],
       ["--json", "Output the score run summary as JSON (machine-readable)."],
     ],

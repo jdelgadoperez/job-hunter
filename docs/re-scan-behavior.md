@@ -107,20 +107,25 @@ On save:
 - **Existing ID** (a re-scan hit) → all fields refreshed, marked seen this scan, and **un-expired**
   if it had previously been expired. This is the revival path.
 
-The prior **score is not preserved** — it's overwritten in the very next step, because scoring always
-re-runs (see below).
+The prior **heuristic score is not preserved**: it's refreshed in the very next step, because scoring
+always re-runs (see below). Claude scores are kept.
 
 ## Scoring on a re-scan
 
-`scan` **unconditionally re-applies the heuristic score** to every posting discovered this run — the
-latest heuristic score overwrites the previous one. There's no per-posting heuristic cache, but the
-heuristic is free, so re-scan cost is just CPU.
+`scan` **re-applies the heuristic score** to every posting discovered this run, with two exceptions:
 
-Claude deep-scoring is the separate **`score`** command, and it *does* cache: it ranks stored postings
-by heuristic score, caps how many it deep-scores (`--limit`), and **skips postings already
-Claude-scored** unless you pass `--rescore`. So running `scan` on a tight auto-refresh schedule never re-charges your
-API budget — only an explicit `score` spends, and only on postings it hasn't scored before. Preview
-the cost first with `score --dry-run`.
+- A posting **Claude already scored** keeps its Claude score. The scan doesn't touch it.
+- A posting whose title **triage rejected** gets the fresh heuristic score but stays marked as
+  rejected, so `score` doesn't pay to triage it again.
+
+There's no per-posting heuristic cache, but the heuristic is free, so re-scan cost is just CPU.
+
+Claude deep-scoring is the separate **`score`** command, and it *does* cache. It ranks stored
+postings by heuristic score, skips postings already Claude-scored and titles triage already
+rejected (unless you pass `--rescore`), triages up to `--triage-limit` titles, and deep-scores up to
+`--limit` of the survivors. So running `scan` on a tight auto-refresh schedule never re-charges your
+API budget. Only an explicit `score` spends, and only on postings it hasn't seen before. Preview the
+cost first with `score --dry-run`.
 
 ## The posting lifecycle
 

@@ -370,6 +370,12 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ skills }),
     }),
+  updateRoleKeywords: (roleKeywords: string[]) =>
+    request("/api/profile/role-keywords", SkillProfileSchema, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ roleKeywords }),
+    }),
   getSkills: () => request("/api/skills", z.array(SkillSchema)),
   addSkill: (name: string, category?: string) =>
     request("/api/skills", z.array(SkillSchema), {

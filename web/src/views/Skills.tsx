@@ -8,6 +8,7 @@ import {
   useRemoveSkill,
   useSkills,
   useUpdateProfileSkills,
+  useUpdateRoleKeywords,
 } from "../hooks";
 
 function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
@@ -89,6 +90,75 @@ function ProfileSkills() {
                 <option key={name} value={name} />
               ))}
             </datalist>
+            <Button type="submit" disabled={update.isPending || !draft.trim()}>
+              Add
+            </Button>
+          </form>
+          {update.isError ? <ErrorNote error={update.error} /> : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function RoleKeywords() {
+  const profile = useProfile();
+  const update = useUpdateRoleKeywords();
+  const [draft, setDraft] = useState("");
+
+  const keywords = profile.data?.roleKeywords ?? [];
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    const value = draft.trim();
+    if (!value) return;
+    update.mutate([...keywords, value]);
+    setDraft("");
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Role keywords"
+        meta={keywords.length > 0 ? formatCount(keywords.length) : undefined}
+      />
+      <p className="mt-1 text-sm text-muted">
+        Words to look for in job titles, like "platform", "backend" or "staff". A title with two or
+        more of them gets full title credit (40% of the match score). Changes apply on the next
+        scan.
+      </p>
+
+      {profile.isPending ? (
+        <Loading />
+      ) : profile.isError ? (
+        <ErrorNote error={profile.error} />
+      ) : !profile.data ? (
+        <p className="mt-4 text-sm text-faint">Upload a resume first.</p>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {keywords.length === 0 ? (
+              <span className="text-sm text-faint">
+                No role keywords yet, so titles don't count toward the score.
+              </span>
+            ) : (
+              keywords.map((k) => (
+                <Chip
+                  key={k}
+                  label={k}
+                  onRemove={() => update.mutate(keywords.filter((x) => x !== k))}
+                />
+              ))
+            )}
+          </div>
+          <form onSubmit={add} className="mt-4 flex gap-2">
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Add a title keyword…"
+              aria-label="Role keyword"
+              className="input mt-0 flex-1"
+            />
             <Button type="submit" disabled={update.isPending || !draft.trim()}>
               Add
             </Button>
@@ -207,7 +277,10 @@ export function Skills() {
         description="What every posting is matched against, and the vocabulary the resume parser knows."
       />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
-        <ProfileSkills />
+        <div className="space-y-4">
+          <ProfileSkills />
+          <RoleKeywords />
+        </div>
         <Dictionary />
       </div>
     </section>
