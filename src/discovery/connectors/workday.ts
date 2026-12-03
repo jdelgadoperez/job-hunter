@@ -101,7 +101,11 @@ export class WorkdayConnector implements AtsConnector {
           if (description !== undefined) {
             fresh.push({ url: job.url, fingerprint: job.fingerprint, description, fetchedAt });
           }
-          descriptions.set(job.url, description ?? fallbackDescription(job));
+          // A failed refresh of an unchanged job keeps its cached description rather than
+          // degrading to title + location.
+          const prior = cached.get(job.url);
+          const stale = prior?.fingerprint === job.fingerprint ? prior.description : undefined;
+          descriptions.set(job.url, description ?? stale ?? fallbackDescription(job));
         }),
       ),
     );

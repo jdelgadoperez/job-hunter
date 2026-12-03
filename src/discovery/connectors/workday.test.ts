@@ -181,6 +181,30 @@ describe("WorkdayConnector", () => {
       expect([...cache.entries.keys()]).toEqual([result.postings[0]?.url]);
     });
 
+    it("keeps the cached description when a due refresh fails", async () => {
+      const cache = new MemoryDescriptionCache();
+      const connector = new WorkdayConnector();
+      const first = await connector.fetchPostings(CAREERS, countingFetcher(), {
+        descriptionCache: cache,
+        now: () => NOW,
+      });
+      if (!first.ok) throw new Error(first.warning);
+
+      // Eight days on, both entries are due; the details now fail (e.g. a 429 that outlasts retries).
+      const later = new Date(NOW.getTime() + 8 * 86_400_000);
+      const fetcher = new FakeFetcher({
+        [API]: { statusCode: 200, finalUrl: API, bodyText: FEED },
+      });
+      const result = await connector.fetchPostings(CAREERS, fetcher, {
+        descriptionCache: cache,
+        now: () => later,
+      });
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings.map((p) => p.description)).toEqual(
+        first.postings.map((p) => p.description),
+      );
+    });
+
     it("falls back to fetching everything when the cache errors", async () => {
       const broken = {
         getDescriptions: () => {

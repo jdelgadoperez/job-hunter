@@ -219,14 +219,6 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     return rows.length;
   }
 
-  /**
-   * Delete postings that have been expired for longer than `retentionDays`. Expiry alone never frees
-   * space, and expired rows (with their full descriptions) are the bulk of the hosted database — they
-   * accumulate every day and would eventually exhaust the project's storage quota. Nothing reads them:
-   * the public feed serves only live rows (`expired_at IS NULL`), and a posting that reappears after
-   * being pruned is simply re-inserted as new by the next upsert. `retentionDays <= 0` disables
-   * pruning. Returns the number of rows deleted. Worker-only, so not part of `ScanStore`.
-   */
   /** `DescriptionCache`: cached job descriptions for the given job URLs, in one query. */
   async getDescriptions(urls: readonly string[]): Promise<Map<string, CachedDescription>> {
     const found = new Map<string, CachedDescription>();
@@ -266,6 +258,14 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
       WHERE fetched_at < now() - make_interval(days => ${DESCRIPTION_CACHE_PRUNE_DAYS})`;
   }
 
+  /**
+   * Delete postings that have been expired for longer than `retentionDays`. Expiry alone never frees
+   * space, and expired rows (with their full descriptions) are the bulk of the hosted database — they
+   * accumulate every day and would eventually exhaust the project's storage quota. Nothing reads them:
+   * the public feed serves only live rows (`expired_at IS NULL`), and a posting that reappears after
+   * being pruned is simply re-inserted as new by the next upsert. `retentionDays <= 0` disables
+   * pruning. Returns the number of rows deleted. Worker-only, so not part of `ScanStore`.
+   */
   async pruneExpiredPostings(retentionDays: number): Promise<number> {
     if (!(retentionDays > 0)) return 0;
     const result = await this.sql`
