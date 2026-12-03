@@ -357,6 +357,10 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
   // serial wait into parallel throughput without hammering the provider. SQLite writes are
   // synchronous, so the `saveMatchResult` calls can't interleave mid-statement.
   const scoreLimit = pLimit(SCORE_CONCURRENCY);
+  // Warnings raised after sourcing (scoring, failure history). They join the returned `warnings`
+  // so callers surface them like discovery warnings instead of only seeing them in `log`.
+  const scanWarnings: Warning[] = [];
+  const scoreFailures: string[] = [];
   await Promise.all(
     sourced.postings.map((posting) =>
       scoreLimit(async () => {
@@ -366,11 +370,22 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
         } catch (error) {
           // Failures degrade, never crash: sourcing already committed; a single posting's scoring
           // failure must not abort the scan (mirrors recordScanFailures below).
-          log(style.warn(`  ! Failed to score posting ${posting.id}: ${errorMessage(error)}`));
+          const message = errorMessage(error);
+          scoreFailures.push(message);
+          log(style.warn(`  ! Failed to score posting ${posting.id}: ${message}`));
         }
       }),
     ),
   );
+
+  // One summary warning rather than one per posting: a systematic failure (e.g. a bad dictionary)
+  // would otherwise bury every other warning. Per-posting detail stays in `log` (the run log).
+  if (scoreFailures.length) {
+    scanWarnings.push({
+      source: "scoring",
+      message: `Failed to score ${scoreFailures.length} of ${sourced.postings.length} posting(s): ${scoreFailures[0]}`,
+    });
+  }
 
   const perCompanyFailures = sourced.warnings
     .filter((w): w is Warning & { careersUrl: string } => w.careersUrl !== undefined)
@@ -388,8 +403,12 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
     repo.recordScanFailures(sourced.scanId, perCompanyFailures, attemptedUrls);
   } catch (error) {
     // Failures degrade, never crash: the scan itself already succeeded by this point.
-    log(style.warn(`  ! Failed to record scan-failure history: ${errorMessage(error)}`));
+    scanWarnings.push({
+      source: "scan-history",
+      message: `Failed to record scan-failure history: ${errorMessage(error)}`,
+    });
   }
+  const warnings = [...sourced.warnings, ...scanWarnings];
 
   onProgress?.({ kind: "summary", count: sourced.postings.length });
   log(style.success(`Scanned and scored ${sourced.postings.length} posting(s).`));
@@ -398,12 +417,12 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
       `  Directory: ${style.success(`+${sourced.newCompanies.length} new`)}, ${style.warn(`-${sourced.removedCompanies.length} gone`)}; expired ${sourced.expired} posting(s).`,
     );
   }
-  for (const warning of sourced.warnings) {
+  for (const warning of warnings) {
     log(style.warn(`  ! [${warning.source}] ${warning.message}`));
   }
   return {
     count: sourced.postings.length,
-    warnings: sourced.warnings,
+    warnings,
     newCompanies: sourced.newCompanies,
     removedCompanies: sourced.removedCompanies,
     expired: sourced.expired,
