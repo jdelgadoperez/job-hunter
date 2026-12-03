@@ -269,7 +269,15 @@ export function createApp(deps: ServerDeps): Hono {
     } catch (error) {
       return c.json({ error: errorMessage(error) }, 400);
     }
-    const profile = buildProfileFromText(resumeText);
+    // Role keywords and categories aren't in the resume, so carry them over from the current
+    // profile instead of wiping what the user set on the Skills page.
+    const current = repo.getLatestProfile();
+    const built = buildProfileFromText(resumeText);
+    const profile: SkillProfile = {
+      ...built,
+      roleKeywords: current?.roleKeywords.length ? current.roleKeywords : built.roleKeywords,
+      categories: current?.categories.length ? current.categories : built.categories,
+    };
     repo.saveProfile(profile);
     const detected = detectHomeCountry(resumeText, resolveHomeCountry(repo));
     if (detected !== undefined) repo.setSetting(HOME_COUNTRY_SETTING, detected);
@@ -290,6 +298,30 @@ export function createApp(deps: ServerDeps): Hono {
       categories: current?.categories ?? [],
       ...current,
       skills,
+    };
+    repo.saveProfile(profile);
+    return c.json(profile);
+  });
+
+  // Replace the profile's role keywords (job-title words such as "platform" or "backend"). The
+  // heuristic scorer gives title credit for each one found in a posting's title.
+  app.put("/api/profile/role-keywords", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { roleKeywords?: unknown } | null;
+    const raw = body?.roleKeywords;
+    if (!Array.isArray(raw) || !raw.every((k) => typeof k === "string")) {
+      return c.json({ error: 'expected { "roleKeywords": string[] }' }, 400);
+    }
+    const roleKeywords = [
+      ...new Set(
+        (raw as string[]).map((k) => k.trim().toLowerCase().replace(/\s+/g, " ")).filter(Boolean),
+      ),
+    ];
+    const current = repo.getLatestProfile();
+    const profile: SkillProfile = {
+      skills: current?.skills ?? [],
+      categories: current?.categories ?? [],
+      ...current,
+      roleKeywords,
     };
     repo.saveProfile(profile);
     return c.json(profile);

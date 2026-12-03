@@ -154,7 +154,7 @@ describe("Home deep-score card", () => {
         estimate: {
           triageTitles: 30,
           triageBatches: 1,
-          deepScores: 30,
+          deepScores: 20,
           triageUsd: 0.01,
           deepScoreUsd: 0.29,
           totalUsd: 0.3,
@@ -166,7 +166,9 @@ describe("Home deep-score card", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Preview" }));
 
     await waitFor(() => expect(screen.getByText(/est\./i)).toHaveTextContent("$0.30"));
-    expect(screen.getByText(/30 posting\(s\) to score/i)).toBeInTheDocument();
+    expect(screen.getByText(/est\./i)).toHaveTextContent(
+      "30 title(s) to triage, up to 20 to deep-score",
+    );
   });
 
   it("disables deep-score while a scan is running (mutual exclusion)", async () => {

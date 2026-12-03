@@ -25,8 +25,7 @@ export function createScanRunner(repo: Repository) {
       const profile = repo.getLatestProfile();
       if (!profile) throw new Error("No profile yet. Upload a resume first.");
 
-      const dictionary = repo.getSkillDictionary();
-      const scorer = new HeuristicScorer(dictionary.length > 0 ? dictionary : undefined);
+      const scorer = HeuristicScorer.fromCatalog(repo);
 
       const fetcher = new HttpFetcher();
       // Hybrid remote mode when a feed is configured (mirrors the CLI scan wiring).
@@ -90,8 +89,7 @@ export function createRetryFailedScanRunner(repo: Repository): ScanRunner {
       return { count: 0, warnings: [] };
     }
 
-    const dictionary = repo.getSkillDictionary();
-    const scorer = new HeuristicScorer(dictionary.length > 0 ? dictionary : undefined);
+    const scorer = HeuristicScorer.fromCatalog(repo);
     const fetcher = new HttpFetcher();
     const feed = resolvePostingFeed(repo, fetcher);
 

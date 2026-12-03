@@ -12,7 +12,7 @@ import {
   resolveScorerModel,
   settingsWithEnvKey,
 } from "@app/matching/resolve-settings";
-import { DEFAULT_MIN_HEURISTIC } from "@app/matching/score-defaults";
+import { DEFAULT_MIN_HEURISTIC, DEFAULT_TRIAGE_LIMIT } from "@app/matching/score-defaults";
 import { runScoreRun } from "@app/matching/score-run";
 import { AnthropicTriageClient } from "@app/matching/triage-client";
 import type { Repository } from "@app/storage/repository";
@@ -53,9 +53,8 @@ async function runDeepScore(
   const model = resolveScorerModel(settings, provider);
   const homeCountry = resolveHomeCountry(settings);
 
-  const dictionary = repo.getSkillDictionary();
   const warnings: Warning[] = [];
-  const heuristic = new HeuristicScorer(dictionary.length > 0 ? dictionary : undefined);
+  const heuristic = HeuristicScorer.fromCatalog(repo);
 
   // Accumulate prompt-cache telemetry across triage + deep-score calls so the read/write split is
   // visible on the server console after a dashboard-triggered run — the CLI already does this via
@@ -85,6 +84,7 @@ async function runDeepScore(
     options: {
       minHeuristic: DEFAULT_MIN_HEURISTIC,
       limit: options.limit,
+      triageLimit: DEFAULT_TRIAGE_LIMIT,
       remoteOnly: options.remoteOnly,
       rescore: options.rescore,
       dryRun,

@@ -59,12 +59,15 @@ export type ListMatchesOptions = {
  * already had the remote penalty applied, so a later remote-only run skips it instead of penalizing
  * it again (the penalty is applied exactly once). `heuristic-location-penalized` marks the same idea
  * for the off-country location penalty, kept distinct so each penalty's idempotency guard stays precise.
+ * `triage-dropped` marks a heuristic score whose title the LLM triage rejected, so later score runs
+ * don't pay to triage it again (unless `--rescore`).
  */
 export type ScorerTag =
   | "heuristic"
   | "llm"
   | "heuristic-remote-penalized"
-  | "heuristic-location-penalized";
+  | "heuristic-location-penalized"
+  | "triage-dropped";
 
 /** A posting eligible for LLM scoring: its heuristic score plus whether the LLM already scored it. */
 export type ScoringCandidate = {
@@ -96,11 +99,18 @@ function normalizeScanKind(kind: string | null): ScanScope {
   return "full";
 }
 
+/** Order-insensitive equality of two string lists. */
+function sameSet(a: string[], b: string[]): boolean {
+  const left = new Set(a);
+  return left.size === new Set(b).size && b.every((x) => left.has(x));
+}
+
 /** Map the nullable stored `scorer` string to a known ScorerTag, defaulting unknown/legacy to heuristic. */
 function normalizeScorerTag(scorer: string | null): ScorerTag {
   if (scorer === "llm") return "llm";
   if (scorer === "heuristic-remote-penalized") return "heuristic-remote-penalized";
   if (scorer === "heuristic-location-penalized") return "heuristic-location-penalized";
+  if (scorer === "triage-dropped") return "triage-dropped";
   return "heuristic";
 }
 
@@ -250,10 +260,28 @@ export class Repository {
     this.db.exec(INDEXES);
   }
 
+  /**
+   * Append a profile version. When the skills or role keywords changed, forget earlier triage
+   * rejections: they were judged against the old profile, so the next score run triages them again.
+   */
   saveProfile(profile: SkillProfile): number {
-    const statement = this.db.prepare("INSERT INTO profiles (data) VALUES (?)");
-    const info = statement.run(JSON.stringify(profile));
-    return Number(info.lastInsertRowid);
+    const previous = this.getLatestProfile();
+    const changed =
+      previous === undefined ||
+      !sameSet(previous.skills, profile.skills) ||
+      !sameSet(previous.roleKeywords, profile.roleKeywords);
+    const insert = this.db.transaction(() => {
+      const info = this.db
+        .prepare("INSERT INTO profiles (data) VALUES (?)")
+        .run(JSON.stringify(profile));
+      if (changed) {
+        this.db
+          .prepare("UPDATE match_results SET scorer = 'heuristic' WHERE scorer = 'triage-dropped'")
+          .run();
+      }
+      return Number(info.lastInsertRowid);
+    });
+    return insert();
   }
 
   /** The most recently saved profile, or undefined if none has been built yet. */
@@ -328,6 +356,35 @@ export class Repository {
         missing: JSON.stringify(result.missingSkills),
         rationale: result.rationale ?? null,
         scorer,
+      });
+  }
+
+  /**
+   * Save a scan-time heuristic score without clobbering later pipeline work: an LLM score is left
+   * untouched, and a `triage-dropped` row gets the fresh heuristic score but keeps its tag (so it
+   * isn't re-triaged). Penalized rows are refreshed as plain heuristic rows, and the next score run
+   * re-applies the penalty once to the fresh score.
+   */
+  saveHeuristicResult(postingId: string, result: MatchResult): void {
+    this.db
+      .prepare(
+        `INSERT INTO match_results (posting_id, score, matched_skills, missing_skills, rationale, scorer)
+         VALUES (@postingId, @score, @matched, @missing, @rationale, 'heuristic')
+         ON CONFLICT(posting_id) DO UPDATE SET
+           score = excluded.score,
+           matched_skills = excluded.matched_skills,
+           missing_skills = excluded.missing_skills,
+           rationale = excluded.rationale,
+           scorer = CASE WHEN match_results.scorer = 'triage-dropped'
+                         THEN 'triage-dropped' ELSE 'heuristic' END
+         WHERE match_results.scorer IS NOT 'llm'`,
+      )
+      .run({
+        postingId,
+        score: result.score,
+        matched: JSON.stringify(result.matchedSkills),
+        missing: JSON.stringify(result.missingSkills),
+        rationale: result.rationale ?? null,
       });
   }
 
