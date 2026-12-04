@@ -17,6 +17,7 @@ export function Settings() {
   const [theMuseKey, setTheMuseKey] = useState("");
   const [feedUrl, setFeedUrl] = useState("");
   const [feedKey, setFeedKey] = useState("");
+  const [resumeParser, setResumeParser] = useState<"keywords" | "ai">("keywords");
 
   // Seed the editable non-secret fields from the server once loaded. Secret keys are write-only, so
   // they stay blank.
@@ -28,6 +29,7 @@ export function Settings() {
       setHomeCountry(settings.data.homeCountry ?? "");
       setScanFreshnessHours(settings.data.scanFreshnessHours ?? "");
       setFeedUrl(settings.data.feedUrl ?? "");
+      setResumeParser(settings.data.resumeParser);
     }
   }, [settings.data]);
 
@@ -41,6 +43,7 @@ export function Settings() {
       feedUrl,
       homeCountry,
       scanFreshnessHours,
+      resumeParser,
     };
     if (apiKey.trim()) payload.anthropicApiKey = apiKey.trim();
     if (theMuseKey.trim()) payload.theMuseApiKey = theMuseKey.trim();
@@ -101,6 +104,25 @@ export function Settings() {
               setCustomModel(custom);
             }}
           />
+          <Field
+            label="Resume parsing"
+            hint={
+              resumeParser === "ai"
+                ? settings.data.hasAnthropicKey
+                  ? "Claude reads your resume after the keyword parser and adds skills it can quote from it. Applies on your next resume upload; the Skills page shows which parser ran."
+                  : "Needs an Anthropic API key. Until one is set, uploads use the keyword parser."
+                : "Matches resume text against the skill dictionary. Free and offline."
+            }
+          >
+            <select
+              value={resumeParser}
+              onChange={(e) => edited(setResumeParser)(e.target.value === "ai" ? "ai" : "keywords")}
+              className="select mt-2 w-full"
+            >
+              <option value="keywords">Keywords only</option>
+              <option value="ai">Keywords + Claude</option>
+            </select>
+          </Field>
           <Field
             label="Home country"
             hint="Your country (e.g. US). Foreign on-site roles are ranked lower and skipped when deep-scoring. Auto-filled from your resume when possible."

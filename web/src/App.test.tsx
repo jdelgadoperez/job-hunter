@@ -34,6 +34,7 @@ function bodyFor(url: string): unknown {
       hasTheMuseKey: false,
       feedUrl: null,
       hasFeedKey: false,
+      resumeParser: "keywords",
     };
   }
   if (url.includes("/api/score/status")) {

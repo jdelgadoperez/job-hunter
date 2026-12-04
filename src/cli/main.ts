@@ -27,9 +27,11 @@ import { AnthropicTriageClient } from "@app/matching/triage-client";
 import { HttpFetcher } from "@app/net/fetcher";
 import { PlaywrightRenderer } from "@app/net/playwright-renderer";
 import { readResumeText } from "@app/profile/read-resume";
+import { resumeAiClientFor } from "@app/profile/resume-profile";
 import { checkNodeVersion } from "@app/runtime/node-version";
 import { ensureDataDir, resolveDbPath, resolveDocsDir } from "@app/runtime/paths";
 import { startScanLog } from "@app/runtime/scan-log";
+import { topUpSkillDictionary } from "@app/runtime/setup-config";
 import { getVersion } from "@app/runtime/version";
 import { startServer } from "@app/server/serve";
 import { Repository } from "@app/storage/repository";
@@ -329,6 +331,7 @@ export async function main(): Promise<void> {
 
   ensureDataDir();
   const repo = new Repository(resolveDbPath(), { docsDir: resolveDocsDir() });
+  topUpSkillDictionary(repo);
   try {
     switch (command.kind) {
       case "track-add":
@@ -341,7 +344,11 @@ export async function main(): Promise<void> {
         trackRemove(repo, command.url, log);
         break;
       case "profile":
-        await runProfile({ repo, readResume: readResumeText }, command.resumePath, log);
+        await runProfile(
+          { repo, readResume: readResumeText, aiClient: resumeAiClientFor(repo) },
+          command.resumePath,
+          log,
+        );
         break;
       case "list":
         listMatches(repo, command.minScore, log, {

@@ -43,7 +43,8 @@ export type ServerDeps = {
   /** Synchronous dry-run: the plan + cost estimate for a deep-score, with zero LLM calls. */
   previewScore: (options: ScoreRunOptions) => Promise<ScoreResult>;
   /** Build a profile from raw resume text (wraps the domain builder + skill dictionary). */
-  buildProfileFromText: (resumeText: string) => SkillProfile;
+  /** Build a profile from raw resume text (keyword parser, plus Claude when the toggle is on). */
+  buildProfileFromText: (resumeText: string) => SkillProfile | Promise<SkillProfile>;
   /** Installed version + whether a newer one is available (best-effort, cached). */
   getUpdateStatus: () => Promise<UpdateStatus>;
 };

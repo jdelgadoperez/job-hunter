@@ -156,7 +156,11 @@ export function useAddSkill() {
   return useMutation({
     mutationFn: ({ name, category }: { name: string; category?: string }) =>
       api.addSkill(name, category),
-    onSuccess: (skills) => qc.setQueryData(["skills"], skills),
+    onSuccess: (skills) => {
+      qc.setQueryData(["skills"], skills);
+      // Adding a skill drops an alias of the same name.
+      qc.invalidateQueries({ queryKey: ["skill-aliases"] });
+    },
   });
 }
 
@@ -164,7 +168,31 @@ export function useRemoveSkill() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (name: string) => api.removeSkill(name),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["skills"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["skills"] });
+      qc.invalidateQueries({ queryKey: ["skill-aliases"] });
+    },
+  });
+}
+
+export function useSkillAliases() {
+  return useQuery({ queryKey: ["skill-aliases"], queryFn: api.getSkillAliases });
+}
+
+export function useAddSkillAlias() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ alias, skill }: { alias: string; skill: string }) =>
+      api.addSkillAlias(alias, skill),
+    onSuccess: (aliases) => qc.setQueryData(["skill-aliases"], aliases),
+  });
+}
+
+export function useRemoveSkillAlias() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (alias: string) => api.removeSkillAlias(alias),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["skill-aliases"] }),
   });
 }
 

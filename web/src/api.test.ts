@@ -34,6 +34,7 @@ describe("api response validation", () => {
       hasTheMuseKey: false,
       feedUrl: "https://feed.example.com/jobs",
       hasFeedKey: true,
+      resumeParser: "keywords",
     };
     mockFetchOnce(serverShape);
 

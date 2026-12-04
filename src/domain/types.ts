@@ -1,8 +1,17 @@
+export type ResumeParser = "keywords" | "ai" | "ai-fallback";
+
+/** A resume skill the dictionary doesn't recognize; `category` is Claude's guess when it parsed. */
+export type UnknownSkill = { name: string; category?: string };
+
 export type SkillProfile = {
   skills: string[];
   roleKeywords: string[];
   /** Title words suggested from the last uploaded resume (the user picks which become roleKeywords). */
   suggestedRoleKeywords?: string[];
+  /** Skills found on the last uploaded resume that the dictionary doesn't know (add-to-dictionary candidates). */
+  unknownSkills?: UnknownSkill[];
+  /** How the last resume was parsed: the keyword parser, Claude, or Claude failing back to keywords. */
+  parsedWith?: ResumeParser;
   categories: string[];
   yearsExperience?: number;
 };

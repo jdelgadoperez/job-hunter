@@ -22,11 +22,12 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 | --- | --- |
 | `GET /api/matches?minScore=` | ranked matches |
 | `PUT\|DELETE /api/matches/:id/action` | save / dismiss / mark-applied a match (or clear the action) |
-| `GET /api/profile` | the skill profile (with suggested role keywords) |
-| `POST /api/profile` | upload a resume (`.txt`/`.md`/`.pdf`/`.docx`) or post `{ "resumeText": … }` |
+| `GET /api/profile` | the skill profile (with suggested role keywords, skills-list items the dictionary doesn't know, and which parser ran) |
+| `POST /api/profile` | upload a resume (`.txt`/`.md`/`.pdf`/`.docx`) or post `{ "resumeText": … }`; adds a Claude pass when the `resumeParser` setting is `ai` and a key is set |
 | `PUT /api/profile/skills` | replace the profile's skill list |
 | `PUT /api/profile/role-keywords` | replace the profile's role (title) keywords |
 | `GET\|POST /api/skills` · `DELETE /api/skills/:name` | the skill dictionary |
+| `GET\|POST /api/skills/aliases` · `DELETE /api/skills/aliases/:alias` | other spellings of dictionary skills (`{ "alias": "k8s", "skill": "kubernetes" }`) |
 | `GET\|PUT /api/settings` | settings (secret keys are write-only) |
 
 ## Companies

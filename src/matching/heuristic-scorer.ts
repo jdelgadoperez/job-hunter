@@ -1,6 +1,6 @@
-import { extractSkills } from "@app/domain/extract-skills";
+import { extractSkills, type SkillAliases } from "@app/domain/extract-skills";
 import { normalizeSkill } from "@app/domain/normalize";
-import { titleHasKeyword } from "@app/domain/title-keywords";
+import { titleKeywordHits } from "@app/domain/title-keywords";
 import type { JobPosting, MatchResult, Scorer, SkillProfile } from "@app/domain/types";
 
 /** Share of the score that comes from the title when the profile has role keywords. */
@@ -43,7 +43,10 @@ export function applyRemotePenalty(result: MatchResult): MatchResult {
 }
 
 /** The repo subset the factory reads: the skill dictionary with each skill's category. */
-export type SkillCatalog = { listSkills(): { name: string; category: string }[] };
+export type SkillCatalog = {
+  listSkills(): { name: string; category: string }[];
+  getSkillAliasMap?(): ReadonlyMap<string, string>;
+};
 
 /**
  * Free keyword scorer, used for every posting at scan time and as the deep-score gate/ordering.
@@ -61,6 +64,7 @@ export class HeuristicScorer implements Scorer {
   constructor(
     private readonly dictionary?: string[],
     categories?: ReadonlyMap<string, string>,
+    private readonly aliases?: SkillAliases,
   ) {
     this.categories = categories ?? new Map();
   }
@@ -72,6 +76,7 @@ export class HeuristicScorer implements Scorer {
     return new HeuristicScorer(
       skills.map((s) => s.name),
       new Map(skills.map((s) => [normalizeSkill(s.name), s.category])),
+      catalog.getSkillAliasMap?.(),
     );
   }
 
@@ -80,7 +85,7 @@ export class HeuristicScorer implements Scorer {
     const profileSkills = new Set(profile.skills);
     const areas = this.skillAreas(profile.skills);
     // Skills you have always count; other skills count only when they're in one of your areas.
-    const postingSkills = extractSkills(text, this.dictionary).filter(
+    const postingSkills = extractSkills(text, this.dictionary, this.aliases).filter(
       (skill) =>
         areas === undefined ||
         profileSkills.has(skill) ||
@@ -120,6 +125,6 @@ export class HeuristicScorer implements Scorer {
 }
 
 function titleFit(roleKeywords: string[], title: string): number {
-  const hits = roleKeywords.filter((keyword) => titleHasKeyword(title, keyword)).length;
+  const hits = titleKeywordHits(title, roleKeywords);
   return Math.min(1, hits / TITLE_HITS_FOR_FULL_CREDIT);
 }

@@ -23,6 +23,7 @@ import {
   HOME_COUNTRY_SETTING,
   MODEL_SETTING,
   PROVIDER_SETTING,
+  RESUME_PARSER_SETTING,
   SCAN_FRESHNESS_SETTING,
   THE_MUSE_KEY_SETTING,
 } from "@app/matching/settings-keys";
@@ -57,6 +58,8 @@ function readSettings(repo: ServerDeps["repo"]) {
     // Remote feed: the URL is shown back (not secret); the anon key is write-only (presence only).
     feedUrl: repo.getSetting(FEED_URL_SETTING) ?? null,
     hasFeedKey: Boolean(repo.getSetting(FEED_KEY_SETTING)?.trim()),
+    // "ai" turns on Claude resume parsing (used only when an API key is set too).
+    resumeParser: repo.getSetting(RESUME_PARSER_SETTING) === "ai" ? "ai" : "keywords",
   };
 }
 
@@ -72,6 +75,7 @@ const WRITABLE_SETTINGS: Record<string, string> = {
   theMuseApiKey: THE_MUSE_KEY_SETTING,
   feedUrl: FEED_URL_SETTING,
   feedKey: FEED_KEY_SETTING,
+  resumeParser: RESUME_PARSER_SETTING,
 };
 
 // Cap resume uploads so a runaway or malicious request can't read an unbounded file into memory
@@ -272,7 +276,7 @@ export function createApp(deps: ServerDeps): Hono {
     // Role keywords and categories aren't in the resume, so carry them over from the current
     // profile instead of wiping what the user set on the Skills page.
     const current = repo.getLatestProfile();
-    const built = buildProfileFromText(resumeText);
+    const built = await buildProfileFromText(resumeText);
     const profile: SkillProfile = {
       ...built,
       roleKeywords: current?.roleKeywords.length ? current.roleKeywords : built.roleKeywords,
@@ -344,6 +348,30 @@ export function createApp(deps: ServerDeps): Hono {
       typeof body.category === "string" && body.category.trim() ? body.category.trim() : "other";
     repo.addSkill(name, category);
     return c.json(repo.listSkills(), 201);
+  });
+
+  // Aliases: other spellings that map to a dictionary skill ("k8s" → "kubernetes").
+  app.get("/api/skills/aliases", (c) => c.json(repo.listSkillAliases()));
+
+  app.post("/api/skills/aliases", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      alias?: unknown;
+      skill?: unknown;
+    } | null;
+    if (!body || typeof body.alias !== "string" || typeof body.skill !== "string") {
+      return c.json({ error: 'expected { "alias": string, "skill": string }' }, 400);
+    }
+    try {
+      repo.addSkillAlias(body.alias, body.skill);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+    return c.json(repo.listSkillAliases(), 201);
+  });
+
+  app.delete("/api/skills/aliases/:alias", (c) => {
+    const removed = repo.removeSkillAlias(c.req.param("alias"));
+    return c.json({ removed });
   });
 
   app.delete("/api/skills/:name", (c) => {

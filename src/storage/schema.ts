@@ -48,6 +48,13 @@ CREATE TABLE IF NOT EXISTS skills (
   source TEXT
 );
 
+-- Other spellings of a dictionary skill ("tailwind" -> "tailwind css"). Matched like the skill itself.
+CREATE TABLE IF NOT EXISTS skill_aliases (
+  alias TEXT PRIMARY KEY,
+  skill TEXT NOT NULL,
+  source TEXT
+);
+
 CREATE TABLE IF NOT EXISTS tracked_companies (
   careers_url TEXT PRIMARY KEY,
   name TEXT,

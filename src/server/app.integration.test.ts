@@ -441,6 +441,7 @@ describe("settings", () => {
       hasTheMuseKey: false,
       feedUrl: null,
       hasFeedKey: false,
+      resumeParser: "keywords",
     });
     expect(JSON.stringify(body)).not.toContain("sk-secret");
   });
@@ -458,6 +459,21 @@ describe("settings", () => {
     const getRes = await makeApp().request("/api/settings");
     expect(await json<{ homeCountry: string | null }>(getRes)).toMatchObject({
       homeCountry: "US",
+    });
+  });
+
+  it("stores the resume parser toggle and reads anything but 'ai' as keywords", async () => {
+    const put = (resumeParser: string) =>
+      makeApp().request("/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ resumeParser }),
+      });
+    expect(await json<{ resumeParser: string }>(await put("ai"))).toMatchObject({
+      resumeParser: "ai",
+    });
+    expect(await json<{ resumeParser: string }>(await put("magic"))).toMatchObject({
+      resumeParser: "keywords",
     });
   });
 
@@ -710,6 +726,39 @@ describe("skill dictionary CRUD", () => {
   it("reports removed=false for an unknown skill", async () => {
     const del = await makeApp().request("/api/skills/nonexistent", { method: "DELETE" });
     expect(await json<{ removed: boolean }>(del)).toEqual({ removed: false });
+  });
+});
+
+describe("skill aliases", () => {
+  const post = (app: ReturnType<typeof makeApp>, body: unknown) =>
+    app.request("/api/skills/aliases", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("lists, adds (201, normalized) and removes aliases", async () => {
+    repo.addSkill("kubernetes", "engineering");
+    const app = makeApp();
+    expect(await json(await app.request("/api/skills/aliases"))).toEqual([]);
+
+    const add = await post(app, { alias: " K8s ", skill: "Kubernetes" });
+    expect(add.status).toBe(201);
+    expect(await json(add)).toEqual([{ alias: "k8s", skill: "kubernetes" }]);
+
+    const del = await app.request("/api/skills/aliases/k8s", { method: "DELETE" });
+    expect(await json(del)).toEqual({ removed: true });
+    expect(await json(await app.request("/api/skills/aliases"))).toEqual([]);
+  });
+
+  it("rejects a malformed body and an alias for an unknown skill", async () => {
+    const app = makeApp();
+    expect((await post(app, { alias: "k8s" })).status).toBe(400);
+    const res = await post(app, { alias: "k8s", skill: "kubernetes" });
+    expect(res.status).toBe(400);
+    expect(await json<{ error: string }>(res)).toEqual({
+      error: '"kubernetes" is not in the skill dictionary',
+    });
   });
 });
 

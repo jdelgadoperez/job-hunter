@@ -74,6 +74,7 @@ function mockFetch(bodies: Bodies) {
             hasTheMuseKey: false,
             feedUrl: null,
             hasFeedKey: false,
+            resumeParser: "keywords",
           };
         }
         if (url.includes("/api/score/preview")) return bodies.preview;

@@ -22,7 +22,11 @@ import skillSeed from "../src/domain/data/skill-seed.json";
 import { withTimeout } from "../src/net/with-timeout";
 import { readResumeText } from "../src/profile/read-resume";
 import { ensureDataDir, resolveDbPath } from "../src/runtime/paths";
-import { applyConfig, seedSkillDictionary } from "../src/runtime/setup-config";
+import {
+  applyConfig,
+  seedSkillDictionary,
+  topUpSkillDictionary,
+} from "../src/runtime/setup-config";
 import { Repository } from "../src/storage/repository";
 
 const args = new Set(process.argv.slice(2));
@@ -111,6 +115,7 @@ async function main(): Promise<void> {
   const repo = new Repository(resolveDbPath());
   try {
     const seeded = seedSkillDictionary(repo, skillSeed.skills);
+    topUpSkillDictionary(repo);
     console.log(`\n✓ Seeded ${seeded} skills into ${resolveDbPath()}`);
 
     // 4. Guided config. (The company directory is a fixed community resource — no prompt needed.)

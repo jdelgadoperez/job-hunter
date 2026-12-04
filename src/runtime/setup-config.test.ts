@@ -1,6 +1,14 @@
+import skillAdditions from "@app/domain/data/skill-additions.json";
+import skillSeed from "@app/domain/data/skill-seed.json";
 import { Repository } from "@app/storage/repository";
 import { describe, expect, it } from "vitest";
-import { applyConfig, seedSkillDictionary } from "./setup-config";
+import {
+  applyConfig,
+  SKILL_ADDITIONS_VERSION_SETTING,
+  type SkillAdditions,
+  seedSkillDictionary,
+  topUpSkillDictionary,
+} from "./setup-config";
 
 function newRepo(): Repository {
   return new Repository(":memory:");
@@ -50,6 +58,73 @@ describe("applyConfig", () => {
     expect(result.profileSkills).toBeNull();
     expect(repo.getSetting("anthropicApiKey")).toBeUndefined();
     expect(repo.getLatestProfile()).toBeUndefined();
+    repo.close();
+  });
+});
+
+describe("topUpSkillDictionary", () => {
+  const additions: SkillAdditions = {
+    version: 3,
+    skills: [
+      { name: "nestjs", category: "engineering", since: 2 },
+      { name: "drizzle", category: "engineering", since: 3 },
+    ],
+    aliases: [
+      { alias: "nest", skill: "nestjs", since: 2 },
+      { alias: "k8s", skill: "kubernetes", since: 3 },
+    ],
+  };
+
+  function seeded(): Repository {
+    const repo = newRepo();
+    seedSkillDictionary(repo, [{ name: "kubernetes", category: "engineering" }]);
+    return repo;
+  }
+
+  it("does nothing on an unseeded dictionary", () => {
+    const repo = newRepo();
+    expect(topUpSkillDictionary(repo, additions)).toBe(0);
+    expect(repo.getSkillDictionary()).toEqual([]);
+    repo.close();
+  });
+
+  it("adds everything newer than version 1 and records the version", () => {
+    const repo = seeded();
+    expect(topUpSkillDictionary(repo, additions)).toBe(4);
+    expect(repo.getSkillDictionary()).toEqual(
+      expect.arrayContaining(["kubernetes", "nestjs", "drizzle"]),
+    );
+    expect(repo.getSkillAliasMap().get("k8s")).toBe("kubernetes");
+    expect(repo.getSetting(SKILL_ADDITIONS_VERSION_SETTING)).toBe("3");
+    // Already current: a second run is a no-op, and a deleted skill stays deleted.
+    repo.removeSkill("nestjs");
+    expect(topUpSkillDictionary(repo, additions)).toBe(0);
+    expect(repo.getSkillDictionary()).not.toContain("nestjs");
+    repo.close();
+  });
+
+  it("adds only the entries newer than the stored version", () => {
+    const repo = seeded();
+    repo.setSetting(SKILL_ADDITIONS_VERSION_SETTING, "2");
+    expect(topUpSkillDictionary(repo, additions)).toBe(2);
+    expect(repo.getSkillDictionary()).not.toContain("nestjs");
+    expect(repo.getSkillDictionary()).toContain("drizzle");
+    repo.close();
+  });
+
+  it("ships a well-formed additions file", () => {
+    expect(skillAdditions.version).toBeGreaterThanOrEqual(2);
+    for (const s of skillAdditions.skills)
+      expect(s.since).toBeLessThanOrEqual(skillAdditions.version);
+    const names = new Set(skillAdditions.skills.map((s) => s.name));
+    expect(names.size).toBe(skillAdditions.skills.length);
+  });
+
+  it("lands every shipped alias on a real seeded install", () => {
+    const repo = newRepo();
+    seedSkillDictionary(repo, skillSeed.skills);
+    topUpSkillDictionary(repo);
+    expect(repo.listSkillAliases()).toHaveLength(skillAdditions.aliases.length);
     repo.close();
   });
 });

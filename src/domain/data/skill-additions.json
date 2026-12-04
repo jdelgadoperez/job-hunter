@@ -1,0 +1,683 @@
+{
+  "version": 2,
+  "note": "Curated additions on top of skill-seed.json, applied to existing databases at startup (see topUpSkillDictionary). Bump version when adding entries; tag new entries with since = that version.",
+  "skills": [
+    {
+      "name": "amazon aurora",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "amazon ecs",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "amazon eks",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "amazon s3",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "amazon sns",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "amazon sqs",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "api gateway",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "argo cd",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "aws cdk",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "aws lambda",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "babel",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "bootstrap",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "buildkite",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "bullmq",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "caching",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "celery",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "circleci",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "clickhouse",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "cloudflare workers",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "cloudwatch",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "cockroachdb",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "code review",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "cqrs",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "deno",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "docker compose",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "domain-driven design",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "drizzle",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "esbuild",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "event sourcing",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "event-driven architecture",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "feature flags",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "firebase",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "htmx",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "incident management",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "istio",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "jquery",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "jwt",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "kinesis",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "knex",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "launchdarkly",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "load balancing",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "material ui",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "memcached",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "microfrontends",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "mobx",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "mocha",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "mongoose",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "monorepo",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "neo4j",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "nestjs",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "netlify",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "new relic",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "nuxt",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "oauth",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "observability",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "on-call",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "openapi",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "openid connect",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "opentelemetry",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "packer",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "pagerduty",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "pair programming",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "playwright",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "prisma",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "protobuf",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "react query",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "redux",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "rxjs",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "saml",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "sentry",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "sequelize",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "service mesh",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "single sign-on",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "solidjs",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "splunk",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "step functions",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "storybook",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "styled-components",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "supabase",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "technical leadership",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "temporal",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "trpc",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "turborepo",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "typeorm",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "vercel",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "vitest",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "zustand",
+      "category": "engineering",
+      "since": 2
+    },
+    {
+      "name": "mentoring",
+      "category": "people",
+      "since": 2
+    }
+  ],
+  "aliases": [
+    {
+      "alias": "amazon web services",
+      "skill": "aws",
+      "since": 2
+    },
+    {
+      "alias": "argocd",
+      "skill": "argo cd",
+      "since": 2
+    },
+    {
+      "alias": "aurora",
+      "skill": "amazon aurora",
+      "since": 2
+    },
+    {
+      "alias": "cdk",
+      "skill": "aws cdk",
+      "since": 2
+    },
+    {
+      "alias": "ci cd",
+      "skill": "ci/cd",
+      "since": 2
+    },
+    {
+      "alias": "cicd",
+      "skill": "ci/cd",
+      "since": 2
+    },
+    {
+      "alias": "code reviews",
+      "skill": "code review",
+      "since": 2
+    },
+    {
+      "alias": "continuous integration",
+      "skill": "ci/cd",
+      "since": 2
+    },
+    {
+      "alias": "ddd",
+      "skill": "domain-driven design",
+      "since": 2
+    },
+    {
+      "alias": "domain driven design",
+      "skill": "domain-driven design",
+      "since": 2
+    },
+    {
+      "alias": "dynamo",
+      "skill": "dynamodb",
+      "since": 2
+    },
+    {
+      "alias": "ecs",
+      "skill": "amazon ecs",
+      "since": 2
+    },
+    {
+      "alias": "eks",
+      "skill": "amazon eks",
+      "since": 2
+    },
+    {
+      "alias": "event driven",
+      "skill": "event-driven architecture",
+      "since": 2
+    },
+    {
+      "alias": "event driven architecture",
+      "skill": "event-driven architecture",
+      "since": 2
+    },
+    {
+      "alias": "event-driven",
+      "skill": "event-driven architecture",
+      "since": 2
+    },
+    {
+      "alias": "gcp",
+      "skill": "google cloud",
+      "since": 2
+    },
+    {
+      "alias": "gh actions",
+      "skill": "github actions",
+      "since": 2
+    },
+    {
+      "alias": "github action",
+      "skill": "github actions",
+      "since": 2
+    },
+    {
+      "alias": "k8s",
+      "skill": "kubernetes",
+      "since": 2
+    },
+    {
+      "alias": "lambda",
+      "skill": "aws lambda",
+      "since": 2
+    },
+    {
+      "alias": "large language models",
+      "skill": "llm",
+      "since": 2
+    },
+    {
+      "alias": "llms",
+      "skill": "llm",
+      "since": 2
+    },
+    {
+      "alias": "mentorship",
+      "skill": "mentoring",
+      "since": 2
+    },
+    {
+      "alias": "micro-services",
+      "skill": "microservices",
+      "since": 2
+    },
+    {
+      "alias": "microservice",
+      "skill": "microservices",
+      "since": 2
+    },
+    {
+      "alias": "mongo",
+      "skill": "mongodb",
+      "since": 2
+    },
+    {
+      "alias": "mui",
+      "skill": "material ui",
+      "since": 2
+    },
+    {
+      "alias": "nest js",
+      "skill": "nestjs",
+      "since": 2
+    },
+    {
+      "alias": "nest.js",
+      "skill": "nestjs",
+      "since": 2
+    },
+    {
+      "alias": "oidc",
+      "skill": "openid connect",
+      "since": 2
+    },
+    {
+      "alias": "open telemetry",
+      "skill": "opentelemetry",
+      "since": 2
+    },
+    {
+      "alias": "otel",
+      "skill": "opentelemetry",
+      "since": 2
+    },
+    {
+      "alias": "pairing",
+      "skill": "pair programming",
+      "since": 2
+    },
+    {
+      "alias": "postgresql database",
+      "skill": "postgresql",
+      "since": 2
+    },
+    {
+      "alias": "protocol buffers",
+      "skill": "protobuf",
+      "since": 2
+    },
+    {
+      "alias": "redux toolkit",
+      "skill": "redux",
+      "since": 2
+    },
+    {
+      "alias": "s3",
+      "skill": "amazon s3",
+      "since": 2
+    },
+    {
+      "alias": "sns",
+      "skill": "amazon sns",
+      "since": 2
+    },
+    {
+      "alias": "sqs",
+      "skill": "amazon sqs",
+      "since": 2
+    },
+    {
+      "alias": "sso",
+      "skill": "single sign-on",
+      "since": 2
+    },
+    {
+      "alias": "styled components",
+      "skill": "styled-components",
+      "since": 2
+    },
+    {
+      "alias": "swagger",
+      "skill": "openapi",
+      "since": 2
+    },
+    {
+      "alias": "tailwind",
+      "skill": "tailwind css",
+      "since": 2
+    },
+    {
+      "alias": "tailwindcss",
+      "skill": "tailwind css",
+      "since": 2
+    },
+    {
+      "alias": "tanstack query",
+      "skill": "react query",
+      "since": 2
+    },
+    {
+      "alias": "temporal.io",
+      "skill": "temporal",
+      "since": 2
+    }
+  ]
+}
