@@ -1,0 +1,34 @@
+# The hosted scan worker (`npm run scan:worker`) as a container, for running the crawl from a host
+# whose IP the ATS boards accept (e.g. a home server; Workday refuses most cloud CI IPs). It reads
+# DATABASE_URL (and the optional JOB_HUNTER_* knobs documented in src/backend/scanner/main.ts) from
+# the environment, applies pending migrations, crawls once, and exits. No secrets are baked in.
+#
+# Built and pushed to GHCR by .github/workflows/scanner-image.yml.
+
+FROM node:24-bookworm-slim
+
+ENV NODE_ENV=production \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
+
+WORKDIR /app
+
+# Dependencies first so source edits don't bust this layer. `--ignore-scripts` skips husky's
+# `prepare` (no .git here); the one native module is rebuilt explicitly. Dev deps stay: the worker
+# runs TypeScript through tsx. Chromium comes from the Playwright version in the lockfile, so the
+# browser always matches the library.
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --include=dev --no-audit --no-fund \
+ && npm rebuild better-sqlite3 esbuild \
+ && npx playwright install --with-deps chromium \
+ && rm -rf /var/lib/apt/lists/* /root/.npm
+
+COPY tsconfig.json ./
+COPY src ./src
+COPY supabase ./supabase
+
+# Run unprivileged. Playwright launches Chromium with --no-sandbox by default, so no extra
+# capabilities are needed.
+USER node
+
+CMD ["node", "--import", "tsx", "src/backend/scanner/main.ts"]

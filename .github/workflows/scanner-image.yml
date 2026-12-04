@@ -1,0 +1,88 @@
+name: scanner-image
+
+# Builds the scan worker container (Dockerfile.scanner) and publishes it to GHCR, so a host whose IP
+# the ATS boards accept (a home server) can run the crawl instead of a GitHub runner; Workday refuses
+# most cloud CI IPs. Pull requests that touch the image only build it, as a check.
+#
+# Plain docker CLI on purpose: no third-party actions, and the only credential is this run's
+# GITHUB_TOKEN (packages: write, on main only). No secrets go into the image.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile.scanner
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - tsconfig.json
+      - src/**
+      - supabase/**
+      - .github/workflows/scanner-image.yml
+  pull_request:
+    paths:
+      - Dockerfile.scanner
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - tsconfig.json
+      - src/**
+      - supabase/**
+      - .github/workflows/scanner-image.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scanner-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/job-hunter-scanner
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        # The source label links the package to this repo on GHCR.
+        run: |
+          docker build -f Dockerfile.scanner \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t "$IMAGE:latest" -t "$IMAGE:sha-${GITHUB_SHA::7}" .
+
+      - name: Smoke test
+        # The image must start the worker and fail fast on the missing DATABASE_URL, which proves
+        # node, tsx and the sources are wired up without touching any database.
+        run: |
+          set +e
+          out=$(docker run --rm "$IMAGE:latest" 2>&1); code=$?
+          echo "$out"
+          [ "$code" -ne 0 ] && grep -q "DATABASE_URL" <<<"$out"
+
+      - name: Chromium smoke test
+        # Launch and close the bundled Chromium as the image's unprivileged user, so a missing system
+        # library or unreadable browser path fails here instead of on the first scheduled crawl.
+        run: |
+          docker run --rm --init --shm-size=1g --entrypoint node "$IMAGE:latest" --input-type=module -e "
+            import { chromium } from 'playwright';
+            const browser = await chromium.launch();
+            const page = await browser.newPage();
+            await page.setContent('<p>ok</p>');
+            console.log('chromium', browser.version(), await page.textContent('p'));
+            await browser.close();
+          "
+
+      - name: Push
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
