@@ -24,6 +24,7 @@ import {
   useRetryFailedScan,
   useScanStatus,
 } from "../hooks";
+import { JobBoardFeeds } from "./JobBoardFeeds";
 
 type CompanyEntry = { careersUrl: string; name?: string };
 
@@ -374,6 +375,8 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
           </div>
         ) : null}
       </div>
+
+      <JobBoardFeeds />
 
       <AllCompanies query={all} />
     </section>

@@ -18,6 +18,8 @@ How the app behaves today.
   cache stats it prints.
 - [career-page-resources.md](career-page-resources.md): lead sources and ATS connectors, what's
   wired up, and how to add a new one.
+- [job-board-feeds.md](job-board-feeds.md): RSS/Atom feeds from niche job boards that users add
+  themselves, and the research behind them.
 
 ## Hosted backend (optional, experimental)
 

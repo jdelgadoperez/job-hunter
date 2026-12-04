@@ -110,6 +110,58 @@ function discoverDeps(routes: Record<string, string>, companies: { name: string;
   };
 }
 
+describe("runSourcing — job-board feeds", () => {
+  const boardPosting = (id: string): JobPosting => ({
+    id,
+    company: "Board Co",
+    title: "Virtual Care Technician",
+    url: `https://jobs.example.org/${id}`,
+    source: "job-board-feed",
+    description: "from a board feed",
+    fetchedAt: new Date("2026-06-26T00:00:00Z"),
+  });
+  const deps = () => discoverDeps({}, []);
+
+  it("adds board-feed postings and warnings to a scan", async () => {
+    const { store, saved } = fakeStore();
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: deps(),
+      boardFeeds: [
+        new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
+        new FakePostingFeed({
+          postings: [boardPosting("b1"), boardPosting("b2")],
+          warnings: [{ source: "job-board-feed", message: "Board: HTTP 500" }],
+        }),
+        {
+          fetch: async () => {
+            throw new Error("boom");
+          },
+        },
+      ],
+    });
+    expect(outcome.postings.map((p) => p.id)).toEqual(["b1", "b2"]);
+    expect(saved.map((p) => p.id)).toEqual(["b1", "b2"]);
+    expect(outcome.warnings).toEqual(
+      expect.arrayContaining([
+        { source: "job-board-feed", message: "Board: HTTP 500" },
+        { source: "job-board-feed", message: "boom" },
+      ]),
+    );
+  });
+
+  it("skips board feeds on a scoped retry", async () => {
+    const { store } = fakeStore();
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: deps(),
+      scope: "retry",
+      boardFeeds: [new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] })],
+    });
+    expect(outcome.postings).toEqual([]);
+  });
+});
+
 describe("runSourcing", () => {
   it("persists discovered postings and records the directory, writing no match results", async () => {
     const greenhouse = JSON.stringify({

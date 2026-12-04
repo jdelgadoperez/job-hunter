@@ -51,6 +51,9 @@ export type MatchFilters = {
 };
 
 const TrackedCompanySchema = z.object({ careersUrl: z.string(), name: z.string().optional() });
+
+const JobBoardFeedSchema = z.object({ url: z.string(), name: z.string().optional() });
+export type JobBoardFeed = z.infer<typeof JobBoardFeedSchema>;
 export type TrackedCompany = z.infer<typeof TrackedCompanySchema>;
 
 const SkillSchema = z.object({ name: z.string(), category: z.string() });
@@ -346,6 +349,17 @@ export const api = {
     }),
   clearMatchAction: (id: string) =>
     request(`/api/matches/${encodeURIComponent(id)}/action`, RemovedSchema, {
+      method: "DELETE",
+    }),
+  getJobBoardFeeds: () => request("/api/job-board-feeds", z.array(JobBoardFeedSchema)),
+  addJobBoardFeed: (url: string, name?: string) =>
+    request("/api/job-board-feeds", z.array(JobBoardFeedSchema), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url, name }),
+    }),
+  removeJobBoardFeed: (url: string) =>
+    request(`/api/job-board-feeds?url=${encodeURIComponent(url)}`, RemovedSchema, {
       method: "DELETE",
     }),
   getCompanies: () => request("/api/companies", z.array(TrackedCompanySchema)),

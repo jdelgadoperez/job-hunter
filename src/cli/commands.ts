@@ -1,5 +1,10 @@
 import { makeCompanyId } from "@app/discovery/company-id";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
+import {
+  addBoardFeed,
+  listBoardFeeds,
+  removeBoardFeed,
+} from "@app/discovery/feed/board-feed-settings";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
@@ -55,6 +60,39 @@ export function trackRemove(repo: Repository, url: string, log: Logger): void {
   );
 }
 
+/** `job-hunter feeds add <url> [--name]`: add a job-board RSS/Atom feed to local scans. */
+export function feedsAdd(
+  repo: Repository,
+  url: string,
+  name: string | undefined,
+  log: Logger,
+): boolean {
+  try {
+    addBoardFeed(repo, { url, ...(name ? { name } : {}) });
+  } catch (error) {
+    log(style.warn(errorMessage(error)));
+    return false;
+  }
+  log(style.success(`Added feed ${name ? `${name} (${url})` : url}`));
+  return true;
+}
+
+export function feedsList(repo: Repository, log: Logger): void {
+  const feeds = listBoardFeeds(repo);
+  if (feeds.length === 0) {
+    log(style.dim("No job-board feeds. Add one with `job-hunter feeds add <feed-url>`."));
+    return;
+  }
+  for (const feed of feeds) {
+    const url = style.url(feed.url);
+    log(feed.name ? `- ${style.bold(feed.name)} — ${url}` : `- ${url}`);
+  }
+}
+
+export function feedsRemove(repo: Repository, url: string, log: Logger): void {
+  log(removeBoardFeed(repo, url) ? style.success(`Removed ${url}`) : style.warn(`No feed: ${url}`));
+}
+
 export type ProfileDeps = {
   repo: Repository;
   /** Injected so tests don't read a real file; defaults to the resume reader in production. */
@@ -100,6 +138,8 @@ export type ScanDeps = {
   discoverDeps: DiscoverDeps;
   /** Optional remote feed; when set, the scan sources in hybrid remote mode (see `runSourcing`). */
   feed?: PostingFeed;
+  /** Job-board feeds the user added (RSS/Atom). Forwarded to `runSourcing`. */
+  boardFeeds?: PostingFeed[];
   /** Optional structured progress (directory read, per-company, scoring, summary). */
   onProgress?: (event: ScanProgressEvent) => void;
   /** `"retry"` runs a scoped rescan (only the given tracked companies): no directory bookkeeping,
@@ -132,6 +172,12 @@ export type SourcingDeps = {
    * the full local crawl.
    */
   feed?: PostingFeed;
+  /**
+   * Job-board feeds the user added (RSS/Atom, see `job-board-feed.ts`). Read on full and
+   * incremental scans in either mode, not on a scoped retry. Personal: the hosted worker never
+   * passes any, so their postings stay local.
+   */
+  boardFeeds?: PostingFeed[];
   onProgress?: (event: ScanProgressEvent) => void;
   /** `"retry"` scopes the run to the crawled subset: no removed-diff, no liveness re-check, no
    * expiry, and the scan is recorded as a retry so it's excluded from the staleness clock.
@@ -196,7 +242,7 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
 
   // Remote mode (feed set): pull the shared feed AND crawl only tracked companies locally. Otherwise
   // run the full local crawl. Both yield postings + the companies to snapshot + any warnings.
-  const { postings, companies, warnings, recoveredFromFeed, truncated } = feed
+  const sourced = feed
     ? await sourceFromFeedAndTracked(
         feed,
         discoverDeps,
@@ -205,6 +251,11 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
         deps.needsAttention,
       )
     : await sourceFromFullCrawl(discoverDeps, onProgress);
+  const { companies, recoveredFromFeed, truncated } = sourced;
+  const { postings, warnings } =
+    scope === "retry" || !deps.boardFeeds?.length
+      ? sourced
+      : await withBoardFeeds(sourced, deps.boardFeeds);
 
   // A scoped retry only crawls a subset, so the whole-directory removed-diff would flag every
   // uncrawled healthy company as "gone". Skip it; still upsert the crawled companies.
@@ -251,6 +302,33 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   });
 
   return { scanId, postings, companies, warnings, expired, recoveredFromFeed, ...diff };
+}
+
+/**
+ * Add the postings from the user's job-board feeds. A posting already found another way (same id)
+ * keeps the crawled copy, which usually carries the fuller description. One feed failing only adds
+ * a warning.
+ */
+async function withBoardFeeds(
+  sourced: { postings: JobPosting[]; warnings: Warning[] },
+  boardFeeds: PostingFeed[],
+): Promise<{ postings: JobPosting[]; warnings: Warning[] }> {
+  // A feed shouldn't throw (it degrades to a warning), but one bad feed must never abort a scan.
+  const results = await Promise.all(
+    boardFeeds.map((boardFeed) =>
+      boardFeed.fetch().catch((error: unknown) => ({
+        postings: [] as JobPosting[],
+        warnings: [{ source: "job-board-feed", message: errorMessage(error) }],
+      })),
+    ),
+  );
+  const byId = new Map(sourced.postings.map((p) => [p.id, p]));
+  const warnings = [...sourced.warnings];
+  for (const result of results) {
+    for (const posting of result.postings) if (!byId.has(posting.id)) byId.set(posting.id, posting);
+    warnings.push(...result.warnings);
+  }
+  return { postings: [...byId.values()], warnings };
 }
 
 type SourceResult = {
@@ -355,6 +433,7 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
     repo,
     discoverDeps: { ...deps.discoverDeps, skipRetryFor },
     ...(deps.feed ? { feed: deps.feed } : {}),
+    ...(deps.boardFeeds ? { boardFeeds: deps.boardFeeds } : {}),
     scope,
     ...(deps.freshnessHours !== undefined ? { freshnessHours: deps.freshnessHours } : {}),
     onProgress,

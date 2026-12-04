@@ -38,6 +38,7 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 | `GET /api/companies/all` | every known company with its scan method, open roles, last-checked time, and latest failure |
 | `GET /api/companies/needs-attention` | companies failing on several consecutive scans |
 | `GET /api/companies/manual-review` | directory companies on hosts we don't auto-scan (LinkedIn/Indeed/…) |
+| `GET\|POST /api/job-board-feeds` · `DELETE /api/job-board-feeds?url=` | RSS/Atom job-board feeds read on local scans (`{ "url": "https://…", "name": "…" }`; see [job-board-feeds.md](job-board-feeds.md)) |
 
 ## Scans and scoring
 
