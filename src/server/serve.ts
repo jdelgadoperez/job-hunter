@@ -2,8 +2,10 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildProfile } from "@app/profile/build-profile";
+import { style } from "@app/cli/style";
+import { profileFromResume, resumeAiClientFor } from "@app/profile/resume-profile";
 import { ensureDataDir, resolveDbPath, resolveDocsDir } from "@app/runtime/paths";
+import { topUpSkillDictionary } from "@app/runtime/setup-config";
 import { getUpdateStatus } from "@app/runtime/update-check";
 import type { UpdateStatus } from "@app/runtime/version";
 import { Repository } from "@app/storage/repository";
@@ -110,6 +112,7 @@ export function registerServerShutdown(deps: {
 export function startServer(opts: ServeOptions = {}, signals: SignalTarget = process): void {
   ensureDataDir();
   const repo = new Repository(resolveDbPath(), { docsDir: resolveDocsDir() });
+  topUpSkillDictionary(repo);
   const jobs = new ScanJobManager();
   const runScanForScope = createScanRunner(repo);
   const retryFailedScan = createRetryFailedScanRunner(repo);
@@ -123,13 +126,11 @@ export function startServer(opts: ServeOptions = {}, signals: SignalTarget = pro
     scoreJobs,
     createScoreRun: createScoreRun(repo),
     previewScore: previewScore(repo),
-    buildProfileFromText: (resumeText) => {
-      const dictionary = repo.getSkillDictionary();
-      return buildProfile({
-        resumeText,
-        dictionary: dictionary.length > 0 ? dictionary : undefined,
-      });
-    },
+    buildProfileFromText: (resumeText) =>
+      profileFromResume(repo, resumeText, {
+        aiClient: resumeAiClientFor(repo),
+        onWarning: (message) => console.log(`${style.dim("[profile]")} ${message}`),
+      }),
     getUpdateStatus: cachedUpdateStatus,
   });
 

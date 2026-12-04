@@ -21,7 +21,8 @@ full **command-line tool** does the same against the same database, for scriptin
 
 > **Privacy:** everything runs locally by default. Your resume, matches, and applications live in a
 > SQLite file on your machine; nothing is uploaded except the job postings you scan and (if you
-> deep-score) the prompts sent to Anthropic's API. An **optional** hosted feed (off unless you
+> deep-score) the prompts sent to Anthropic's API. Your resume text goes to Anthropic only if you turn
+> on **Resume parsing → Keywords + Claude** in Settings. An **optional** hosted feed (off unless you
 > configure it) only exchanges public job-posting data — your resume and scores never leave your
 > machine.
 

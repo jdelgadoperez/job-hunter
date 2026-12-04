@@ -10,3 +10,5 @@ export const FEED_URL_SETTING = "feedUrl";
 export const FEED_KEY_SETTING = "feedKey";
 export const HOME_COUNTRY_SETTING = "homeCountry";
 export const SCAN_FRESHNESS_SETTING = "scanFreshnessHours";
+/** How resumes are parsed: "keywords" (default, offline) or "ai" (keywords + one Claude call). */
+export const RESUME_PARSER_SETTING = "resumeParser";

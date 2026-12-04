@@ -10,7 +10,7 @@ const MODELS = [
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", note: "Fastest and cheapest." },
 ];
 
-function settingsBody(scorerModel: string | null) {
+function settingsBody(scorerModel: string | null, overrides: Record<string, unknown> = {}) {
   return {
     hasAnthropicKey: true,
     scorerModel,
@@ -22,11 +22,13 @@ function settingsBody(scorerModel: string | null) {
     hasTheMuseKey: false,
     feedUrl: null,
     hasFeedKey: false,
+    resumeParser: "keywords",
+    ...overrides,
   };
 }
 
 /** Serves GET /api/settings and records the body of each PUT. */
-function mockSettings(scorerModel: string | null) {
+function mockSettings(scorerModel: string | null, overrides: Record<string, unknown> = {}) {
   const puts: Record<string, unknown>[] = [];
   vi.stubGlobal(
     "fetch",
@@ -36,7 +38,7 @@ function mockSettings(scorerModel: string | null) {
         ok: true,
         status: 200,
         statusText: "OK",
-        json: () => Promise.resolve(settingsBody(scorerModel)),
+        json: () => Promise.resolve(settingsBody(scorerModel, overrides)),
       });
     }),
   );
@@ -99,5 +101,28 @@ describe("Settings scorer model picker", () => {
     await userEvent.selectOptions(select, "__default");
     await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(puts.at(-1)?.scorerModel).toBe(""));
+  });
+});
+
+describe("Settings resume parsing toggle", () => {
+  it("saves Keywords + Claude and explains what it does", async () => {
+    const puts = mockSettings(null);
+    renderSettings();
+    const select = await screen.findByLabelText(/^Resume parsing/);
+    expect(select).toHaveValue("keywords");
+    expect(screen.getByText(/Free and offline/)).toBeInTheDocument();
+    await userEvent.selectOptions(select, "ai");
+    expect(screen.getByText(/Applies on your next resume upload/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(puts.at(-1)?.resumeParser).toBe("ai"));
+  });
+
+  it("warns that Claude parsing needs a key", async () => {
+    mockSettings(null, { hasAnthropicKey: false, resumeParser: "ai" });
+    renderSettings();
+    expect(await screen.findByLabelText(/^Resume parsing/)).toHaveValue("ai");
+    expect(screen.getByText(/Needs an Anthropic API key/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText(/^Resume parsing/), "keywords");
+    expect(screen.getByLabelText(/^Resume parsing/)).toHaveValue("keywords");
   });
 });

@@ -31,4 +31,14 @@ describe("extractSkills", () => {
     const reactCount = result.filter((s) => s === normalizeSkill("React")).length;
     expect(reactCount).toBe(1);
   });
+
+  it("counts an alias match as its canonical skill", () => {
+    const aliases = new Map([
+      ["k8s", "kubernetes"],
+      ["tailwind", "tailwind css"],
+    ]);
+    const result = extractSkills("Ran k8s; styled with Tailwind.", ["kubernetes"], aliases);
+    // "tailwind css" isn't in the dictionary, so its alias is ignored.
+    expect(result).toEqual(["kubernetes"]);
+  });
 });

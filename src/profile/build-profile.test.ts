@@ -46,4 +46,24 @@ describe("buildProfile", () => {
     const profile = buildProfile({});
     expect(profile.skills).toEqual([]);
   });
+
+  it("marks a resume-built profile as keyword-parsed", () => {
+    expect(buildProfile({ resumeText: "TypeScript" }).parsedWith).toBe("keywords");
+    expect(buildProfile({})).not.toHaveProperty("parsedWith");
+  });
+
+  it("lists skills-section items the dictionary doesn't know", () => {
+    const profile = buildProfile({
+      resumeText: "Skills: TypeScript, NestJS, REST APIs, k8s, Sequelize",
+      dictionary: ["typescript", "rest", "kubernetes"],
+      aliases: new Map([["k8s", "kubernetes"]]),
+    });
+    expect(profile.skills).toEqual(["typescript", "rest", "kubernetes"]);
+    expect(profile.unknownSkills).toEqual([{ name: "nestjs" }, { name: "sequelize" }]);
+  });
+
+  it("omits unknown skills when every listed item is known", () => {
+    const profile = buildProfile({ resumeText: "Skills: TypeScript", dictionary: ["typescript"] });
+    expect(profile).not.toHaveProperty("unknownSkills");
+  });
 });

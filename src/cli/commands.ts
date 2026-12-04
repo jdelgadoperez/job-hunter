@@ -15,8 +15,9 @@ import type { ScoreOutcome } from "@app/matching/score-run";
 import { HOME_COUNTRY_SETTING } from "@app/matching/settings-keys";
 import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
-import { buildProfile } from "@app/profile/build-profile";
 import { detectHomeCountry } from "@app/profile/detect-home-country";
+import type { ResumeAiClient } from "@app/profile/resume-ai";
+import { profileFromResume } from "@app/profile/resume-profile";
 import type { CompanyRef, Repository } from "@app/storage/repository";
 import pLimit from "p-limit";
 import { toMatchJson } from "./json-output";
@@ -58,6 +59,8 @@ export type ProfileDeps = {
   repo: Repository;
   /** Injected so tests don't read a real file; defaults to the resume reader in production. */
   readResume: (filePath: string) => Promise<string>;
+  /** Claude resume parsing, when the Settings toggle is on and a key is set. */
+  aiClient?: ResumeAiClient;
 };
 
 export async function runProfile(
@@ -66,21 +69,27 @@ export async function runProfile(
   log: Logger,
 ): Promise<SkillProfile> {
   const resumeText = await deps.readResume(resumePath);
-  const dictionary = deps.repo.getSkillDictionary();
-  // Role keywords and categories aren't in the resume: keep whatever the user already set.
-  const current = deps.repo.getLatestProfile();
-  const profile = buildProfile({
-    resumeText,
-    dictionary: dictionary.length > 0 ? dictionary : undefined,
-    roleKeywords: current?.roleKeywords,
-    categories: current?.categories,
+  const profile = await profileFromResume(deps.repo, resumeText, {
+    ...(deps.aiClient ? { aiClient: deps.aiClient } : {}),
+    onWarning: (message) => log(style.warn(message)),
   });
   deps.repo.saveProfile(profile);
   const detected = detectHomeCountry(resumeText, resolveHomeCountry(deps.repo));
   if (detected !== undefined) deps.repo.setSetting(HOME_COUNTRY_SETTING, detected);
   log(
-    style.success(`Saved profile: ${profile.skills.length} skill(s) extracted from ${resumePath}.`),
+    style.success(
+      `Saved profile: ${profile.skills.length} skill(s) extracted from ${resumePath}` +
+        (profile.parsedWith === "ai" ? " (keywords + Claude)." : "."),
+    ),
   );
+  const unknown = profile.unknownSkills ?? [];
+  if (unknown.length > 0) {
+    log(
+      style.dim(
+        `Not in the skill dictionary: ${unknown.map((u) => u.name).join(", ")}. Add them in the dashboard's Skills tab to match on them.`,
+      ),
+    );
+  }
   return profile;
 }
 

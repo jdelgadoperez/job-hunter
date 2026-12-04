@@ -10,6 +10,8 @@ environment, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 How the app behaves today.
 
 - [api.md](api.md): the local HTTP API the dashboard reads from.
+- [resume-parsing.md](resume-parsing.md): how a resume becomes a skill profile (dictionary,
+  aliases, the Skills-section harvest, and the optional Claude pass).
 - [re-scan-behavior.md](re-scan-behavior.md): what a re-scan does to companies and postings
   (incremental scans, expiry, revival, directory diffing).
 - [prompt-caching.md](prompt-caching.md): how the `score` step's Anthropic calls are cached, and the

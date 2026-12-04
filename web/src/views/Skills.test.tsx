@@ -89,3 +89,121 @@ describe("Skills role keywords", () => {
     );
   });
 });
+
+type Call = { url: string; method: string; body: unknown };
+
+/** A small in-memory server for the parser features: profile, dictionary and aliases. */
+function mockParserApi(profileExtras: Record<string, unknown>) {
+  const calls: Call[] = [];
+  let profile: Record<string, unknown> = {
+    skills: ["typescript"],
+    roleKeywords: [],
+    categories: [],
+    ...profileExtras,
+  };
+  let skills = [{ name: "typescript", category: "engineering" }];
+  let aliases = [{ alias: "ts", skill: "typescript" }];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const sent = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url, method, body: sent });
+      let body: unknown = profile;
+      let status = 200;
+      if (url.endsWith("/api/skills/aliases")) {
+        if (method === "POST") {
+          if (!skills.some((s) => s.name === sent.skill)) {
+            status = 400;
+            body = { error: `"${sent.skill}" is not in the skill dictionary` };
+          } else {
+            aliases = [...aliases, { alias: sent.alias, skill: sent.skill }];
+            body = aliases;
+          }
+        } else body = aliases;
+      } else if (url.includes("/api/skills/aliases/")) {
+        const alias = decodeURIComponent(url.split("/").pop() ?? "");
+        aliases = aliases.filter((a) => a.alias !== alias);
+        body = { removed: true };
+      } else if (url.endsWith("/api/skills")) {
+        if (method === "POST") skills = [...skills, { name: sent.name, category: sent.category }];
+        body = skills;
+      } else if (url.endsWith("/api/profile/skills")) {
+        profile = { ...profile, skills: sent.skills };
+        body = profile;
+      }
+      return Promise.resolve({
+        ok: status < 400,
+        status,
+        statusText: status < 400 ? "OK" : "Bad Request",
+        json: () => Promise.resolve(body),
+      });
+    }),
+  );
+  return calls;
+}
+
+describe("Skills resume parser features", () => {
+  it("says which parser built the profile", async () => {
+    mockParserApi({ parsedWith: "ai" });
+    renderSkills();
+    expect(await screen.findByText("Parsed with keywords + Claude.")).toBeInTheDocument();
+  });
+
+  it("offers unknown skills and adds one to the dictionary and the profile", async () => {
+    const calls = mockParserApi({
+      parsedWith: "keywords",
+      unknownSkills: [{ name: "nestjs", category: "engineering" }, { name: "sequelize" }],
+    });
+    renderSkills();
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Add sequelize to the dictionary and your skills",
+      }),
+    );
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({
+        skills: ["typescript", "sequelize"],
+      }),
+    );
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      name: "sequelize",
+      category: "other",
+    });
+    // Once known, it stops being offered.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Add sequelize to the dictionary and your skills" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("button", { name: "Add nestjs to the dictionary and your skills" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists, adds and removes aliases, and shows a rejected alias's error", async () => {
+    const calls = mockParserApi({});
+    renderSkills();
+    expect(await screen.findByText("→ typescript")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Alias"), "tsx");
+    await userEvent.type(screen.getByLabelText("Means skill"), "typescript");
+    const addButtons = screen.getAllByRole("button", { name: "Add" });
+    await userEvent.click(addButtons.at(-1) as HTMLElement);
+    expect(await screen.findByText("tsx")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({
+      alias: "tsx",
+      skill: "typescript",
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove alias ts" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/aliases/ts"))).toBe(true),
+    );
+
+    await userEvent.type(screen.getByLabelText("Alias"), "k8s");
+    await userEvent.type(screen.getByLabelText("Means skill"), "kubernetes");
+    await userEvent.click(screen.getAllByRole("button", { name: "Add" }).at(-1) as HTMLElement);
+    expect(await screen.findByText(/is not in the skill dictionary/)).toBeInTheDocument();
+  });
+});

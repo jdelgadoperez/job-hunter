@@ -161,6 +161,17 @@ describe("HeuristicScorer", () => {
     ).toEqual([]);
   });
 
+  it("matches a posting's aliases from the catalog", () => {
+    const catalog = HeuristicScorer.fromCatalog({
+      listSkills: () => [{ name: "kubernetes", category: "engineering" }],
+      getSkillAliasMap: () => new Map([["k8s", "kubernetes"]]),
+    });
+    const p: SkillProfile = { skills: ["kubernetes"], roleKeywords: [], categories: [] };
+    expect(catalog.score(p, posting({ description: "We run k8s." })).matchedSkills).toEqual([
+      "kubernetes",
+    ]);
+  });
+
   it("rewards a role-keyword match in the title", () => {
     const withTitle = scorer.score(
       profile,

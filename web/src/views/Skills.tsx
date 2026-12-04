@@ -4,8 +4,11 @@ import { Button, Card, CardHeader, Empty, ErrorNote, Loading, PageHeader } from 
 import { formatCount } from "../format";
 import {
   useAddSkill,
+  useAddSkillAlias,
   useProfile,
   useRemoveSkill,
+  useRemoveSkillAlias,
+  useSkillAliases,
   useSkills,
   useUpdateProfileSkills,
   useUpdateRoleKeywords,
@@ -36,17 +39,64 @@ function Chip({
   );
 }
 
+const PARSER_LABELS = {
+  keywords: "Parsed with keywords.",
+  ai: "Parsed with keywords + Claude.",
+  "ai-fallback":
+    "Parsed with keywords (the Claude pass failed, so only keyword results are shown).",
+} as const;
+
+/** A dashed "+ label" button for a one-click suggestion. */
+function SuggestionChip({
+  label,
+  ariaLabel,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  ariaLabel: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-sm text-fg transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
+    >
+      + {label}
+    </button>
+  );
+}
+
 function ProfileSkills() {
   const profile = useProfile();
   const dict = useSkills();
   const update = useUpdateProfileSkills();
+  const addSkill = useAddSkill();
   const [draft, setDraft] = useState("");
 
   const skills = profile.data?.skills ?? [];
 
   // Dictionary terms not already on the profile, offered as type-ahead suggestions.
   const onProfile = new Set(skills);
-  const suggestions = (dict.data ?? []).map((s) => s.name).filter((name) => !onProfile.has(name));
+  const known = new Set((dict.data ?? []).map((s) => s.name));
+  const suggestions = [...known].filter((name) => !onProfile.has(name));
+  // Skills-section items the dictionary didn't know at upload time and still doesn't.
+  const unknown = (profile.data?.unknownSkills ?? []).filter(
+    (u) => !known.has(u.name) && !onProfile.has(u.name),
+  );
+  const busy = update.isPending || addSkill.isPending;
+
+  // Teach the dictionary the term (so future uploads detect it) and put it on the profile.
+  function adopt(name: string, category?: string) {
+    addSkill.mutate(
+      { name, category: category ?? "other" },
+      { onSuccess: () => update.mutate([...skills, name]) },
+    );
+  }
 
   function add(e: FormEvent) {
     e.preventDefault();
@@ -67,6 +117,9 @@ function ProfileSkills() {
         changes apply on the next scan. Postings Claude already scored keep their scores until you
         re-score.
       </p>
+      {profile.data?.parsedWith ? (
+        <p className="mt-1 text-xs text-faint">{PARSER_LABELS[profile.data.parsedWith]}</p>
+      ) : null}
 
       {profile.isPending ? (
         <Loading />
@@ -84,11 +137,29 @@ function ProfileSkills() {
                   label={s}
                   onRemove={() => update.mutate(skills.filter((x) => x !== s))}
                   // Each save sends the whole list, so a second click mid-save would undo the first.
-                  disabled={update.isPending}
+                  disabled={busy}
                 />
               ))
             )}
           </div>
+          {unknown.length > 0 ? (
+            <div className="mt-4">
+              <p className="text-sm text-muted">
+                Listed on your resume but not in the skill dictionary. Add one to match on it:
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {unknown.map((u) => (
+                  <SuggestionChip
+                    key={u.name}
+                    label={u.name}
+                    ariaLabel={`Add ${u.name} to the dictionary and your skills`}
+                    onClick={() => adopt(u.name, u.category)}
+                    disabled={busy}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
           <form onSubmit={add} className="mt-4 flex gap-2">
             <input
               value={draft}
@@ -102,11 +173,12 @@ function ProfileSkills() {
                 <option key={name} value={name} />
               ))}
             </datalist>
-            <Button type="submit" disabled={update.isPending || !draft.trim()}>
+            <Button type="submit" disabled={busy || !draft.trim()}>
               Add
             </Button>
           </form>
           {update.isError ? <ErrorNote error={update.error} /> : null}
+          {addSkill.isError ? <ErrorNote error={addSkill.error} /> : null}
         </>
       )}
     </Card>
@@ -171,16 +243,13 @@ function RoleKeywords() {
               <p className="text-sm text-muted">Suggested from your resume's job titles:</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {suggestions.map((k) => (
-                  <button
+                  <SuggestionChip
                     key={k}
-                    type="button"
+                    label={k}
+                    ariaLabel={`Add suggested keyword ${k}`}
                     onClick={() => update.mutate([...keywords, k])}
                     disabled={update.isPending}
-                    aria-label={`Add suggested keyword ${k}`}
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-sm text-fg transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
-                  >
-                    + {k}
-                  </button>
+                  />
                 ))}
                 {suggestions.length > 1 ? (
                   <Button
@@ -314,6 +383,101 @@ function Dictionary() {
   );
 }
 
+function Aliases() {
+  const aliases = useSkillAliases();
+  const dict = useSkills();
+  const addAlias = useAddSkillAlias();
+  const removeAlias = useRemoveSkillAlias();
+  const [alias, setAlias] = useState("");
+  const [skill, setSkill] = useState("");
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    if (!alias.trim() || !skill.trim()) return;
+    addAlias.mutate(
+      { alias: alias.trim(), skill: skill.trim() },
+      {
+        onSuccess: () => {
+          setAlias("");
+          setSkill("");
+        },
+      },
+    );
+  }
+
+  const all = aliases.data ?? [];
+
+  return (
+    <Card>
+      <CardHeader title="Aliases" meta={aliases.data ? formatCount(all.length) : undefined} />
+      <p className="mt-1 text-sm text-muted">
+        Other spellings of a dictionary skill, like "k8s" for kubernetes. A resume or posting that
+        uses the alias counts as the skill.
+      </p>
+
+      <form onSubmit={add} className="mt-4 flex flex-wrap gap-2">
+        <input
+          aria-label="Alias"
+          value={alias}
+          onChange={(e) => setAlias(e.target.value)}
+          placeholder="Alias"
+          className="input mt-0 min-w-32 flex-1"
+        />
+        <input
+          aria-label="Means skill"
+          value={skill}
+          onChange={(e) => setSkill(e.target.value)}
+          list="alias-skill-options"
+          placeholder="Means (dictionary skill)"
+          className="input mt-0 min-w-40 flex-1"
+        />
+        <datalist id="alias-skill-options">
+          {(dict.data ?? []).map((s) => (
+            <option key={s.name} value={s.name} />
+          ))}
+        </datalist>
+        <Button type="submit" disabled={addAlias.isPending || !alias.trim() || !skill.trim()}>
+          Add
+        </Button>
+      </form>
+      {addAlias.isError ? <ErrorNote error={addAlias.error} /> : null}
+
+      {aliases.isPending ? (
+        <Loading label="Loading aliases…" />
+      ) : aliases.isError ? (
+        <ErrorNote error={aliases.error} />
+      ) : all.length === 0 ? (
+        <p className="mt-4 text-sm text-faint">No aliases yet.</p>
+      ) : (
+        <ul className="mt-4 max-h-72 divide-y divide-rule overflow-auto rounded-md border border-border">
+          {all.map((a) => {
+            const removing = removeAlias.isPending && removeAlias.variables === a.alias;
+            return (
+              <li
+                key={a.alias}
+                className="flex h-9 items-center justify-between px-3 text-sm hover:bg-raised"
+              >
+                <span className="min-w-0 truncate">
+                  {a.alias} <span className="text-xs text-faint">→ {a.skill}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeAlias.mutate(a.alias)}
+                  disabled={removing}
+                  aria-label={`Remove alias ${a.alias}`}
+                  className="flex h-6 w-6 items-center justify-center rounded text-faint transition-colors hover:bg-subtle hover:text-danger focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export function Skills() {
   return (
     <section className="space-y-5">
@@ -326,7 +490,10 @@ export function Skills() {
           <ProfileSkills />
           <RoleKeywords />
         </div>
-        <Dictionary />
+        <div className="space-y-4">
+          <Dictionary />
+          <Aliases />
+        </div>
       </div>
     </section>
   );

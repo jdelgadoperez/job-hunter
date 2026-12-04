@@ -56,6 +56,9 @@ export type TrackedCompany = z.infer<typeof TrackedCompanySchema>;
 const SkillSchema = z.object({ name: z.string(), category: z.string() });
 export type Skill = z.infer<typeof SkillSchema>;
 
+const SkillAliasSchema = z.object({ alias: z.string(), skill: z.string() });
+export type SkillAlias = z.infer<typeof SkillAliasSchema>;
+
 const CompanyRefSchema = z.object({ careersUrl: z.string(), name: z.string().optional() });
 export type CompanyRef = z.infer<typeof CompanyRefSchema>;
 
@@ -99,6 +102,12 @@ const SkillProfileSchema = z.object({
   suggestedRoleKeywords: z.array(z.string()).optional(),
   categories: z.array(z.string()),
   yearsExperience: z.number().optional(),
+  /** Skills-section items the dictionary doesn't know yet (offered as "add to dictionary"). */
+  unknownSkills: z
+    .array(z.object({ name: z.string(), category: z.string().optional() }))
+    .optional(),
+  /** Which resume parser built the profile. */
+  parsedWith: z.enum(["keywords", "ai", "ai-fallback"]).optional(),
 });
 export type SkillProfile = z.infer<typeof SkillProfileSchema>;
 
@@ -119,6 +128,8 @@ const SettingsViewSchema = z.object({
   hasTheMuseKey: z.boolean(),
   feedUrl: z.string().nullable(),
   hasFeedKey: z.boolean(),
+  /** "ai" adds a Claude pass to resume parsing (only when a key is set). */
+  resumeParser: z.enum(["keywords", "ai"]),
 });
 export type SettingsView = z.infer<typeof SettingsViewSchema>;
 
@@ -133,6 +144,7 @@ export type SettingsUpdate = Partial<{
   theMuseApiKey: string;
   feedUrl: string;
   feedKey: string;
+  resumeParser: "keywords" | "ai";
 }>;
 
 const ScanJobStateSchema = z.enum(["idle", "running", "done", "error"]);
@@ -386,6 +398,17 @@ export const api = {
     }),
   removeSkill: (name: string) =>
     request(`/api/skills/${encodeURIComponent(name)}`, RemovedSchema, { method: "DELETE" }),
+  getSkillAliases: () => request("/api/skills/aliases", z.array(SkillAliasSchema)),
+  addSkillAlias: (alias: string, skill: string) =>
+    request("/api/skills/aliases", z.array(SkillAliasSchema), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ alias, skill }),
+    }),
+  removeSkillAlias: (alias: string) =>
+    request(`/api/skills/aliases/${encodeURIComponent(alias)}`, RemovedSchema, {
+      method: "DELETE",
+    }),
   // Start a background scan (or no-op if one is already running). Both 202 (started) and 409
   // (already running) carry the current job status, so neither is an error here. `scope` defaults
   // to "incremental" (skip companies checked recently); "full" re-visits every company.

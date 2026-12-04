@@ -581,19 +581,96 @@ export class Repository {
    * the `PRIMARY KEY` admitting a near-duplicate.
    */
   addSkill(name: string, category: string): void {
-    this.db
-      .prepare(
-        `INSERT INTO skills (name, category, source) VALUES (?, ?, 'user')
-         ON CONFLICT(name) DO UPDATE SET category = excluded.category`,
-      )
-      .run(normalizeSkill(name), category);
+    const skill = normalizeSkill(name);
+    this.transaction(() => {
+      // A name is either a skill or an alias, never both: promoting an alias drops it.
+      this.db.prepare("DELETE FROM skill_aliases WHERE alias = ?").run(skill);
+      this.db
+        .prepare(
+          `INSERT INTO skills (name, category, source) VALUES (?, ?, 'user')
+           ON CONFLICT(name) DO UPDATE SET category = excluded.category`,
+        )
+        .run(skill, category);
+    });
   }
 
-  /** Remove a dictionary skill by name; returns whether a row was deleted. */
+  /** Remove a dictionary skill (and its aliases) by name; returns whether a row was deleted. */
   removeSkill(name: string): boolean {
+    const skill = normalizeSkill(name);
+    return this.transaction(() => {
+      this.db.prepare("DELETE FROM skill_aliases WHERE skill = ?").run(skill);
+      return this.db.prepare("DELETE FROM skills WHERE name = ?").run(skill).changes > 0;
+    });
+  }
+
+  /** Every alias with the skill it stands for, alias-sorted. */
+  listSkillAliases(): { alias: string; skill: string }[] {
+    return this.db.prepare("SELECT alias, skill FROM skill_aliases ORDER BY alias").all() as {
+      alias: string;
+      skill: string;
+    }[];
+  }
+
+  /** Alias → canonical skill, for the extractor. */
+  getSkillAliasMap(): Map<string, string> {
+    return new Map(this.listSkillAliases().map((a) => [a.alias, a.skill]));
+  }
+
+  /**
+   * Upsert an alias for a dictionary skill. Both names are normalized. Throws when the skill isn't
+   * in the dictionary or the alias is itself a dictionary skill (it would shadow it).
+   */
+  addSkillAlias(alias: string, skill: string, source: "user" | "open-taxonomy" = "user"): void {
+    const a = normalizeSkill(alias);
+    const s = normalizeSkill(skill);
+    if (!a || a === s) throw new Error("alias must differ from the skill");
+    const exists = (name: string) =>
+      this.db.prepare("SELECT 1 FROM skills WHERE name = ?").get(name) !== undefined;
+    if (!exists(s)) throw new Error(`"${s}" is not in the skill dictionary`);
+    if (exists(a)) throw new Error(`"${a}" is already a dictionary skill`);
+    this.db
+      .prepare(
+        `INSERT INTO skill_aliases (alias, skill, source) VALUES (?, ?, ?)
+         ON CONFLICT(alias) DO UPDATE SET skill = excluded.skill, source = excluded.source`,
+      )
+      .run(a, s, source);
+  }
+
+  /** Remove an alias; returns whether a row was deleted. */
+  removeSkillAlias(alias: string): boolean {
     return (
-      this.db.prepare("DELETE FROM skills WHERE name = ?").run(normalizeSkill(name)).changes > 0
+      this.db.prepare("DELETE FROM skill_aliases WHERE alias = ?").run(normalizeSkill(alias))
+        .changes > 0
     );
+  }
+
+  /**
+   * Insert skills and aliases that aren't there yet, leaving existing rows (and the user's edits)
+   * alone. Used to add curated dictionary entries to an existing database.
+   */
+  insertMissingSkills(
+    skills: { name: string; category: string }[],
+    aliases: { alias: string; skill: string }[],
+  ): void {
+    this.transaction(() => {
+      const insertSkill = this.db.prepare(
+        `INSERT INTO skills (name, category, source) VALUES (?, ?, 'open-taxonomy')
+         ON CONFLICT(name) DO NOTHING`,
+      );
+      for (const s of skills) insertSkill.run(normalizeSkill(s.name), s.category);
+      const insertAlias = this.db.prepare(
+        `INSERT INTO skill_aliases (alias, skill, source)
+         SELECT ?, ?, 'open-taxonomy'
+         WHERE EXISTS (SELECT 1 FROM skills WHERE name = ?)
+           AND NOT EXISTS (SELECT 1 FROM skills WHERE name = ?)
+         ON CONFLICT(alias) DO NOTHING`,
+      );
+      for (const a of aliases) {
+        const alias = normalizeSkill(a.alias);
+        const skill = normalizeSkill(a.skill);
+        insertAlias.run(alias, skill, skill, alias);
+      }
+    });
   }
 
   /**

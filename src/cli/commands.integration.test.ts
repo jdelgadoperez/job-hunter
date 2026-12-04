@@ -8,6 +8,7 @@ import { AirtableSource } from "@app/discovery/sources/airtable-source";
 import type { JobPosting, MatchResult, Scorer, SkillProfile } from "@app/domain/types";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import type { Fetcher, FetchResponse } from "@app/net/fetcher";
+import { FakeResumeAiClient } from "@app/profile/resume-ai";
 import { Repository } from "@app/storage/repository";
 import { describe, expect, it } from "vitest";
 import {
@@ -145,6 +146,30 @@ describe("runProfile", () => {
       capture().log,
     );
     expect(built.roleKeywords).toEqual(["platform"]);
+    repo.close();
+  });
+
+  it("adds Claude's pass when given a client and lists skills the dictionary lacks", async () => {
+    const repo = newRepo();
+    repo.seedSkills([{ name: "typescript", category: "engineering" }]);
+    const out = capture();
+    const built = await runProfile(
+      {
+        repo,
+        readResume: async () => "Skills: TypeScript, Sequelize",
+        aiClient: new FakeResumeAiClient({
+          skills: [{ name: "NestJS", category: "engineering", evidence: "TypeScript" }],
+          titleKeywords: [],
+        }),
+      },
+      "/tmp/cv.md",
+      out.log,
+    );
+    expect(built.parsedWith).toBe("ai");
+    expect(out.lines.join("\n")).toContain("(keywords + Claude)");
+    // NestJS's quote doesn't mention it, so it's dropped with a warning.
+    expect(out.lines.join("\n")).toContain("ignored 1 skill(s)");
+    expect(out.lines.join("\n")).toContain("Not in the skill dictionary: sequelize");
     repo.close();
   });
 });

@@ -1,0 +1,45 @@
+# Resume parsing
+
+How an uploaded resume becomes the skill profile that every posting is scored against. The code is
+`src/profile/resume-profile.ts` (entry point for the server and CLI), `build-profile.ts`,
+`skills-section.ts` and `enrich-with-ai.ts`.
+
+## Keyword parser (always runs)
+
+1. **Dictionary match.** `extractSkills` finds each skill in the dictionary (`skills` table) as a
+   whole word. The dictionary is the seeded taxonomy, plus curated additions, plus anything the
+   user adds on the Skills page.
+2. **Aliases.** `skill_aliases` maps other spellings to a dictionary skill (`k8s` → kubernetes,
+   `tailwind` → tailwind css). An alias hit counts as the canonical skill. The same map is used when
+   scoring postings, so an alias in a job description matches too. Deleting a skill drops its
+   aliases; adding a skill whose name is an alias drops that alias.
+3. **Skills-section harvest.** `harvestSkillListItems` reads the resume's skills lists ("Skills:
+   a, b, c" lines, and list lines under a Skills-style heading). Items the dictionary doesn't
+   recognize come back on the profile as `unknownSkills`, and the Skills page offers each one as an
+   "add to dictionary" chip. Nothing is added automatically.
+4. **Role-keyword suggestions** come from the resume's title lines (`suggest-role-keywords.ts`).
+
+The profile records `parsedWith: "keywords"`.
+
+## Curated additions
+
+`src/domain/data/skill-additions.json` holds dictionary skills and aliases added after the original
+seed, each tagged with the version that introduced it. On startup (`serve`, the CLI, setup),
+`topUpSkillDictionary` inserts entries newer than the database's `skillAdditionsVersion` setting and
+records the new version. Existing rows are left alone, so a user's category edits survive, and a
+skill the user deleted only comes back if a later version re-introduces it. To ship more: add
+entries with `since` set to a new version number and bump `version`.
+
+## Claude pass (optional)
+
+Settings → **Resume parsing** → *Keywords + Claude* stores `resumeParser = "ai"`. With that set and
+an Anthropic key available, uploads run the keyword parser first and then one structured Claude call
+(`resume-ai.ts`, the scorer model at low effort). Claude returns skills with a verbatim quote from
+the resume as evidence, and title keywords. `enrichProfileWithAi` keeps a claim only if the quote is
+really in the resume and mentions the skill; others are dropped with a warning. Kept skills the
+dictionary knows join the profile; new ones become `unknownSkills` carrying Claude's category. Title
+keywords join the suggestions only if they appear in the resume.
+
+If the call fails or times out (60 s, one retry), the keyword profile is saved unchanged with `parsedWith: "ai-fallback"` and a
+warning, so an upload never fails because of Claude. A successful pass records `parsedWith: "ai"`.
+The Skills page shows which parser ran, which makes it easy to compare the two on the same resume.
