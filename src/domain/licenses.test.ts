@@ -20,6 +20,9 @@ describe("extractLicenseRequirement", () => {
     ["Must be licensed in CA", ["California"]],
     ["Licensed to practice in Ontario", ["Ontario"]],
     ["Registered Veterinary Technician, Washington registered", ["Washington"]],
+    ["Licensed in TX, OK or NM", ["Texas", "Oklahoma", "New Mexico"]],
+    ["We are seeking an RN licensed in California.", ["California"]],
+    ["Licensing in Texas required", ["Texas"]],
   ])("reads %j", (text, jurisdictions) => {
     expect(extractLicenseRequirement(text)).toEqual({
       jurisdictions,
@@ -31,6 +34,9 @@ describe("extractLicenseRequirement", () => {
   it("reads any-state and compact requirements", () => {
     expect(extractLicenseRequirement("Active license in any U.S. state")).toMatchObject({
       anyJurisdiction: true,
+    });
+    expect(extractLicenseRequirement("Multistate licensing accepted")).toMatchObject({
+      compact: true,
     });
     expect(extractLicenseRequirement("Multistate license (NLC) accepted")).toMatchObject({
       compact: true,
@@ -45,6 +51,10 @@ describe("extractLicenseRequirement", () => {
     "Must be licensed in good standing.",
     "Experience with license management tools; based in Austin, Texas.",
     "Software license compliance in Oracle environments",
+    "Licensed in good standing as an RN, LPN, or PA.",
+    "Active license in good standing OR eligible for licensure within 90 days.",
+    "Must have a valid driver's license in the state of Texas.",
+    "CDL license in Ohio preferred.",
   ])("finds no requirement in %j", (text) => {
     expect(extractLicenseRequirement(text)).toBeUndefined();
   });
@@ -111,6 +121,13 @@ describe("suggestCredentials", () => {
     expect(suggestCredentials(resume)).toEqual([
       { name: "CVT", jurisdictions: ["Florida"] },
       { name: "RN", jurisdictions: ["Georgia", "Multistate compact"] },
+    ]);
+  });
+
+  it("ignores two-letter words on the line (addresses, the credential itself)", () => {
+    expect(suggestCredentials("PA-C, NCCPA certified\nRN, BSN — Boston, MA")).toEqual([
+      { name: "PA-C", jurisdictions: [] },
+      { name: "RN", jurisdictions: [] },
     ]);
   });
 

@@ -14,7 +14,8 @@ teaching, real estate, insurance) and US states, DC, Canadian provinces and terr
 
 - **Resume suggestions:** `buildProfile` calls `suggestCredentials`, which looks for the credentials
   in `src/domain/data/credentials.json` (several fields; short all-caps names like `RN` and `PE`
-  match only in caps) and takes jurisdictions from the same line. They're saved as
+  match only in caps) and takes jurisdictions spelled out in full on the same line (never bare
+  codes, which on a resume line are usually an address or part of the credential, as in "PA-C"). They're saved as
   `suggestedCredentials` and nothing is added until the user confirms on the Skills page. Confirmed
   credentials carry over across resume uploads, like role keywords.
 - **Prompts:** triage and deep-score prompts get a `Licenses:` line when the user has any.
@@ -32,8 +33,12 @@ It's conservative: it only reads explicit phrasing, and a posting it can't read 
 - "license in any (U.S.) state" sets `anyJurisdiction`; "multistate/compact license", "licensure
   compact" or "NLC" sets `compact`.
 - Sentences about the employer's own licensing ("We are licensed in…", "Acme is licensed by the New
-  York DFS") are skipped.
-- Bare two-letter codes count only in capitals and only after a license phrase ("licensed in CA").
+  York DFS") and about driver's or commercial driving licenses are skipped.
+- Bare two-letter codes count only in capitals and only as a list right after the license phrase
+  ("licensed in CA", "licensed in TX, OK or NM"). Elsewhere words like "OR", "IN" or "PA" are too
+  often not states.
+- Postings that never mention licensing skip the scan entirely (a cheap pre-check), since the
+  matches endpoint runs it on every listed posting.
 
 `licenseStatus` compares the requirement with the user's credentials:
 

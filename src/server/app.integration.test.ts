@@ -711,7 +711,10 @@ describe("licenses", () => {
     });
   });
 
-  it("rejects an unknown jurisdiction", async () => {
+  it("rejects an unknown jurisdiction, and a call before any profile exists", async () => {
+    const early = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Texas"] }]);
+    expect(early.status).toBe(400);
+    repo.saveProfile({ skills: [], roleKeywords: [], categories: [] });
     const res = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Atlantis"] }]);
     expect(res.status).toBe(400);
     expect(await json(res)).toEqual({ error: "unknown jurisdiction: Atlantis" });

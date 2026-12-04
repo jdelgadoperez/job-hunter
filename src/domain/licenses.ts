@@ -35,7 +35,7 @@ export type LicenseRequirement = {
  */
 export type LicenseStatus = "met" | "unmet" | "unknown";
 
-const LICENSE_WORD = "(?:licen[sc](?:e|ed|es|ure|sing)|credentialed)";
+const LICENSE_WORD = "(?:licen[sc](?:e|ed|es|ure|ing)|credentialed)";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,27 +66,36 @@ const COMPACT = new RegExp(
   "i",
 );
 
-/** Jurisdictions named in a clause: full names (any case) and uppercase US codes. */
-function jurisdictionsIn(clause: string): string[] {
+/** One compiled whole-word pattern per jurisdiction name, longest first. */
+const NAME_PATTERNS = JURISDICTION_NAMES_LONGEST_FIRST.map((key) => ({
+  name: normalizeJurisdiction(key) ?? key,
+  pattern: new RegExp(String.raw`(?<![\w])${escapeRegExp(key)}(?![\w])`, "gi"),
+}));
+
+/** Jurisdictions spelled out in full in a clause, in order of appearance. */
+function namedJurisdictions(clause: string): string[] {
   const found: { index: number; name: string }[] = [];
   let rest = clause;
-  for (const key of JURISDICTION_NAMES_LONGEST_FIRST) {
-    const pattern = new RegExp(String.raw`(?<![\w])${escapeRegExp(key)}(?![\w])`, "gi");
-    for (const match of rest.matchAll(pattern)) {
-      const name = normalizeJurisdiction(key);
-      if (name) found.push({ index: match.index, name });
-    }
+  for (const { name, pattern } of NAME_PATTERNS) {
+    for (const match of rest.matchAll(pattern)) found.push({ index: match.index, name });
     // Blank out matches so "Virginia" doesn't also match inside "West Virginia".
     rest = rest.replace(pattern, (m) => " ".repeat(m.length));
   }
-  for (const match of rest.matchAll(/(?<![\w])([A-Z]{2})(?![\w])/g)) {
-    const code = match[1] ?? "";
-    if (US_STATE_CODES.has(code)) {
-      const name = normalizeJurisdiction(code);
-      if (name) found.push({ index: match.index, name });
-    }
-  }
   return found.sort((a, b) => a.index - b.index).map((f) => f.name);
+}
+
+/**
+ * US state codes, but only as a list right at the start of a clause ("licensed in CA", "licensed
+ * in TX, OK or NM"). Anywhere else, capitalized two-letter words are too often not states ("OR",
+ * "IN", "PA" the credential, "MA" in an address).
+ */
+function leadingStateCodes(clause: string): string[] {
+  const list = /^\s*([A-Z]{2}(?:\s*(?:,|\/|\bor\b|\band\b)\s*[A-Z]{2})*)(?![\w])/.exec(clause);
+  if (!list?.[1]) return [];
+  return [...list[1].matchAll(/[A-Z]{2}/g)]
+    .map((m) => m[0])
+    .filter((code) => US_STATE_CODES.has(code))
+    .map((code) => normalizeJurisdiction(code) ?? code);
 }
 
 /**
@@ -94,22 +103,30 @@ function jurisdictionsIn(clause: string): string[] {
  * licensed by the New York DFS"), not a requirement of the candidate.
  */
 const EMPLOYER_LICENSE =
-  /\b(?:we\s+are|we're|we\s+hold|our\s+\w+\s+(?:is|are))\b|\b(?:is|are)\s+(?:fully\s+)?licen[sc]ed\s+by\b/i;
+  /\b(?:we\s+are|we're|we\s+have\s+been|our\s+\w+\s+(?:is|are))\s+(?:fully\s+)?licen[sc]ed\b|\bwe\s+hold\b[^.]{0,40}\blicen[sc]e|\b(?:is|are)\s+(?:fully\s+)?licen[sc]ed\s+by\b/i;
+
+/** A driver's or commercial driving license, not a professional one. */
+const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommercial\s+driv/i;
+
+/** Cheap pre-check: most postings never mention licensing, so skip the full scan for them. */
+const MENTIONS_LICENSING = /licen[sc]|credentialed|\bNLC\b|\bregistered\b/i;
 
 /** Split into sentences/lines, dropping ones about the employer's own licensing. */
 function candidateText(text: string): string {
   return text
     .split(/(?<=[.!?])\s+|\n+/)
-    .filter((sentence) => !EMPLOYER_LICENSE.test(sentence))
+    .filter((sentence) => !EMPLOYER_LICENSE.test(sentence) && !DRIVING_LICENSE.test(sentence))
     .join("\n");
 }
 
 /** The license requirement a posting states, or undefined when it doesn't state one we can read. */
 export function extractLicenseRequirement(fullText: string): LicenseRequirement | undefined {
+  if (!MENTIONS_LICENSING.test(fullText)) return undefined;
   const text = candidateText(fullText);
   const jurisdictions: string[] = [];
   for (const match of text.matchAll(LICENSED_IN)) {
-    jurisdictions.push(...jurisdictionsIn(match[1] ?? ""));
+    const clause = match[1] ?? "";
+    jurisdictions.push(...leadingStateCodes(clause), ...namedJurisdictions(clause));
   }
   for (const match of text.matchAll(NAME_LICENSED)) {
     const name = normalizeJurisdiction(match[1] ?? "");
@@ -164,8 +181,8 @@ const CREDENTIAL_PATTERNS = CREDENTIALS.map((entry) => ({
 }));
 
 /**
- * Credentials a resume mentions, each with the jurisdictions named on the same line. A suggestion
- * only: the user confirms before anything is saved.
+ * Credentials a resume mentions, each with the jurisdictions spelled out on the same line. A
+ * suggestion only: the user confirms (and can edit) before anything is saved.
  */
 export function suggestCredentials(resumeText: string): Credential[] {
   const byName = new Map<string, Set<string>>();
@@ -173,7 +190,9 @@ export function suggestCredentials(resumeText: string): Credential[] {
     for (const { name, patterns } of CREDENTIAL_PATTERNS) {
       if (!patterns.some((p) => p.test(line))) continue;
       const held = byName.get(name) ?? new Set<string>();
-      for (const j of jurisdictionsIn(line)) held.add(j);
+      // Only spelled-out names: on a resume line, a two-letter word is as likely an address
+      // ("Boston, MA") or part of the credential ("PA-C") as a license state.
+      for (const j of namedJurisdictions(line)) held.add(j);
       if (/\b(?:multi-?state|compact)\b/i.test(line)) held.add(COMPACT_JURISDICTION);
       byName.set(name, held);
     }

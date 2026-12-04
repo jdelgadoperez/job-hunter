@@ -347,17 +347,10 @@ export function createApp(deps: ServerDeps): Hono {
       return c.json({ error: errorMessage(error) }, 400);
     }
     const current = repo.getLatestProfile();
+    if (!current) return c.json({ error: "No profile yet. Upload a resume first." }, 400);
     const held = new Set(credentials.map((cred) => cred.name));
     const suggested = (current?.suggestedCredentials ?? []).filter((s) => !held.has(s.name));
-    const {
-      credentials: _old,
-      suggestedCredentials: _oldSuggested,
-      ...rest
-    } = current ?? {
-      skills: [],
-      roleKeywords: [],
-      categories: [],
-    };
+    const { credentials: _old, suggestedCredentials: _oldSuggested, ...rest } = current;
     const profile: SkillProfile = {
       ...rest,
       ...(credentials.length > 0 ? { credentials } : {}),
