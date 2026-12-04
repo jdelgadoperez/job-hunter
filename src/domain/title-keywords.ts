@@ -13,6 +13,10 @@ const TITLE_ALIASES: Record<string, string[]> = {
   "machine learning": ["ml"],
   mobile: ["ios", "android"],
   "tech lead": ["technical lead"],
+  "product manager": ["product management", "product lead", "pm"],
+  "user experience": ["ux"],
+  recruiter: ["recruiting"],
+  vp: ["vice president"],
 };
 
 /**
@@ -27,6 +31,11 @@ export const SENIORITY_KEYWORDS = new Set([
   "lead",
   "junior",
   "distinguished",
+  "associate",
+  "group",
+  "director",
+  "head of",
+  "vp",
 ]);
 
 function escapeRegExp(value: string): string {

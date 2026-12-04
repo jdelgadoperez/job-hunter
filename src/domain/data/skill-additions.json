@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "note": "Curated additions on top of skill-seed.json, applied to existing databases at startup (see topUpSkillDictionary). Bump version when adding entries; tag new entries with since = that version.",
   "skills": [
     {
@@ -441,6 +441,136 @@
       "name": "mentoring",
       "category": "people",
       "since": 2
+    },
+    {
+      "name": "prd",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "product requirements",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "experimentation",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "product vision",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "product launch",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "product-led growth",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "pricing strategy",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "jobs to be done",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "customer journey mapping",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "requirements gathering",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "product operations",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "technical product management",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "product lifecycle",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "market research",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "user personas",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "cohort analysis",
+      "category": "data",
+      "since": 3
+    },
+    {
+      "name": "funnel analysis",
+      "category": "data",
+      "since": 3
+    },
+    {
+      "name": "productboard",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "pendo",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "heap analytics",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "fullstory",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "optimizely",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "hotjar",
+      "category": "product",
+      "since": 3
+    },
+    {
+      "name": "dovetail",
+      "category": "design",
+      "since": 3
+    },
+    {
+      "name": "miro",
+      "category": "design",
+      "since": 3
+    },
+    {
+      "name": "aha!",
+      "category": "product",
+      "since": 3
     }
   ],
   "aliases": [
@@ -678,6 +808,151 @@
       "alias": "temporal.io",
       "skill": "temporal",
       "since": 2
+    },
+    {
+      "alias": "a/b tests",
+      "skill": "a/b testing",
+      "since": 3
+    },
+    {
+      "alias": "a/b test",
+      "skill": "a/b testing",
+      "since": 3
+    },
+    {
+      "alias": "ab testing",
+      "skill": "a/b testing",
+      "since": 3
+    },
+    {
+      "alias": "split testing",
+      "skill": "a/b testing",
+      "since": 3
+    },
+    {
+      "alias": "product roadmap",
+      "skill": "roadmapping",
+      "since": 3
+    },
+    {
+      "alias": "product roadmaps",
+      "skill": "roadmapping",
+      "since": 3
+    },
+    {
+      "alias": "roadmap",
+      "skill": "roadmapping",
+      "since": 3
+    },
+    {
+      "alias": "roadmaps",
+      "skill": "roadmapping",
+      "since": 3
+    },
+    {
+      "alias": "prds",
+      "skill": "prd",
+      "since": 3
+    },
+    {
+      "alias": "product requirements documents",
+      "skill": "prd",
+      "since": 3
+    },
+    {
+      "alias": "product requirements document",
+      "skill": "prd",
+      "since": 3
+    },
+    {
+      "alias": "customer interviews",
+      "skill": "customer discovery",
+      "since": 3
+    },
+    {
+      "alias": "user interviews",
+      "skill": "customer discovery",
+      "since": 3
+    },
+    {
+      "alias": "prioritization",
+      "skill": "feature prioritization",
+      "since": 3
+    },
+    {
+      "alias": "backlog refinement",
+      "skill": "backlog management",
+      "since": 3
+    },
+    {
+      "alias": "backlog grooming",
+      "skill": "backlog management",
+      "since": 3
+    },
+    {
+      "alias": "okr",
+      "skill": "okrs",
+      "since": 3
+    },
+    {
+      "alias": "plg",
+      "skill": "product-led growth",
+      "since": 3
+    },
+    {
+      "alias": "product led growth",
+      "skill": "product-led growth",
+      "since": 3
+    },
+    {
+      "alias": "minimum viable product",
+      "skill": "mvp",
+      "since": 3
+    },
+    {
+      "alias": "jtbd",
+      "skill": "jobs to be done",
+      "since": 3
+    },
+    {
+      "alias": "customer journey",
+      "skill": "customer journey mapping",
+      "since": 3
+    },
+    {
+      "alias": "user journey mapping",
+      "skill": "customer journey mapping",
+      "since": 3
+    },
+    {
+      "alias": "personas",
+      "skill": "user personas",
+      "since": 3
+    },
+    {
+      "alias": "experiments",
+      "skill": "experimentation",
+      "since": 3
+    },
+    {
+      "alias": "gtm",
+      "skill": "go-to-market",
+      "since": 3
+    },
+    {
+      "alias": "go to market",
+      "skill": "go-to-market",
+      "since": 3
+    },
+    {
+      "alias": "product launches",
+      "skill": "product launch",
+      "since": 3
+    },
+    {
+      "alias": "aha.io",
+      "skill": "aha!",
+      "since": 3
     }
   ]
 }
