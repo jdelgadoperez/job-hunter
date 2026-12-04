@@ -69,6 +69,9 @@ real browser, no live network.
 - **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
   and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
   consecutive-miss heuristic (`repo.expireStalePostings`).
+- **Licenses** — `src/domain/licenses.ts` reads license requirements from postings and compares
+  them with the profile's `credentials`; `/api/matches` tags and can hide unmet ones
+  (`docs/licenses.md`).
 - **`src/profile/`** — resume → skill profile. `read-resume.ts` parses `.pdf`/`.docx`/`.md`/`.txt`;
   `build-profile.ts` extracts skills against the skill dictionary (`src/domain/`).
 - **`src/applications/`** — application tracking (the former standalone `jt` tracker).

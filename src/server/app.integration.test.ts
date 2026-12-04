@@ -684,6 +684,73 @@ describe("PUT /api/profile/skills", () => {
   });
 });
 
+describe("licenses", () => {
+  const putCredentials = (app: ReturnType<typeof makeApp>, credentials: unknown) =>
+    app.request("/api/profile/credentials", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credentials }),
+    });
+
+  it("saves normalized credentials and drops confirmed suggestions", async () => {
+    repo.saveProfile({
+      skills: ["go"],
+      roleKeywords: [],
+      categories: [],
+      suggestedCredentials: [
+        { name: "CVT", jurisdictions: ["Florida"] },
+        { name: "RN", jurisdictions: [] },
+      ],
+    });
+    const res = await putCredentials(makeApp(), [{ name: "CVT", jurisdictions: ["fl"] }]);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({
+      skills: ["go"],
+      credentials: [{ name: "CVT", jurisdictions: ["Florida"] }],
+      suggestedCredentials: [{ name: "RN", jurisdictions: [] }],
+    });
+  });
+
+  it("rejects an unknown jurisdiction", async () => {
+    const res = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Atlantis"] }]);
+    expect(res.status).toBe(400);
+    expect(await json(res)).toEqual({ error: "unknown jurisdiction: Atlantis" });
+  });
+
+  it("flags matches the user isn't licensed for, and hides them on request", async () => {
+    repo.saveProfile({
+      skills: ["go"],
+      roleKeywords: [],
+      categories: [],
+      credentials: [{ name: "CVT", jurisdictions: ["Florida"] }],
+    });
+    for (const [id, state] of [
+      ["ca", "California"],
+      ["fl", "Florida"],
+    ] as const) {
+      repo.savePosting({
+        id,
+        company: "acme",
+        title: "Virtual Care Technician",
+        url: `https://example.test/${id}`,
+        source: "test",
+        description: `Must be licensed in ${state}.`,
+        fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      });
+      repo.saveMatchResult(id, { score: 80, matchedSkills: [], missingSkills: [] });
+    }
+    const app = makeApp();
+    type Item = { posting: { id: string }; license?: { status: string; description: string } };
+    const all = await json<Item[]>(await app.request("/api/matches"));
+    expect(Object.fromEntries(all.map((m) => [m.posting.id, m.license?.status]))).toEqual({
+      ca: "unmet",
+      fl: "met",
+    });
+    const shown = await json<Item[]>(await app.request("/api/matches?hideUnlicensed=true"));
+    expect(shown.map((m) => m.posting.id)).toEqual(["fl"]);
+  });
+});
+
 describe("skill dictionary CRUD", () => {
   it("lists, adds (201, normalized), and removes dictionary skills", async () => {
     const app = makeApp();

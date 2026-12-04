@@ -55,6 +55,7 @@ export async function profileFromResume(
     aliases,
     roleKeywords: current?.roleKeywords,
     categories: current?.categories,
+    credentials: current?.credentials,
   });
   if (!opts.aiClient) return profile;
   return enrichProfileWithAi(profile, resumeText, {

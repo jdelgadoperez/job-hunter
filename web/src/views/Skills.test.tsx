@@ -207,3 +207,58 @@ describe("Skills resume parser features", () => {
     expect(await screen.findByText(/is not in the skill dictionary/)).toBeInTheDocument();
   });
 });
+
+describe("Skills licenses", () => {
+  function mockLicenses() {
+    const puts: unknown[] = [];
+    let profile: Record<string, unknown> = {
+      skills: [],
+      roleKeywords: [],
+      categories: [],
+      suggestedCredentials: [{ name: "CVT", jurisdictions: ["Florida"] }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        let body: unknown = profile;
+        if (url.endsWith("/api/skills") || url.endsWith("/api/skills/aliases")) body = [];
+        if (url.endsWith("/api/profile/credentials") && init?.method === "PUT") {
+          const sent = JSON.parse(String(init.body)) as { credentials: unknown };
+          puts.push(sent);
+          profile = { ...profile, credentials: sent.credentials, suggestedCredentials: undefined };
+          body = profile;
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () => Promise.resolve(body),
+        });
+      }),
+    );
+    return puts;
+  }
+
+  it("adds a suggested license from the resume", async () => {
+    const puts = mockLicenses();
+    renderSkills();
+    await userEvent.click(await screen.findByRole("button", { name: "Add license CVT (Florida)" }));
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({ credentials: [{ name: "CVT", jurisdictions: ["Florida"] }] }),
+    );
+  });
+
+  it("adds a license with comma-separated places", async () => {
+    const puts = mockLicenses();
+    renderSkills();
+    await userEvent.type(await screen.findByLabelText("License name"), "RN");
+    await userEvent.type(screen.getByLabelText("Where the license is valid"), "Texas, compact");
+    const addButtons = screen.getAllByRole("button", { name: "Add" });
+    await userEvent.click(addButtons[2] as HTMLElement);
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({
+        credentials: [{ name: "RN", jurisdictions: ["Texas", "compact"] }],
+      }),
+    );
+  });
+});

@@ -1,3 +1,4 @@
+import { formatCredentials } from "@app/domain/licenses";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
 import type { LlmScoreRequest } from "./llm-client";
 import type { LlmMatchPayload } from "./llm-schema";
@@ -19,6 +20,9 @@ function serializeProfile(profile: SkillProfile): string {
     `Role keywords: ${profile.roleKeywords.join(", ") || "(none listed)"}`,
     `Categories: ${profile.categories.join(", ") || "(none listed)"}`,
   ];
+  if (profile.credentials && profile.credentials.length > 0) {
+    lines.push(`Licenses: ${formatCredentials(profile.credentials)}`);
+  }
   if (profile.yearsExperience !== undefined) {
     lines.push(`Years of experience: ${profile.yearsExperience}`);
   }

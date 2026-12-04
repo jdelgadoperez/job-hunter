@@ -8,8 +8,10 @@ import {
 import { ApplicationError } from "@app/applications/store";
 import { scanMethod } from "@app/discovery/scan-method";
 import { isUnscrapableHost } from "@app/discovery/unscrapable";
+import { type Credential, normalizeCredentials } from "@app/domain/licenses";
 import { normalizeSkill } from "@app/domain/normalize";
 import type { SkillProfile } from "@app/domain/types";
+import { withLicenseChecks } from "@app/matching/license-check";
 import {
   resolveHomeCountry,
   resolveProvider,
@@ -132,16 +134,19 @@ export function createApp(deps: ServerDeps): Hono {
     const minScore = Number.isFinite(parsed) ? parsed : 0;
     const country = c.req.query("country") || undefined;
     const search = c.req.query("search") || undefined;
+    const matches = repo.listScoredPostings(minScore, {
+      includeExpired: c.req.query("includeExpired") === "true",
+      includeDismissed: c.req.query("includeDismissed") === "true",
+      remoteOnly: c.req.query("remoteOnly") === "true",
+      country,
+      includeApplied: c.req.query("includeApplied") === "true",
+      onlyApplied: c.req.query("onlyApplied") === "true",
+      search,
+    });
+    // Each match carries the license its posting asks for (if any) and whether the user holds it.
+    const credentials = repo.getLatestProfile()?.credentials ?? [];
     return c.json(
-      repo.listScoredPostings(minScore, {
-        includeExpired: c.req.query("includeExpired") === "true",
-        includeDismissed: c.req.query("includeDismissed") === "true",
-        remoteOnly: c.req.query("remoteOnly") === "true",
-        country,
-        includeApplied: c.req.query("includeApplied") === "true",
-        onlyApplied: c.req.query("onlyApplied") === "true",
-        search,
-      }),
+      withLicenseChecks(matches, credentials, c.req.query("hideUnlicensed") === "true"),
     );
   });
 
@@ -281,6 +286,7 @@ export function createApp(deps: ServerDeps): Hono {
       ...built,
       roleKeywords: current?.roleKeywords.length ? current.roleKeywords : built.roleKeywords,
       categories: current?.categories.length ? current.categories : built.categories,
+      ...(current?.credentials ? { credentials: current.credentials } : {}),
     };
     repo.saveProfile(profile);
     const detected = detectHomeCountry(resumeText, resolveHomeCountry(repo));
@@ -326,6 +332,36 @@ export function createApp(deps: ServerDeps): Hono {
       categories: current?.categories ?? [],
       ...current,
       roleKeywords,
+    };
+    repo.saveProfile(profile);
+    return c.json(profile);
+  });
+
+  // Replace the profile's licenses: [{ name, jurisdictions }], jurisdictions as names or codes.
+  app.put("/api/profile/credentials", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { credentials?: unknown } | null;
+    let credentials: Credential[];
+    try {
+      credentials = normalizeCredentials(body?.credentials);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+    const current = repo.getLatestProfile();
+    const held = new Set(credentials.map((cred) => cred.name));
+    const suggested = (current?.suggestedCredentials ?? []).filter((s) => !held.has(s.name));
+    const {
+      credentials: _old,
+      suggestedCredentials: _oldSuggested,
+      ...rest
+    } = current ?? {
+      skills: [],
+      roleKeywords: [],
+      categories: [],
+    };
+    const profile: SkillProfile = {
+      ...rest,
+      ...(credentials.length > 0 ? { credentials } : {}),
+      ...(suggested.length > 0 ? { suggestedCredentials: suggested } : {}),
     };
     repo.saveProfile(profile);
     return c.json(profile);

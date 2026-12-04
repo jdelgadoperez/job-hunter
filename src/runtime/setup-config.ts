@@ -76,6 +76,7 @@ export function applyConfig(repo: Repository, answers: SetupAnswers): SetupResul
       aliases: repo.getSkillAliasMap(),
       roleKeywords: current?.roleKeywords,
       categories: current?.categories,
+      credentials: current?.credentials,
     });
     repo.saveProfile(profile);
     profileSkills = profile.skills.length;

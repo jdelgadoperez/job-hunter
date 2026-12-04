@@ -23,7 +23,7 @@ import {
   ScorePill,
 } from "../components/ui";
 import { formatCount } from "../format";
-import { useMatchAction, useMatches } from "../hooks";
+import { useMatchAction, useMatches, useProfile } from "../hooks";
 
 // Semantic glyphs for each research link. lucide dropped brand marks, so these are generic icons
 // (people/reviews/funding/site) — the aria-label + title carry the actual meaning.
@@ -73,6 +73,7 @@ const MatchCard = memo(function MatchCard({
   result,
   action,
   expired,
+  license,
   countryFilterActive,
 }: ScoredPosting & { countryFilterActive: boolean }) {
   const setAction = useMatchAction();
@@ -112,6 +113,14 @@ const MatchCard = memo(function MatchCard({
           {showUnknownCountry ? (
             <Pill title="The location couldn't be matched to a country, so this role is shown for every country filter.">
               Unknown location
+            </Pill>
+          ) : null}
+          {license?.status === "unmet" ? (
+            <Pill
+              tone="warning"
+              title="The posting asks for a license in a place your Licenses (Skills page) don't cover."
+            >
+              Needs {license.description}
             </Pill>
           ) : null}
           {expired ? (
@@ -237,6 +246,9 @@ export function Matches() {
   const [country, setCountry] = useState<string | undefined>(undefined);
   const [includeApplied, setIncludeApplied] = useState(false);
   const [onlyApplied, setOnlyApplied] = useState(false);
+  const [hideUnlicensed, setHideUnlicensed] = useState(false);
+  // The license filter only makes sense once the user has listed their licenses.
+  const hasCredentials = (useProfile().data?.credentials?.length ?? 0) > 0;
   // The controlled input value (updates per keystroke) vs the committed term that drives the query.
   // The query only re-runs on Enter or blur, so typing doesn't fire a request per character.
   const [searchInput, setSearchInput] = useState("");
@@ -249,8 +261,16 @@ export function Matches() {
   const matches = useMatches(
     minScore,
     onlyApplied
-      ? { remoteOnly, country, onlyApplied: true, search }
-      : { includeExpired, includeDismissed, remoteOnly, country, includeApplied, search },
+      ? { remoteOnly, country, onlyApplied: true, search, hideUnlicensed }
+      : {
+          includeExpired,
+          includeDismissed,
+          remoteOnly,
+          country,
+          includeApplied,
+          search,
+          hideUnlicensed,
+        },
   );
 
   // Applied count for the badge. It must agree with what the Applied view actually shows, so it
@@ -262,6 +282,7 @@ export function Matches() {
     country,
     onlyApplied: true,
     search,
+    hideUnlicensed,
   });
   const appliedCount = appliedCountSource.data?.length ?? 0;
 
@@ -277,6 +298,7 @@ export function Matches() {
     includeExpired ||
     includeDismissed ||
     remoteOnly ||
+    hideUnlicensed ||
     includeApplied ||
     onlyApplied ||
     country !== undefined ||
@@ -308,6 +330,7 @@ export function Matches() {
     includeApplied,
     onlyApplied,
     search,
+    hideUnlicensed,
   });
   const [visiblePages, setVisiblePages] = useState(1);
   const previousQueryKey = useRef(queryKey);
@@ -430,6 +453,17 @@ export function Matches() {
             />
             Remote only
           </label>
+          {hasCredentials || hideUnlicensed ? (
+            <label className={checkLabel}>
+              <input
+                type="checkbox"
+                className="control"
+                checked={hideUnlicensed}
+                onChange={(e) => setHideUnlicensed(e.target.checked)}
+              />
+              Hide roles I'm not licensed for
+            </label>
+          ) : null}
           {/* Show expired / Show dismissed are no-ops in the Applied view (it shows exactly the applied
             set, expired included), so hide them there. Remote/Country still narrow the applied set. */}
           {!onlyApplied ? (
@@ -502,6 +536,7 @@ export function Matches() {
                 result={m.result}
                 action={m.action}
                 expired={m.expired}
+                license={m.license}
                 countryFilterActive={country !== undefined}
               />
             ))}

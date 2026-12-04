@@ -4,6 +4,7 @@ import {
   type ApplicationInput,
   type ApplicationStatus,
   api,
+  type Credential,
   type MatchFilters,
   type ScoredPosting,
   type SettingsUpdate,
@@ -26,6 +27,7 @@ export function useMatches(minScore: number, filters: MatchFilters = {}) {
         includeApplied: filters.includeApplied ?? false,
         onlyApplied: filters.onlyApplied ?? false,
         search: filters.search ?? "",
+        hideUnlicensed: filters.hideUnlicensed ?? false,
       },
     ],
     queryFn: () => api.getMatches(minScore, filters),
@@ -136,6 +138,18 @@ export function useUpdateProfileSkills() {
   return useMutation({
     mutationFn: (skills: string[]) => api.updateProfileSkills(skills),
     onSuccess: (profile) => qc.setQueryData(["profile"], profile),
+  });
+}
+
+export function useUpdateCredentials() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (credentials: Credential[]) => api.updateCredentials(credentials),
+    onSuccess: (profile) => {
+      qc.setQueryData(["profile"], profile);
+      // Each match's license check depends on the credentials.
+      qc.invalidateQueries({ queryKey: ["matches"] });
+    },
   });
 }
 

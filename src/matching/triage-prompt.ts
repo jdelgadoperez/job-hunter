@@ -1,3 +1,4 @@
+import { formatCredentials } from "@app/domain/licenses";
 import type { SkillProfile } from "@app/domain/types";
 
 export type TriageItem = { id: string; title: string; location?: string };
@@ -24,6 +25,9 @@ function serializeProfile(profile: SkillProfile): string {
     `Role keywords: ${profile.roleKeywords.join(", ") || "(none listed)"}`,
     `Categories: ${profile.categories.join(", ") || "(none listed)"}`,
   ];
+  if (profile.credentials && profile.credentials.length > 0) {
+    lines.push(`Licenses: ${formatCredentials(profile.credentials)}`);
+  }
   if (profile.yearsExperience !== undefined) {
     lines.push(`Years of experience: ${profile.yearsExperience}`);
   }

@@ -14,6 +14,10 @@ export type SkillProfile = {
   parsedWith?: ResumeParser;
   categories: string[];
   yearsExperience?: number;
+  /** Professional licenses the user holds and where (see `src/domain/licenses.ts`). */
+  credentials?: { name: string; jurisdictions: string[] }[];
+  /** Credentials found on the last uploaded resume, for the user to confirm. */
+  suggestedCredentials?: { name: string; jurisdictions: string[] }[];
 };
 
 export type JobPosting = {
