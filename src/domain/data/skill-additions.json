@@ -448,11 +448,6 @@
       "since": 3
     },
     {
-      "name": "product requirements",
-      "category": "product",
-      "since": 3
-    },
-    {
       "name": "experimentation",
       "category": "product",
       "since": 3
@@ -840,16 +835,6 @@
       "since": 3
     },
     {
-      "alias": "roadmap",
-      "skill": "roadmapping",
-      "since": 3
-    },
-    {
-      "alias": "roadmaps",
-      "skill": "roadmapping",
-      "since": 3
-    },
-    {
       "alias": "prds",
       "skill": "prd",
       "since": 3
@@ -875,11 +860,6 @@
       "since": 3
     },
     {
-      "alias": "prioritization",
-      "skill": "feature prioritization",
-      "since": 3
-    },
-    {
       "alias": "backlog refinement",
       "skill": "backlog management",
       "since": 3
@@ -887,11 +867,6 @@
     {
       "alias": "backlog grooming",
       "skill": "backlog management",
-      "since": 3
-    },
-    {
-      "alias": "okr",
-      "skill": "okrs",
       "since": 3
     },
     {
@@ -925,21 +900,6 @@
       "since": 3
     },
     {
-      "alias": "personas",
-      "skill": "user personas",
-      "since": 3
-    },
-    {
-      "alias": "experiments",
-      "skill": "experimentation",
-      "since": 3
-    },
-    {
-      "alias": "gtm",
-      "skill": "go-to-market",
-      "since": 3
-    },
-    {
       "alias": "go to market",
       "skill": "go-to-market",
       "since": 3
@@ -952,6 +912,11 @@
     {
       "alias": "aha.io",
       "skill": "aha!",
+      "since": 3
+    },
+    {
+      "alias": "product requirements",
+      "skill": "prd",
       "since": 3
     }
   ]

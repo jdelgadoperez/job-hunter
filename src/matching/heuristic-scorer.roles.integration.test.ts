@@ -96,6 +96,7 @@ const ENG_RESUME = `Sam Example
 - Built event-driven microservices in TypeScript and Node.js on AWS (Lambda, SQS, DynamoDB)
 - Ran Kubernetes workloads provisioned with Terraform; CI/CD in GitHub Actions
 - Mentored engineers through code review and pairing on an agile team
+- Owned the platform roadmap and prioritization with product; ran experiments and set quarterly OKRs
 ### Software Engineer, Backend — Beta (2017–2021)
 - NestJS and PostgreSQL APIs with GraphQL; React front ends; Docker; observability with Datadog
 Skills: TypeScript, Node.js, NestJS, React, PostgreSQL, AWS, Terraform, Kubernetes, Docker, Python`;
@@ -113,7 +114,10 @@ const ENG_POSTINGS = [
     "Full Stack Engineer",
     "React, Node.js, GraphQL. Partner with design on user research, prototyping and Figma handoffs. Ship MVPs, measure funnel analysis in Amplitude.",
   ),
-  posting("Product Manager, Platform", "Own the roadmap, PRDs, OKRs, customer interviews and SQL."),
+  posting(
+    "Product Manager, Platform",
+    "Own the roadmap and prioritization, run experiments, write PRDs and OKRs, lead customer interviews, use SQL.",
+  ),
   posting("Account Executive", "Salesforce, negotiation, pipeline management, Jira."),
 ];
 
@@ -136,7 +140,6 @@ describe("step 1 scoring for a product manager", () => {
         "a/b testing",
         "prd",
         "experimentation",
-        "feature prioritization",
         "customer discovery",
         "roadmapping",
         "optimizely",
@@ -160,6 +163,8 @@ describe("step 1 scoring for an engineer", () => {
   const after = catalogUpTo(skillAdditions.version);
   const keywords = ["senior", "software engineer", "backend", "platform", "full stack"];
 
+  // ENG_RESUME deliberately uses words PMs use too (roadmap, prioritization, experiments, OKRs):
+  // version 3 must not turn those into product skills for an engineer.
   it("is unchanged by the product-management dictionary additions (version 3)", () => {
     const oldProfile = profileFrom(ENG_RESUME, keywords, before);
     const newProfile = profileFrom(ENG_RESUME, keywords, after);

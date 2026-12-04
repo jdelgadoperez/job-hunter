@@ -13,7 +13,7 @@ const TITLE_ALIASES: Record<string, string[]> = {
   "machine learning": ["ml"],
   mobile: ["ios", "android"],
   "tech lead": ["technical lead"],
-  "product manager": ["product management", "product lead", "pm"],
+  "product manager": ["product management", "product lead"],
   "user experience": ["ux"],
   recruiter: ["recruiting"],
   vp: ["vice president"],

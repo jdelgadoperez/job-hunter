@@ -60,7 +60,13 @@ const TITLE_TERMS: { pattern: RegExp; keyword: string }[] = [
 
 /** A line counts as a title when it names a role and is short enough not to be a sentence. */
 const ROLE_NOUN =
-  /\b(engineer|engineering|developer|architect|sre|lead|manager|owner|director|head|vp|designer|researcher|analyst|scientist|executive|representative|recruiter|specialist|strategist|consultant|marketer)\b/;
+  /\b(engineer|engineering|developer|architect|sre|lead|manager|owner|director|head of|vp|designer|researcher|analyst|scientist|account executive|recruiter)\b/;
+/**
+ * Nouns that also turn up in summary sentences ("senior consultant driving growth through sales").
+ * They mark a title only where the title ends: at the end of the line or before a separator.
+ */
+const GENERIC_ROLE_NOUN =
+  /\b(specialist|strategist|consultant|marketer|representative|executive|head)(?=\s*(?:$|[,|·(@—–]|\s-\s|\sat\s))/;
 const MAX_TITLE_WORDS = 14;
 const BULLET = /^\s*(?:[-•·▪◦‣–]|\*\s|\+\s|\d+[.)]\s)/;
 
@@ -77,7 +83,7 @@ export function suggestRoleKeywords(resumeText: string): string[] {
       .toLowerCase()
       .replace(/[#*_`>]/g, " ")
       .trim();
-    if (!line || !ROLE_NOUN.test(line)) continue;
+    if (!line || !(ROLE_NOUN.test(line) || GENERIC_ROLE_NOUN.test(line))) continue;
     if (line.split(/\s+/).length > MAX_TITLE_WORDS) continue;
     for (const { pattern, keyword } of TITLE_TERMS) {
       if (pattern.test(line)) counts.set(keyword, (counts.get(keyword) ?? 0) + 1);

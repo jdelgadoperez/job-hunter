@@ -72,6 +72,22 @@ Associate Product Manager | Gamma Health`;
     expect(suggestRoleKeywords("Customer Success Manager")).toEqual(["customer success"]);
   });
 
+  it("reads titles that end in a common role noun", () => {
+    expect(suggestRoleKeywords("Marketing Specialist — Acme")).toEqual(["marketing"]);
+    expect(suggestRoleKeywords("Senior Sales Representative, Enterprise")).toEqual([
+      "senior",
+      "sales",
+    ]);
+    expect(suggestRoleKeywords("Growth Marketer")).toEqual(["growth"]);
+    expect(suggestRoleKeywords("Head, Product Operations")).toEqual(["operations"]);
+  });
+
+  it("doesn't read summary sentences as titles", () => {
+    expect(
+      suggestRoleKeywords("Senior consultant driving revenue growth through sales operations"),
+    ).toEqual([]);
+  });
+
   it("suggests only keywords that match the titles they came from", () => {
     const titles = [
       "Director of Product Management",

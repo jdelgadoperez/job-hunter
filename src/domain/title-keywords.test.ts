@@ -48,7 +48,8 @@ describe("title keywords beyond engineering", () => {
   it("matches product titles under their other spellings", () => {
     expect(titleHasKeyword("Director, Product Management", "product manager")).toBe(true);
     expect(titleHasKeyword("Product Lead, Payments", "product manager")).toBe(true);
-    expect(titleHasKeyword("Sr. PM, Growth", "product manager")).toBe(true);
+    // "PM" alone is too ambiguous to alias: program and project managers use it too.
+    expect(titleHasKeyword("Technical Program Manager (PM)", "product manager")).toBe(false);
     expect(titleHasKeyword("Product Marketing Manager", "product manager")).toBe(false);
     expect(titleHasKeyword("Senior UX Designer", "user experience")).toBe(true);
     expect(titleHasKeyword("Recruiting Coordinator", "recruiter")).toBe(true);

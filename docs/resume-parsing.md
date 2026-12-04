@@ -36,11 +36,13 @@ skill the user deleted only comes back if a later version re-introduces it. To s
 entries with `since` set to a new version number and bump `version`.
 
 Version 3 adds product-management skills and aliases (PRDs, experimentation, A/B-test spellings,
-roadmaps, customer interviews, product analytics tools). `heuristic-scorer.roles.test.ts` scores a
+roadmaps, customer interviews, product analytics tools). `heuristic-scorer.roles.integration.test.ts` scores a
 PM profile and an engineering profile against the shipped dictionary and checks that the
 engineering scores are identical before and after the new version: run it whenever you add
 entries for one field, so the addition can't quietly reshuffle another field's results. Skip bare
-words that appear in most postings' boilerplate ("growth", "pricing", "retention", "heap").
+words that appear in most postings' boilerplate ("growth", "pricing", "retention", "heap"), and
+one-word aliases that engineers write too ("roadmap", "prioritization", "experiments"): an alias
+like that can give a non-PM profile a product skill area and lift PM postings in its results.
 
 ## Claude pass (optional)
 
