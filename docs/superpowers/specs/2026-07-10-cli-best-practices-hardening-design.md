@@ -3,8 +3,8 @@
 Date: 2026-07-10
 Status: Approved (design), pending implementation plan
 Rubric: https://github.com/lirantal/nodejs-cli-apps-best-practices (33 numbered practices)
-Audit report: `_reports/audit/cli-best-practices-2026-07-10.md`
-Full rubric copy: `_reports/audit/nodejs-cli-checklist-rubric.md`
+Audit report: `docs/reports/cli-best-practices-2026-07-10.md`
+Full rubric copy: `docs/reports/nodejs-cli-checklist-rubric.md`
 
 ## Objective
 
