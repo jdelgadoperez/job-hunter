@@ -10,11 +10,10 @@ import { RESUME_PARSER_SETTING } from "@app/matching/settings-keys";
 import { buildProfile } from "./build-profile";
 import { enrichProfileWithAi } from "./enrich-with-ai";
 import { AnthropicResumeAiClient, type ResumeAiClient } from "./resume-ai";
+import { type ResumeDictionaryRepo, resumeDictionary } from "./resume-dictionary";
 
 /** The repo subset a resume upload needs. */
-export type ResumeProfileRepo = {
-  getSkillDictionary(): string[];
-  getSkillAliasMap(): ReadonlyMap<string, string>;
+export type ResumeProfileRepo = ResumeDictionaryRepo & {
   getLatestProfile(): SkillProfile | undefined;
 };
 
@@ -46,16 +45,17 @@ export async function profileFromResume(
   resumeText: string,
   opts: { aiClient?: ResumeAiClient; onWarning?: (message: string) => void } = {},
 ): Promise<SkillProfile> {
-  const dictionary = repo.getSkillDictionary();
-  const aliases = repo.getSkillAliasMap();
+  const { dictionary, aliases, suggestPacks } = resumeDictionary(repo);
   const current = repo.getLatestProfile();
-  const profile = buildProfile({
+  const built = buildProfile({
     resumeText,
     dictionary: dictionary.length > 0 ? dictionary : undefined,
     aliases,
     roleKeywords: current?.roleKeywords,
     categories: current?.categories,
   });
+  const suggestions = suggestPacks(resumeText);
+  const profile = suggestions.length > 0 ? { ...built, fieldPackSuggestions: suggestions } : built;
   if (!opts.aiClient) return profile;
   return enrichProfileWithAi(profile, resumeText, {
     client: opts.aiClient,

@@ -5,6 +5,7 @@ import {
   type ApplicationStatus,
   api,
   type MatchFilters,
+  type PackMode,
   type ScoredPosting,
   type SettingsUpdate,
   type UserAction,
@@ -127,7 +128,11 @@ export function useUploadResume() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (file: File) => api.uploadResume(file),
-    onSuccess: (data) => qc.setQueryData(["profile"], data),
+    onSuccess: (data) => {
+      qc.setQueryData(["profile"], data);
+      // Field-pack statuses count the profile's skills.
+      qc.invalidateQueries({ queryKey: ["field-packs"] });
+    },
   });
 }
 
@@ -135,7 +140,10 @@ export function useUpdateProfileSkills() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (skills: string[]) => api.updateProfileSkills(skills),
-    onSuccess: (profile) => qc.setQueryData(["profile"], profile),
+    onSuccess: (profile) => {
+      qc.setQueryData(["profile"], profile);
+      qc.invalidateQueries({ queryKey: ["field-packs"] });
+    },
   });
 }
 
@@ -144,6 +152,22 @@ export function useUpdateRoleKeywords() {
   return useMutation({
     mutationFn: (roleKeywords: string[]) => api.updateRoleKeywords(roleKeywords),
     onSuccess: (profile) => qc.setQueryData(["profile"], profile),
+  });
+}
+
+export function useFieldPacks() {
+  return useQuery({ queryKey: ["field-packs"], queryFn: api.getFieldPacks });
+}
+
+export function useSetFieldPackMode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, mode }: { id: string; mode: PackMode }) => api.setFieldPackMode(id, mode),
+    onSuccess: (packs) => {
+      qc.setQueryData(["field-packs"], packs);
+      // Turning a suggested pack on adds its skills to the profile.
+      qc.invalidateQueries({ queryKey: ["profile"] });
+    },
   });
 }
 

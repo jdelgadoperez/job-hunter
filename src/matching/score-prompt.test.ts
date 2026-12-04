@@ -45,6 +45,17 @@ describe("buildScorePrompt", () => {
   });
 });
 
+describe("buildScorePrompt — excluded fields", () => {
+  it("lists fields to ignore only when the user excluded some", () => {
+    expect(buildScorePrompt(profile, posting()).system).not.toContain("Fields to ignore");
+    const { system } = buildScorePrompt(
+      { ...profile, excludedFields: ["Software engineering", "Veterinary medicine"] },
+      posting(),
+    );
+    expect(system).toContain("Fields to ignore: Software engineering, Veterinary medicine");
+  });
+});
+
 describe("buildScorePrompt — remoteOnly note", () => {
   it("appends a remote-preference note to system when remoteOnly=true", () => {
     const { system } = buildScorePrompt(profile, posting(), true);

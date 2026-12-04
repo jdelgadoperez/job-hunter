@@ -65,7 +65,9 @@ real browser, no live network.
 - **`src/matching/`** — scoring. `resolve-scorer.ts` picks an `LlmScorer` (when an API key is
   configured) or the free `HeuristicScorer`. The `LlmScorer` wraps the heuristic as a fallback, so
   a failed LLM call degrades to keyword scoring + a warning rather than crashing. Provider/model
-  config in `resolve-settings.ts` + `llm-providers.ts`.
+  config in `resolve-settings.ts` + `llm-providers.ts`. The dictionary is grouped into field packs (`src/domain/field-packs.ts`):
+  per-user include/exclude modes and opt-in specialist packs filter what the parser and scorer see
+  (`docs/field-packs.md`).
 - **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
   and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
   consecutive-miss heuristic (`repo.expireStalePostings`).

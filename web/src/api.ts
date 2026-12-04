@@ -108,8 +108,29 @@ const SkillProfileSchema = z.object({
     .optional(),
   /** Which resume parser built the profile. */
   parsedWith: z.enum(["keywords", "ai", "ai-fallback"]).optional(),
+  /** Opt-in field packs the last resume has enough skills for (offered as "turn on"). */
+  fieldPackSuggestions: z
+    .array(z.object({ pack: z.string(), skills: z.array(z.string()) }))
+    .optional(),
 });
 export type SkillProfile = z.infer<typeof SkillProfileSchema>;
+
+const PackModeSchema = z.enum(["auto", "include", "exclude"]);
+export type PackMode = z.infer<typeof PackModeSchema>;
+
+// Mirrors `PackStatus` in src/domain/field-packs.ts.
+const FieldPackSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  optIn: z.boolean(),
+  mode: PackModeSchema,
+  active: z.boolean(),
+  area: z.boolean(),
+  reason: z.enum(["included", "excluded", "inferred", "available", "off"]),
+  skillCount: z.number(),
+  profileSkillCount: z.number(),
+});
+export type FieldPack = z.infer<typeof FieldPackSchema>;
 
 // Mirrors the server's `readSettings` (src/server/app.ts): secret keys are reported by presence
 // only, the feed URL is echoed back (not secret).
@@ -388,6 +409,13 @@ export const api = {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ roleKeywords }),
+    }),
+  getFieldPacks: () => request("/api/field-packs", z.array(FieldPackSchema)),
+  setFieldPackMode: (id: string, mode: PackMode) =>
+    request(`/api/field-packs/${encodeURIComponent(id)}`, z.array(FieldPackSchema), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode }),
     }),
   getSkills: () => request("/api/skills", z.array(SkillSchema)),
   addSkill: (name: string, category?: string) =>

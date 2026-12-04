@@ -1,0 +1,64 @@
+# Field packs
+
+The skill dictionary is shared by every user, whatever their field. Field packs group it by field
+so a user can decide which vocabularies count for them, and so a specialist vocabulary can ship
+without changing anyone else's scores.
+
+## What a pack is
+
+A pack is a dictionary category (`skills.category`). `src/domain/field-packs.ts` names the known
+ones (`FIELD_PACKS`): engineering, data, security, product, design, customer, sales, marketing,
+content, people, operations, finance, legal, education, healthcare, other, and the opt-in
+`veterinary` pack. A category a user types when adding a skill is treated as a core pack labeled with
+its own name.
+
+- **Core packs** are in the dictionary by default.
+- **Opt-in packs** (`optIn: true`) are specialist vocabularies. They're left out of the dictionary
+  until the user includes them, so their skills and aliases never match anyone else's resume or
+  postings. This is what lets a pack use words that mean something else in other fields (`triage`,
+  `medical records`, `radiography` as aliases in the veterinary pack).
+
+## Modes
+
+Stored in the `fieldPacks` setting as a JSON object of pack id → mode; a missing pack is `auto`.
+
+| Mode | Dictionary (parser + scorer) | Counts as one of your areas |
+|---|---|---|
+| `auto`, core pack | yes | once the profile has `MIN_SKILLS_PER_AREA` (2) of its skills |
+| `auto`, opt-in pack | no | no |
+| `include` | yes | always |
+| `exclude` | no | no |
+
+"Your areas" is the existing step 1 rule: a posting skill only counts toward fit if you have it or
+it's in one of your areas (see `skillAreas`). Excluding a pack goes further: its skills are removed
+from the dictionary, so they aren't parsed from your resume, aren't matched in postings, and don't
+count even if they're already on your profile.
+
+## Where packs apply
+
+- **Scorer:** `HeuristicScorer.fromCatalog` filters the catalog with `activeSkills` and passes the
+  included packs as forced areas. Every caller already passes the repository, so no call site
+  changed.
+- **Resume parsing:** `resumeDictionary` (`src/profile/resume-dictionary.ts`) parses against the
+  active dictionary. It also extracts with the full dictionary to find off opt-in packs the resume
+  has at least two skills for; those are saved on the profile as `fieldPackSuggestions`, and the
+  Skills page offers to include them. Including a suggested pack adds the skills it found
+  (`setFieldPackMode`), so the user doesn't have to re-upload.
+- **Claude prompts:** `profileForPrompts` sets the profile's `categories` to the labels of the
+  user's areas and adds `excludedFields` ("Fields to ignore: …") when any pack is excluded. Both
+  prompt builders print that line only when it's non-empty.
+- **Triage:** changing a pack clears `triage-dropped` (`Repository.clearTriageDropped`), the same as
+  a skills or role-keyword change. Claude scores are kept; use Re-score.
+
+API: `GET /api/field-packs` and `PUT /api/field-packs/:id` with `{ "mode": "auto" | "include" |
+"exclude" }` (see [api.md](api.md)). Dashboard: the Fields card on the Skills page.
+
+## Adding a pack
+
+1. Add the pack to `FIELD_PACKS`. Make it `optIn: true` unless most users should have it.
+2. Add its skills and aliases to `skill-additions.json` under a new `version`, with `category` set
+   to the pack id. Prefer specific names ("veterinary anesthesia") and put generic words in aliases.
+3. Extend `heuristic-scorer.roles.integration.test.ts`: the engineering and PM profiles' skills and
+   scores must be identical before and after the new version, and a profile from the new field
+   should rank its roles above other fields once the pack is included.
+4. Keep everything field-neutral and person-neutral: test resumes and postings are fictional.
