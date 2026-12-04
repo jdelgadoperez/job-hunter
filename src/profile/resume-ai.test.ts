@@ -35,7 +35,7 @@ describe("AnthropicResumeAiClient", () => {
     sdk.parse.mockResolvedValue({ parsed_output: payload, stop_reason: "end_turn" });
     const client = new AnthropicResumeAiClient({ apiKey: "sk-test", model: "claude-x" });
     await expect(client.parse("Built with NestJS")).resolves.toEqual(payload);
-    expect(sdk.constructorArgs).toEqual({ apiKey: "sk-test" });
+    expect(sdk.constructorArgs).toEqual({ apiKey: "sk-test", timeout: 60_000, maxRetries: 1 });
     const request = sdk.parse.mock.calls[0]?.[0];
     expect(request.model).toBe("claude-x");
     expect(request.system).toBe(RESUME_AI_INSTRUCTIONS);

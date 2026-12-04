@@ -40,6 +40,6 @@ really in the resume and mentions the skill; others are dropped with a warning. 
 dictionary knows join the profile; new ones become `unknownSkills` carrying Claude's category. Title
 keywords join the suggestions only if they appear in the resume.
 
-If the call fails, the keyword profile is saved unchanged with `parsedWith: "ai-fallback"` and a
+If the call fails or times out (60 s, one retry), the keyword profile is saved unchanged with `parsedWith: "ai-fallback"` and a
 warning, so an upload never fails because of Claude. A successful pass records `parsedWith: "ai"`.
 The Skills page shows which parser ran, which makes it easy to compare the two on the same resume.

@@ -55,13 +55,20 @@ Return:
 - titleKeywords: short words or phrases describing the candidate's role focus, taken from their job titles (e.g. "backend", "platform", "full stack"). Leave out seniority words (senior, staff, lead, principal) and generic words ("engineer", "software engineer"). At most 6.`;
 
 const MAX_TOKENS = 4096;
+/** The upload waits on this call, so fail fast and fall back to keywords instead of hanging. */
+const REQUEST_TIMEOUT_MS = 60_000;
+const MAX_RETRIES = 1;
 
 /** Production client: one structured-output call per resume. Smoke-tested only. */
 export class AnthropicResumeAiClient implements ResumeAiClient {
   private readonly client: Anthropic;
 
   constructor(private readonly opts: { apiKey: string; model: string }) {
-    this.client = new Anthropic({ apiKey: opts.apiKey });
+    this.client = new Anthropic({
+      apiKey: opts.apiKey,
+      timeout: REQUEST_TIMEOUT_MS,
+      maxRetries: MAX_RETRIES,
+    });
   }
 
   async parse(resumeText: string): Promise<ResumeAiPayload> {

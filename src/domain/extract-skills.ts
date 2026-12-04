@@ -18,6 +18,19 @@ function skillPattern(skill: string): RegExp {
   return pattern;
 }
 
+// The normalized dictionary as a set, per dictionary array: the scorer reuses one array for every
+// posting, so this keeps alias checks off the scan's hot path.
+const knownCache = new WeakMap<string[], Set<string>>();
+
+function knownSkills(dictionary: string[]): Set<string> {
+  let known = knownCache.get(dictionary);
+  if (!known) {
+    known = new Set(dictionary.map(normalizeSkill));
+    knownCache.set(dictionary, known);
+  }
+  return known;
+}
+
 /** Alias → canonical skill name (both normalized), e.g. "tailwind" → "tailwind css". */
 export type SkillAliases = ReadonlyMap<string, string>;
 
@@ -38,7 +51,7 @@ export function extractSkills(
     }
   }
   if (aliases && aliases.size > 0) {
-    const known = new Set(dictionary.map(normalizeSkill));
+    const known = knownSkills(dictionary);
     for (const [alias, skill] of aliases) {
       if (!found.has(skill) && known.has(skill) && skillPattern(alias).test(text)) {
         found.add(skill);
