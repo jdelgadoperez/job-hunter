@@ -61,6 +61,29 @@ describe("parseJobFeed", () => {
       "<rss><channel><item><title>Caf&#233; &#x2014; Manager</title><link>https://x.test/1</link></item></channel></rss>";
     expect(parseJobFeed(xml, "https://x.test/").items[0]?.title).toBe("Café — Manager");
   });
+
+  it("skips self-closing tags when reading an element's text", () => {
+    const xml = `<rss><channel><item><title>T</title>
+      <atom:link href="https://x.test/self" rel="self"/><link>https://x.test/job/1</link>
+    </item></channel></rss>`;
+    expect(parseJobFeed(xml, "https://x.test/rss").items[0]?.url).toBe("https://x.test/job/1");
+  });
+
+  it("uses a guid as the link only when it is an absolute URL", () => {
+    const item = (guid: string) =>
+      `<rss><channel><item><title>T</title><guid isPermaLink="false">${guid}</guid></item></channel></rss>`;
+    expect(parseJobFeed(item("8812"), "https://x.test/jobs/rss").items).toEqual([]);
+    expect(
+      parseJobFeed(item("https://x.test/job/8812"), "https://x.test/jobs/rss").items[0]?.url,
+    ).toBe("https://x.test/job/8812");
+  });
+
+  it("reads an Atom author's name, not another element's", () => {
+    const xml = `<feed><entry><title>T</title><link href="https://x.test/1"/>
+      <contributor><name>Recruiter Bot</name></contributor><author><name>Acme Health</name></author>
+    </entry></feed>`;
+    expect(parseJobFeed(xml, "https://x.test/").items[0]?.company).toBe("Acme Health");
+  });
 });
 
 describe("JobBoardFeed", () => {
@@ -73,7 +96,7 @@ describe("JobBoardFeed", () => {
     expect(warnings).toEqual([]);
     expect(postings.map((p) => [p.company, p.source, p.remote])).toEqual([
       ["Example Pet Health", JOB_BOARD_FEED_SOURCE, true],
-      ["Example Insurance Co", JOB_BOARD_FEED_SOURCE, undefined],
+      ["Example Insurance Co", JOB_BOARD_FEED_SOURCE, false],
     ]);
     expect(new Set(postings.map((p) => p.id)).size).toBe(2);
 
@@ -87,6 +110,16 @@ describe("JobBoardFeed", () => {
       }),
     );
     expect((await atom.fetch()).postings[0]?.company).toBe("My board");
+  });
+
+  it("keeps posting ids when the feed is renamed", async () => {
+    const xml =
+      "<rss><channel><title>Old title</title><item><title>Role</title><link>https://b.test/1</link></item></channel></rss>";
+    const fetcher = new FakeFetcher({ [RSS_URL]: ok(RSS_URL, xml) });
+    const before = await new JobBoardFeed({ url: RSS_URL }, fetcher).fetch();
+    const after = await new JobBoardFeed({ url: RSS_URL, name: "Renamed" }, fetcher).fetch();
+    expect(after.postings[0]?.company).toBe("Renamed");
+    expect(after.postings[0]?.id).toBe(before.postings[0]?.id);
   });
 
   it("degrades to a warning on HTTP errors, non-feeds and fetch failures", async () => {

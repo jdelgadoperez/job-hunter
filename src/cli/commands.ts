@@ -5,6 +5,7 @@ import {
   listBoardFeeds,
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
+import { JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
@@ -252,9 +253,9 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
       )
     : await sourceFromFullCrawl(discoverDeps, onProgress);
   const { companies, recoveredFromFeed, truncated } = sourced;
-  const { postings, warnings } =
+  const { postings, warnings, boardFeedFailed } =
     scope === "retry" || !deps.boardFeeds?.length
-      ? sourced
+      ? { ...sourced, boardFeedFailed: false }
       : await withBoardFeeds(sourced, deps.boardFeeds);
 
   // A scoped retry only crawls a subset, so the whole-directory removed-diff would flag every
@@ -282,6 +283,10 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   // serial upsert for the synchronous SQLite Repository, which has no per-row round-trip cost.
   if (repo.savePostings) await repo.savePostings(enriched, scanId);
   else for (const posting of enriched) await repo.savePosting(posting, scanId);
+  // A job-board feed that failed to load says nothing about its roles. Postings don't record which
+  // feed they came from, so keep every board-feed posting alive this scan rather than let an outage
+  // expire them (the miss clock resumes on the next scan that reads the feeds).
+  if (boardFeedFailed) await repo.markSourceSeen?.(JOB_BOARD_FEED_SOURCE, scanId);
 
   // Precise liveness re-check: postings we didn't see this scan get their source re-fetched and are
   // expired immediately when confirmed gone (404 / removed from the board), rather than waiting for
@@ -312,23 +317,26 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
 async function withBoardFeeds(
   sourced: { postings: JobPosting[]; warnings: Warning[] },
   boardFeeds: PostingFeed[],
-): Promise<{ postings: JobPosting[]; warnings: Warning[] }> {
+): Promise<{ postings: JobPosting[]; warnings: Warning[]; boardFeedFailed: boolean }> {
   // A feed shouldn't throw (it degrades to a warning), but one bad feed must never abort a scan.
   const results = await Promise.all(
     boardFeeds.map((boardFeed) =>
       boardFeed.fetch().catch((error: unknown) => ({
         postings: [] as JobPosting[],
-        warnings: [{ source: "job-board-feed", message: errorMessage(error) }],
+        warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: errorMessage(error) }],
       })),
     ),
   );
   const byId = new Map(sourced.postings.map((p) => [p.id, p]));
   const warnings = [...sourced.warnings];
+  let boardFeedFailed = false;
   for (const result of results) {
     for (const posting of result.postings) if (!byId.has(posting.id)) byId.set(posting.id, posting);
     warnings.push(...result.warnings);
+    // A feed that read nothing and warned failed to load (an empty feed has no warning).
+    if (result.postings.length === 0 && result.warnings.length > 0) boardFeedFailed = true;
   }
-  return { postings: [...byId.values()], warnings };
+  return { postings: [...byId.values()], warnings, boardFeedFailed };
 }
 
 type SourceResult = {

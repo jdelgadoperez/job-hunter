@@ -19,17 +19,19 @@ fetches the feed URL the user gave it and nothing else on that site.
 ## How it works
 
 - **Storage:** the `jobBoardFeeds` setting holds a JSON array of `{ url, name? }`. URLs must be
-  http(s). Malformed entries are skipped, never thrown.
+  http(s), and hosts on the don't-scrape list (`unscrapable.ts`: LinkedIn, Indeed, Glassdoor) are
+  refused on add and skipped on scans. Malformed entries are skipped, never thrown.
 - **Reading:** `src/discovery/feed/job-board-feed.ts`. `JobBoardFeed` is a `PostingFeed` that
   fetches the URL and parses it with `parseJobFeed`, a small dependency-free RSS 2.0 / RSS 1.0 (RDF)
   / Atom reader. It handles CDATA, entities, HTML descriptions (converted to text), Atom alternate
   links, and common job extension fields (`company`, `employer`, `hiringOrganization`, `location`,
   `city`, `region`). With no company field it falls back to `author`/`dc:creator`, then the feed's
-  name, then its title, then its host. Items without a title or an absolute http(s) link are
-  dropped. At most `MAX_FEED_ITEMS` (500) items are read per feed.
+  name, then its title, then its host. An RSS `<guid>` stands in for a missing link only when it is
+  already an absolute URL. Items without a title or a usable http(s) link are dropped. At most `MAX_FEED_ITEMS` (500) items are read per feed.
 - **Postings:** `source` is `job-board-feed`. `remote` is set only from a stated location or
-  "remote" in the title; a missing location never counts as remote. Ids come from `makePostingId`,
-  like every other source, so the same role seen twice keeps one row.
+  "remote" in the title; a missing location never counts as remote. Ids come from `makePostingId`
+  over the item's own company (else the feed URL), title and link, never the feed's display name,
+  so renaming a feed keeps every posting's row, actions and scores.
 - **Scans:** `runSourcing` merges board-feed postings with the hosted feed and lead sources,
   de-duplicated by posting id. Board feeds run on full local scans only. They are skipped for
   "retry failed companies" and are never passed to the hosted worker, so a user's feeds are never
@@ -37,7 +39,10 @@ fetches the feed URL the user gave it and nothing else on that site.
 - **Failures degrade:** an HTTP error, a page that isn't a feed, or a thrown fetch error becomes a
   `Warning` naming the feed. The rest of the scan goes on.
 - **Liveness:** a role that drops out of its feed gets the usual HTTP re-check of its URL, then
-  falls to the consecutive-miss expiry (see [re-scan-behavior.md](re-scan-behavior.md)).
+  falls to the consecutive-miss expiry (see [re-scan-behavior.md](re-scan-behavior.md)). When any
+  board feed fails to load in a scan, every open board-feed posting counts as seen for that scan
+  (`Repository.markSourceSeen`), so an outage never expires a board's roles. Postings don't record
+  which feed they came from, so this is per source, not per feed.
 
 ## Research notes (issue #207)
 

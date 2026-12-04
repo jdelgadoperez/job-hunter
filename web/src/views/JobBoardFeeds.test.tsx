@@ -93,6 +93,32 @@ describe("JobBoardFeeds", () => {
     expect(screen.getByRole("button", { name: "Add feed" })).toBeDisabled();
   });
 
+  it("says '1 feed' for a single feed", async () => {
+    mockFeedsApi([{ url: "https://board.example/jobs.rss" }]);
+    renderCard();
+    expect(await screen.findByText("1 feed")).toBeInTheDocument();
+  });
+
+  it("shows an error when removing fails", async () => {
+    mockFeedsApi([{ url: "https://board.example/jobs.rss", name: "Example board" }]);
+    renderCard();
+    const user = userEvent.setup();
+    const remove = await screen.findByRole("button", { name: "Remove feed Example board" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          statusText: "Server Error",
+          json: () => Promise.resolve({ error: "disk full" }),
+        }),
+      ),
+    );
+    await user.click(remove);
+    expect(await screen.findByText(/disk full|500/)).toBeInTheDocument();
+  });
+
   it("removes a feed", async () => {
     mockFeedsApi([{ url: "https://board.example/jobs.rss", name: "Example board" }]);
     renderCard();

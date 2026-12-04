@@ -30,7 +30,11 @@ export function JobBoardFeeds() {
     <Card>
       <CardHeader
         title="Job-board feeds"
-        meta={feeds.data ? `${formatCount(feeds.data.length)} feeds` : undefined}
+        meta={
+          feeds.data
+            ? `${formatCount(feeds.data.length)} ${feeds.data.length === 1 ? "feed" : "feeds"}`
+            : undefined
+        }
       />
       <p className="mt-1 text-sm text-muted">
         Many fields hire through niche boards, like a professional association's career center. If a
@@ -61,6 +65,11 @@ export function JobBoardFeeds() {
       {add.isError ? (
         <div className="mt-2">
           <ErrorNote error={add.error} />
+        </div>
+      ) : null}
+      {remove.isError ? (
+        <div className="mt-2">
+          <ErrorNote error={remove.error} />
         </div>
       ) : null}
       <div className="mt-4">

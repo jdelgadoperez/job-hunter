@@ -57,7 +57,8 @@ function plainText(html: string): string {
 function child(block: string, names: string[]): string | undefined {
   for (const name of names) {
     const pattern = new RegExp(
-      String.raw`<(?:[\w-]+:)?${name}(?:\s[^>]*)?>([\s\S]*?)</(?:[\w-]+:)?${name}>`,
+      // `(?<!/)>` skips self-closing tags (`<atom:link … />`), which have no text to read.
+      String.raw`<(?:[\w-]+:)?${name}(?:\s[^>]*?)?(?<!/)>([\s\S]*?)</(?:[\w-]+:)?${name}>`,
       "i",
     );
     const match = pattern.exec(block);
@@ -67,6 +68,14 @@ function child(block: string, names: string[]): string | undefined {
     }
   }
   return undefined;
+}
+
+/** The raw inner markup of the first `<name>` element (not decoded), e.g. Atom's `<author>`. */
+function innerOf(block: string, name: string): string | undefined {
+  return new RegExp(
+    String.raw`<(?:[\w-]+:)?${name}(?:\s[^>]*?)?(?<!/)>([\s\S]*?)</(?:[\w-]+:)?${name}>`,
+    "i",
+  ).exec(block)?.[1];
 }
 
 /** Atom `<link href="…"/>`, preferring rel="alternate" (or no rel). */
@@ -118,15 +127,22 @@ export function parseJobFeed(xml: string, feedUrl: string): { title?: string; it
   const items: FeedItem[] = [];
   for (const block of blocks) {
     const title = child(block, ["title"]);
-    const rawLink = isAtom ? atomLink(block) : (child(block, ["link"]) ?? child(block, ["guid"]));
-    const url = rawLink ? absoluteUrl(rawLink, feedUrl) : undefined;
+    const link = isAtom ? atomLink(block) : child(block, ["link"]);
+    // A `<guid>` is often an opaque id ("8812"), so it only stands in for a missing link when it is
+    // already an absolute URL; resolving it against the feed URL would invent a broken link.
+    const guid = isAtom ? undefined : child(block, ["guid"]);
+    const url = link
+      ? absoluteUrl(link, feedUrl)
+      : guid
+        ? absoluteUrl(guid, "invalid:")
+        : undefined;
     if (!title || !url) continue;
     const description = plainText(
       child(block, ["encoded", "content", "description", "summary"]) ?? "",
     );
     const company = child(block, ["company", "employer", "hiringOrganization", "companyName"]);
     const author = isAtom
-      ? child(child(block, ["author"]) ? block : "", ["name"])
+      ? child(innerOf(block, "author") ?? "", ["name"])
       : child(block, ["creator", "author"]);
     const location = child(block, ["location", "joblocation", "city", "region"]);
     const dateText = child(block, ["pubDate", "published", "updated", "date"]);
@@ -184,18 +200,25 @@ export class JobBoardFeed implements PostingFeed {
     const fetchedAt = new Date();
     const postings = items.map((item): JobPosting => {
       const company = item.company || fallbackCompany;
-      // `isRemote` treats a missing location as remote; only a stated one counts here.
+      // `isRemote` treats a missing location as remote; only a stated one counts here. Set it either
+      // way: an unset flag falls back to `isRemote(location)`, which would call it remote.
       const remote =
         (item.location !== undefined && isRemote(item.location)) || /\bremote\b/i.test(item.title);
       return {
-        id: makePostingId({ company, title: item.title, url: item.url }),
+        // Key the id on the item's own company, else the feed URL, never on the display name or
+        // the feed's title: renaming a feed must not turn every posting into a new row.
+        id: makePostingId({
+          company: item.company ?? this.config.url,
+          title: item.title,
+          url: item.url,
+        }),
         company,
         title: item.title,
         url: item.url,
         source: JOB_BOARD_FEED_SOURCE,
         description: item.description,
         ...(item.location ? { location: item.location } : {}),
-        ...(remote ? { remote: true } : {}),
+        remote,
         ...(item.postedAt ? { postedAt: item.postedAt } : {}),
         fetchedAt,
       };

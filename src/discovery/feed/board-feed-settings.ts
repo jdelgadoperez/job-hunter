@@ -1,4 +1,5 @@
 import type { Fetcher } from "@app/net/fetcher";
+import { isUnscrapableHost } from "../unscrapable";
 import { JobBoardFeed, type JobBoardFeedConfig } from "./job-board-feed";
 import type { PostingFeed } from "./posting-feed";
 
@@ -44,6 +45,9 @@ export function normalizeBoardFeedUrl(input: string): string {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("feed URLs must start with http:// or https://");
   }
+  if (isUnscrapableHost(url.toString())) {
+    throw new Error(`job-hunter doesn't read ${url.hostname}; check that site by hand`);
+  }
   return url.toString();
 }
 
@@ -62,9 +66,10 @@ export function addBoardFeed(
 
 /** Remove a feed by URL. Returns whether one was removed. */
 export function removeBoardFeed(settings: SettingsStore, rawUrl: string): boolean {
+  // Parse only: a stored feed must stay removable even if its host is now refused on add.
   let url: string;
   try {
-    url = normalizeBoardFeedUrl(rawUrl);
+    url = new URL(rawUrl.trim()).toString();
   } catch {
     return false;
   }
@@ -80,5 +85,8 @@ export function resolveBoardFeeds(
   settings: Pick<SettingsStore, "getSetting">,
   fetcher: Fetcher,
 ): PostingFeed[] {
-  return listBoardFeeds(settings).map((config) => new JobBoardFeed(config, fetcher));
+  // A feed stored before a host joined the don't-scrape list is skipped, not read.
+  return listBoardFeeds(settings)
+    .filter((config) => !isUnscrapableHost(config.url))
+    .map((config) => new JobBoardFeed(config, fetcher));
 }

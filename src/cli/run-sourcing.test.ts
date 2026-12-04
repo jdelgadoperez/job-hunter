@@ -150,6 +150,28 @@ describe("runSourcing — job-board feeds", () => {
     );
   });
 
+  it("keeps board-feed postings alive when a feed fails to load, not when all load", async () => {
+    const seen: [string, number][] = [];
+    const run = async (boardFeeds: FakePostingFeed[]) => {
+      const { store } = fakeStore();
+      store.markSourceSeen = (source, scanId) => {
+        seen.push([source, scanId]);
+        return 0;
+      };
+      await runSourcing({ repo: store, discoverDeps: deps(), boardFeeds });
+    };
+    await run([new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] })]);
+    expect(seen).toEqual([]);
+    await run([
+      new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
+      new FakePostingFeed({
+        postings: [],
+        warnings: [{ source: "job-board-feed", message: "Board: HTTP 503" }],
+      }),
+    ]);
+    expect(seen).toEqual([["job-board-feed", 1]]);
+  });
+
   it("skips board feeds on a scoped retry", async () => {
     const { store } = fakeStore();
     const outcome = await runSourcing({

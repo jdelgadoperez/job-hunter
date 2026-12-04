@@ -1046,6 +1046,20 @@ export class Repository {
     }));
   }
 
+  /**
+   * Count every open posting from `source` as seen in `scanId`, so this scan neither re-checks nor
+   * advances the expiry clock on them. Used when a source failed to load this scan (a job-board feed
+   * that was down): its roles weren't seen, but that's no evidence they're gone.
+   */
+  markSourceSeen(source: string, scanId: number): number {
+    return this.db
+      .prepare(
+        `UPDATE postings SET last_seen_scan = ?
+         WHERE source = ? AND expired_at IS NULL AND last_seen_scan IS NOT NULL`,
+      )
+      .run(scanId, source).changes;
+  }
+
   /** Mark a single posting expired (idempotent); returns whether it newly expired. */
   markPostingExpired(postingId: string): boolean {
     return (

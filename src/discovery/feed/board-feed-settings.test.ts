@@ -39,6 +39,15 @@ describe("board feed settings", () => {
     expect(() => normalizeBoardFeedUrl("nope")).toThrow("not a URL");
   });
 
+  it("refuses hosts job-hunter doesn't scrape, but can still remove a stored one", () => {
+    expect(() => normalizeBoardFeedUrl("https://rss.indeed.com/rss?q=nurse")).toThrow(
+      "doesn't read rss.indeed.com",
+    );
+    const s = store(JSON.stringify([{ url: "https://www.linkedin.com/jobs/rss" }]));
+    expect(resolveBoardFeeds(s, new FakeFetcher({}))).toEqual([]);
+    expect(removeBoardFeed(s, "https://www.linkedin.com/jobs/rss")).toBe(true);
+  });
+
   it.each(["not json", "{}", '[{"name":"x"}, 3]'])("ignores a malformed setting %j", (raw) => {
     expect(listBoardFeeds(store(raw))).toEqual([]);
   });
