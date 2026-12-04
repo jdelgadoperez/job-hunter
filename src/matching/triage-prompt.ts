@@ -16,7 +16,7 @@ Given the candidate's skill profile (below) and a batch of job titles (in the us
 - keep: true if the role is plausibly worth a full review, false for a clear mismatch.
 - reason: a short phrase explaining the decision.
 
-Keep generously: equivalent technologies, adjacent roles, and plausible seniority matches should be kept. Drop only clear mismatches — wrong domain (e.g. sales, marketing, recruiting for an engineer), wrong discipline, or obviously wrong seniority. Return a decision for every id, and only ids present in the input.`;
+Keep generously: equivalent technologies, adjacent roles, and plausible seniority matches should be kept. Drop only clear mismatches — a different field from the candidate's (e.g. a sales role for an engineer, or an engineering role for a product manager), wrong discipline, or obviously wrong seniority. Return a decision for every id, and only ids present in the input.`;
 
 function serializeProfile(profile: SkillProfile): string {
   const lines = [

@@ -43,3 +43,24 @@ describe("titleKeywordHits", () => {
     expect(titleKeywordHits("Backend Engineer (Backend Platform)", ["backend"])).toBe(2);
   });
 });
+
+describe("title keywords beyond engineering", () => {
+  it("matches product titles under their other spellings", () => {
+    expect(titleHasKeyword("Director, Product Management", "product manager")).toBe(true);
+    expect(titleHasKeyword("Product Lead, Payments", "product manager")).toBe(true);
+    // "PM" alone is too ambiguous to alias: program and project managers use it too.
+    expect(titleHasKeyword("Technical Program Manager (PM)", "product manager")).toBe(false);
+    expect(titleHasKeyword("Product Marketing Manager", "product manager")).toBe(false);
+    expect(titleHasKeyword("Senior UX Designer", "user experience")).toBe(true);
+    expect(titleHasKeyword("Recruiting Coordinator", "recruiter")).toBe(true);
+  });
+
+  it("treats leadership levels as seniority in every field", () => {
+    const keywords = ["director", "group", "associate", "head of", "vp", "product manager"];
+    expect(titleKeywordHits("Director of Sales", keywords)).toBe(0);
+    expect(titleKeywordHits("Head of Design", keywords)).toBe(0);
+    expect(titleKeywordHits("Group Product Manager", keywords)).toBe(2);
+    expect(titleKeywordHits("Associate Product Manager", keywords)).toBe(2);
+    expect(titleKeywordHits("Director, Product Management", keywords)).toBe(2);
+  });
+});

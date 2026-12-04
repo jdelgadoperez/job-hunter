@@ -18,6 +18,11 @@ How an uploaded resume becomes the skill profile that every posting is scored ag
    recognize come back on the profile as `unknownSkills`, and the Skills page offers each one as an
    "add to dictionary" chip. Nothing is added automatically.
 4. **Role-keyword suggestions** come from the resume's title lines (`suggest-role-keywords.ts`).
+   The title vocabulary covers several job families (engineering, product, design, data,
+   marketing, sales, recruiting, customer success, operations), because every user shares it.
+   Each suggested keyword must match the title it came from under `titleHasKeyword`; add a
+   `TITLE_ALIASES` entry in `src/domain/title-keywords.ts` when a suggestion maps several title
+   spellings to one keyword (e.g. "Product Lead" and "Product Management" → `product manager`).
 
 The profile records `parsedWith: "keywords"`.
 
@@ -29,6 +34,15 @@ seed, each tagged with the version that introduced it. On startup (`serve`, the 
 records the new version. Existing rows are left alone, so a user's category edits survive, and a
 skill the user deleted only comes back if a later version re-introduces it. To ship more: add
 entries with `since` set to a new version number and bump `version`.
+
+Version 3 adds product-management skills and aliases (PRDs, experimentation, A/B-test spellings,
+roadmaps, customer interviews, product analytics tools). `heuristic-scorer.roles.integration.test.ts` scores a
+PM profile and an engineering profile against the shipped dictionary and checks that the
+engineering scores are identical before and after the new version: run it whenever you add
+entries for one field, so the addition can't quietly reshuffle another field's results. Skip bare
+words that appear in most postings' boilerplate ("growth", "pricing", "retention", "heap"), and
+one-word aliases that engineers write too ("roadmap", "prioritization", "experiments"): an alias
+like that can give a non-PM profile a product skill area and lift PM postings in its results.
 
 ## Claude pass (optional)
 
