@@ -67,6 +67,19 @@ jobs:
           echo "$out"
           [ "$code" -ne 0 ] && grep -q "DATABASE_URL" <<<"$out"
 
+      - name: Chromium smoke test
+        # Launch and close the bundled Chromium as the image's unprivileged user, so a missing system
+        # library or unreadable browser path fails here instead of on the first scheduled crawl.
+        run: |
+          docker run --rm --init --shm-size=1g --entrypoint node "$IMAGE:latest" --input-type=module -e "
+            import { chromium } from 'playwright';
+            const browser = await chromium.launch();
+            const page = await browser.newPage();
+            await page.setContent('<p>ok</p>');
+            console.log('chromium', browser.version(), await page.textContent('p'));
+            await browser.close();
+          "
+
       - name: Push
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
