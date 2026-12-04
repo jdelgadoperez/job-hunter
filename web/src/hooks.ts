@@ -184,6 +184,8 @@ export function useAddSkill() {
       qc.setQueryData(["skills"], skills);
       // Adding a skill drops an alias of the same name.
       qc.invalidateQueries({ queryKey: ["skill-aliases"] });
+      // Field packs count dictionary skills per category.
+      qc.invalidateQueries({ queryKey: ["field-packs"] });
     },
   });
 }
@@ -195,6 +197,7 @@ export function useRemoveSkill() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["skills"] });
       qc.invalidateQueries({ queryKey: ["skill-aliases"] });
+      qc.invalidateQueries({ queryKey: ["field-packs"] });
     },
   });
 }

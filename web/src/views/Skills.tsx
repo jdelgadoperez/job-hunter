@@ -86,16 +86,21 @@ function SuggestionChip({
 function ProfileSkills() {
   const profile = useProfile();
   const dict = useSkills();
+  const packs = useFieldPacks();
   const update = useUpdateProfileSkills();
   const addSkill = useAddSkill();
   const [draft, setDraft] = useState("");
 
   const skills = profile.data?.skills ?? [];
 
-  // Dictionary terms not already on the profile, offered as type-ahead suggestions.
+  // Dictionary terms not already on the profile, offered as type-ahead suggestions. Terms in a
+  // field that's off are left out: they wouldn't match any posting.
   const onProfile = new Set(skills);
   const known = new Set((dict.data ?? []).map((s) => s.name));
-  const suggestions = [...known].filter((name) => !onProfile.has(name));
+  const inactive = new Set((packs.data ?? []).filter((p) => !p.active).map((p) => p.id));
+  const suggestions = (dict.data ?? [])
+    .filter((s) => !onProfile.has(s.name) && !inactive.has(s.category))
+    .map((s) => s.name);
   // Skills-section items the dictionary didn't know at upload time and still doesn't.
   const unknown = (profile.data?.unknownSkills ?? []).filter(
     (u) => !known.has(u.name) && !onProfile.has(u.name),

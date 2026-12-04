@@ -15,8 +15,9 @@ its own name.
 - **Core packs** are in the dictionary by default.
 - **Opt-in packs** (`optIn: true`) are specialist vocabularies. They're left out of the dictionary
   until the user includes them, so their skills and aliases never match anyone else's resume or
-  postings. This is what lets a pack use words that mean something else in other fields (`triage`,
-  `medical records`, `radiography` as aliases in the veterinary pack).
+  postings. Even so, keep a pack's aliases specific to its field: once a user includes it, an alias
+  like `triage` or `pet insurance` would also match bug triage or a benefits list in an unrelated
+  posting. Use `veterinary triage` and `pet insurance claims` instead.
 
 ## Modes
 
@@ -43,9 +44,11 @@ count even if they're already on your profile.
   active dictionary. It also extracts with the full dictionary to find off opt-in packs the resume
   has at least two skills for; those are saved on the profile as `fieldPackSuggestions`, and the
   Skills page offers to include them. Including a suggested pack adds the skills it found
-  (`setFieldPackMode`), so the user doesn't have to re-upload.
-- **Claude prompts:** `profileForPrompts` sets the profile's `categories` to the labels of the
-  user's areas and adds `excludedFields` ("Fields to ignore: …") when any pack is excluded. Both
+  (`setFieldPackMode`), so the user doesn't have to re-upload. Skills in a pack that's off are never
+  offered as "unknown" dictionary additions (`withoutOffPackUnknowns`). If every pack with skills is
+  off, the parser recognizes nothing rather than falling back to the built-in list.
+- **Claude prompts:** `profileForPrompts` appends the labels of the user's areas to the profile's
+  `categories` and adds `excludedFields` ("Fields to ignore: …") when any pack is excluded. Both
   prompt builders print that line only when it's non-empty.
 - **Triage:** changing a pack clears `triage-dropped` (`Repository.clearTriageDropped`), the same as
   a skills or role-keyword change. Claude scores are kept; use Re-score.

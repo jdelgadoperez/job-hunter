@@ -227,22 +227,25 @@ const VET_RESUME = `Riley Example, CVT
 ### Credentialed Veterinary Technician — Example Animal Hospital (2016–present)
 - Anesthetic monitoring for surgical and dental procedures; dental prophylaxis
 - Venipuncture, IV catheter placement and fluid therapy; in-house diagnostics including hematology, cytology and urinalysis
-- Triage for walk-in emergencies; client education on discharge and medications
+- Veterinary triage for walk-in emergencies; discharge instructions and medication counseling
 - Fear Free certified; low-stress handling and animal restraint for small animal and exotics patients
-- Kept medical records in ezyVet
+- Kept patient records in ezyVet
 ## Licenses and certifications
 Certified Veterinary Technician, passed the VTNE; RECOVER certified`;
 
 const VET_POSTINGS = {
   virtualCare: posting(
     "Virtual Care Veterinary Technician (Remote)",
-    "Credentialed veterinary technician (CVT, RVT or LVT) to provide telemedicine triage and client education for pet owners. Review medical records and advise on next steps.",
+    "Credentialed veterinary technician (CVT, RVT or LVT) for veterinary telemedicine: veterinary triage and client education for pet owners, Fear Free handling advice, and follow-up on anesthesia and dentistry recovery.",
   ),
   claims: posting(
     "Pet Insurance Claims Specialist",
-    "Review pet insurance claims against veterinary medical records. Veterinary technician background (LVT/RVT) preferred; knowledge of veterinary pharmacology and small animal medicine.",
+    "Review pet insurance claims against veterinary medical records. Veterinary technician background (LVT/RVT) preferred; knowledge of veterinary pharmacology, hematology, cytology and small animal medicine.",
   ),
-  backend: PM_POSTINGS.backend,
+  backend: posting(
+    "Senior Software Engineer, Backend",
+    "TypeScript and Node.js on AWS. Triage incoming bugs, keep medical records systems HIPAA-compliant. Perks: pet insurance, virtual care benefits.",
+  ),
   sales: PM_POSTINGS.sales,
   customerSuccess: posting(
     "Customer Success Manager",
@@ -294,5 +297,11 @@ describe("step 1 scoring for a veterinary technician", () => {
       Math.max(scores.backend, scores.sales, scores.customerSuccess),
     );
     expect(scores.virtualCare).toBeGreaterThanOrEqual(60);
+  });
+
+  it("doesn't match everyday phrases (bug triage, pet insurance perks) as veterinary skills", () => {
+    const on = catalogUpTo(4, { veterinary: "include" });
+    const profile = profileFrom(VET_RESUME, keywords, on);
+    expect(scorerFor(on).score(profile, VET_POSTINGS.backend).matchedSkills).toEqual([]);
   });
 });

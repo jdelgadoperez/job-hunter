@@ -105,6 +105,36 @@ describe("field pack settings", () => {
     expect(result.matchedSkills).toEqual([]);
   });
 
+  it("recognizes nothing (not the built-in list) when every pack with skills is off", async () => {
+    for (const id of ["engineering", "product"]) setFieldPackMode(repo, id, "exclude");
+    const profile = await profileFromResume(repo, "TypeScript, Kubernetes, PRD");
+    expect(profile.skills).toEqual([]);
+  });
+
+  it("doesn't offer off-pack skills as unknown dictionary additions", async () => {
+    const profile = await profileFromResume(
+      repo,
+      "## Skills\nVenipuncture, fluid therapy, basket weaving",
+    );
+    expect(profile.unknownSkills?.map((u) => u.name)).toEqual(["basket weaving"]);
+  });
+
+  it("drops off-pack skills Claude reports as unknown", async () => {
+    const profile = await profileFromResume(repo, "Venipuncture. TypeScript.", {
+      aiClient: {
+        parse: async () => ({
+          skills: [
+            { name: "venipuncture", category: "healthcare", evidence: "Venipuncture" },
+            { name: "TypeScript", category: "engineering", evidence: "TypeScript" },
+          ],
+          titleKeywords: [],
+        }),
+      },
+    });
+    expect(profile.skills).toContain("typescript");
+    expect(profile.unknownSkills).toBeUndefined();
+  });
+
   it("gives the prompts the user's areas and excluded fields", () => {
     const profile = { skills: ["typescript", "kubernetes"], roleKeywords: [], categories: [] };
     expect(profileForPrompts(repo, profile)).toEqual({
@@ -116,6 +146,15 @@ describe("field pack settings", () => {
       categories: ["Software engineering"],
       excludedFields: ["Product management"],
     });
+  });
+
+  it("keeps the user's own categories ahead of the area labels", () => {
+    const profile = {
+      skills: ["typescript", "kubernetes"],
+      roleKeywords: [],
+      categories: ["devops"],
+    };
+    expect(profileForPrompts(repo, profile).categories).toEqual(["devops", "Software engineering"]);
   });
 
   it("leaves the profile alone without a dictionary", () => {

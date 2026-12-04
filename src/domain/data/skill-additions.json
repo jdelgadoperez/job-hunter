@@ -1180,62 +1180,7 @@
       "since": 4
     },
     {
-      "alias": "dental cleanings",
-      "skill": "veterinary dentistry",
-      "since": 4
-    },
-    {
-      "alias": "triage",
-      "skill": "veterinary triage",
-      "since": 4
-    },
-    {
-      "alias": "emergency and critical care",
-      "skill": "veterinary emergency and critical care",
-      "since": 4
-    },
-    {
-      "alias": "surgical assisting",
-      "skill": "veterinary surgical assisting",
-      "since": 4
-    },
-    {
-      "alias": "surgical assistance",
-      "skill": "veterinary surgical assisting",
-      "since": 4
-    },
-    {
-      "alias": "radiography",
-      "skill": "veterinary radiography",
-      "since": 4
-    },
-    {
-      "alias": "radiographs",
-      "skill": "veterinary radiography",
-      "since": 4
-    },
-    {
-      "alias": "telemedicine",
-      "skill": "veterinary telehealth",
-      "since": 4
-    },
-    {
-      "alias": "virtual care",
-      "skill": "veterinary telehealth",
-      "since": 4
-    },
-    {
-      "alias": "blood draws",
-      "skill": "venipuncture",
-      "since": 4
-    },
-    {
       "alias": "iv catheters",
-      "skill": "iv catheter placement",
-      "since": 4
-    },
-    {
-      "alias": "catheter placement",
       "skill": "iv catheter placement",
       "since": 4
     },
@@ -1255,11 +1200,6 @@
       "since": 4
     },
     {
-      "alias": "animal handling",
-      "skill": "animal restraint",
-      "since": 4
-    },
-    {
       "alias": "companion animal",
       "skill": "small animal medicine",
       "since": 4
@@ -1267,16 +1207,6 @@
     {
       "alias": "exotics",
       "skill": "exotic animal medicine",
-      "since": 4
-    },
-    {
-      "alias": "client education",
-      "skill": "veterinary client education",
-      "since": 4
-    },
-    {
-      "alias": "medical records",
-      "skill": "veterinary medical records",
       "since": 4
     },
     {
@@ -1290,11 +1220,6 @@
       "since": 4
     },
     {
-      "alias": "pet insurance",
-      "skill": "pet insurance claims",
-      "since": 4
-    },
-    {
       "alias": "cornerstone software",
       "skill": "idexx cornerstone",
       "since": 4
@@ -1302,6 +1227,36 @@
     {
       "alias": "avimark software",
       "skill": "avimark",
+      "since": 4
+    },
+    {
+      "alias": "veterinary radiographs",
+      "skill": "veterinary radiography",
+      "since": 4
+    },
+    {
+      "alias": "veterinary radiology",
+      "skill": "veterinary radiography",
+      "since": 4
+    },
+    {
+      "alias": "veterinary telemedicine",
+      "skill": "veterinary telehealth",
+      "since": 4
+    },
+    {
+      "alias": "veterinary virtual care",
+      "skill": "veterinary telehealth",
+      "since": 4
+    },
+    {
+      "alias": "veterinary emergency",
+      "skill": "veterinary emergency and critical care",
+      "since": 4
+    },
+    {
+      "alias": "pet insurance claim",
+      "skill": "pet insurance claims",
       "since": 4
     }
   ]

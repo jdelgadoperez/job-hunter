@@ -17,6 +17,7 @@ export type FieldPackRepo = {
   getLatestProfile(): SkillProfile | undefined;
   saveProfile(profile: SkillProfile): number;
   clearTriageDropped(): void;
+  transaction<T>(fn: () => T): T;
 };
 
 /** Every field pack with its mode and why it does or doesn't count, for the current profile. */
@@ -39,21 +40,23 @@ export function setFieldPackMode(repo: FieldPackRepo, id: string, mode: PackMode
   if (!fieldPackStatuses(repo).some((status) => status.id === id)) {
     throw new UnknownFieldPackError(id);
   }
-  const modes = { ...catalogPackModes(repo), [id]: mode };
-  repo.setSetting(FIELD_PACKS_SETTING, serializePackModes(modes));
-  repo.clearTriageDropped();
+  repo.transaction(() => {
+    const modes = { ...catalogPackModes(repo), [id]: mode };
+    repo.setSetting(FIELD_PACKS_SETTING, serializePackModes(modes));
+    repo.clearTriageDropped();
 
-  const profile = repo.getLatestProfile();
-  const suggestion = profile?.fieldPackSuggestions?.find((s) => s.pack === id);
-  if (profile && suggestion && mode === "include") {
-    const remaining = (profile.fieldPackSuggestions ?? []).filter((s) => s.pack !== id);
-    const { fieldPackSuggestions: _dropped, ...rest } = profile;
-    repo.saveProfile({
-      ...rest,
-      skills: [...new Set([...profile.skills, ...suggestion.skills])],
-      ...(remaining.length > 0 ? { fieldPackSuggestions: remaining } : {}),
-    });
-  }
+    const profile = repo.getLatestProfile();
+    const suggestion = profile?.fieldPackSuggestions?.find((s) => s.pack === id);
+    if (profile && suggestion && mode === "include") {
+      const remaining = (profile.fieldPackSuggestions ?? []).filter((s) => s.pack !== id);
+      const { fieldPackSuggestions: _dropped, ...rest } = profile;
+      repo.saveProfile({
+        ...rest,
+        skills: [...new Set([...profile.skills, ...suggestion.skills])],
+        ...(remaining.length > 0 ? { fieldPackSuggestions: remaining } : {}),
+      });
+    }
+  });
   return fieldPackStatuses(repo);
 }
 
@@ -67,6 +70,7 @@ export class UnknownFieldPackError extends Error {
 /**
  * The profile as the Claude prompts see it: `categories` lists the user's areas by pack label, and
  * `excludedFields` the packs they excluded. Without category data the profile is returned as is.
+ * The user's own categories are kept, followed by the area labels.
  */
 export function profileForPrompts(
   repo: Pick<FieldPackRepo, "listSkills" | "getSetting">,
@@ -82,7 +86,7 @@ export function profileForPrompts(
   );
   return {
     ...profile,
-    categories: areas.length > 0 ? areas : profile.categories,
+    categories: [...new Set([...profile.categories, ...areas])],
     ...(excluded.length > 0 ? { excludedFields: excluded } : {}),
   };
 }
