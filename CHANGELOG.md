@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.13.0...job-hunter-v0.14.0) (2026-12-04)
+
+
+### Features
+
+* **matching:** match product managers and other non-engineering roles ([#201](https://github.com/jdelgadoperez/job-hunter/issues/201)) ([1e9d8b9](https://github.com/jdelgadoperez/job-hunter/commit/1e9d8b9e001a8557b4c66595effac3b945a51835))
+
 ## [0.13.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.12.0...job-hunter-v0.13.0) (2026-12-04)
 
 
