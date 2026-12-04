@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.12.0...job-hunter-v0.13.0) (2026-12-04)
+
+
+### Features
+
+* **profile:** smarter resume parsing with an optional Claude pass ([#200](https://github.com/jdelgadoperez/job-hunter/issues/200)) ([3a224d4](https://github.com/jdelgadoperez/job-hunter/commit/3a224d42eecb9d6a9eaf16aef32bf06886a82991))
+
+
+### Bug Fixes
+
+* **scan:** surface scoring and failure-history errors as scan warnings ([#198](https://github.com/jdelgadoperez/job-hunter/issues/198)) ([fb8dbdf](https://github.com/jdelgadoperez/job-hunter/commit/fb8dbdf1e01fb185c628f36402a8a8ee74c11eed))
+
 ## [0.12.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.11.1...job-hunter-v0.12.0) (2026-12-03)
 
 
