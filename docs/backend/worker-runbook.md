@@ -85,6 +85,22 @@ Build an image from a Playwright base (`mcr.microsoft.com/playwright:v1.x-jammy`
 the schedule to run `npm run scan:worker` (Fly: a scheduled machine; Railway: a cron service). Same
 env vars via the platform's secrets.
 
+### C. Prebuilt image on your own host (e.g. a home server)
+
+Workday refuses most cloud IPs (GitHub runners included), so a host on a residential connection
+reaches boards the Action can't. `scanner-image.yml` builds `Dockerfile.scanner` on every merge to
+`main` and publishes `ghcr.io/jdelgadoperez/job-hunter-scanner:latest` (plus a `sha-<commit>` tag).
+The image holds no secrets; run it once per scheduled slot and let it exit:
+
+```bash
+docker pull ghcr.io/jdelgadoperez/job-hunter-scanner:latest
+docker run --rm --init --shm-size=1g -e DATABASE_URL ghcr.io/jdelgadoperez/job-hunter-scanner:latest
+```
+
+Schedule that with a systemd timer or cron. It can run alongside the Action: scans are idempotent,
+and a posting one crawler misses is kept alive by the other seeing it (expiry needs two finished
+full scans in a row without a sighting). Stagger the two schedules so the crawls don't overlap.
+
 ## Cadence & safety
 
 - **Interval:** the committed workflow runs **twice a day** (00:17 and 12:17 UTC); tune to how fresh the feed

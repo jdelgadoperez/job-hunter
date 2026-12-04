@@ -1,0 +1,9 @@
+# Only what Dockerfile.scanner copies is needed; keep the build context small and secret-free.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!supabase/
+src/**/*.test.ts
+src/**/__fixtures__/
