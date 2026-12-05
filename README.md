@@ -15,6 +15,9 @@ A search has two steps. **Step 1 — Scan (free):** discover open roles and rank
 offline scorer. **Step 2 — Deep-score (optional, paid):** Claude re-scores your strongest matches
 against the full job description and adds a short rationale. Skip step 2 and you stay entirely free.
 
+In a licensed field? List your licenses on the Skills page, and roles that ask for a license in a
+state or province you haven't listed are tagged, with an option to hide them.
+
 It isn't only for engineers. The skill dictionary is grouped into fields (engineering, product,
 design, sales, customer success, healthcare, and more), and on the Skills page you can include or
 exclude whole fields. Specialist fields, such as veterinary medicine, stay off until you turn them on.

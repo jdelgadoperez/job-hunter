@@ -20,11 +20,12 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/matches?minScore=` | ranked matches |
+| `GET /api/matches?minScore=` | ranked matches; each carries `license` when its posting states a license requirement, and `hideUnlicensed=true` drops ones the user isn't licensed for |
 | `PUT\|DELETE /api/matches/:id/action` | save / dismiss / mark-applied a match (or clear the action) |
 | `GET /api/profile` | the skill profile (with suggested role keywords, skills-list items the dictionary doesn't know, and which parser ran) |
 | `POST /api/profile` | upload a resume (`.txt`/`.md`/`.pdf`/`.docx`) or post `{ "resumeText": … }`; adds a Claude pass when the `resumeParser` setting is `ai` and a key is set |
 | `PUT /api/profile/skills` | replace the profile's skill list |
+| `PUT /api/profile/credentials` | replace the profile's licenses: `{ "credentials": [{ "name": "RN", "jurisdictions": ["Texas", "compact"] }] }` ([licenses.md](licenses.md)) |
 | `PUT /api/profile/role-keywords` | replace the profile's role (title) keywords |
 | `GET\|POST /api/skills` · `DELETE /api/skills/:name` | the skill dictionary |
 | `GET /api/field-packs` · `PUT /api/field-packs/:id` | the dictionary grouped by field, with each field's mode (`auto` / `include` / `exclude`) and whether it counts; PUT `{ "mode": … }` returns the updated list ([field-packs.md](field-packs.md)) |

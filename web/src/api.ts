@@ -32,11 +32,25 @@ export type MatchResult = z.infer<typeof MatchResultSchema>;
 const UserActionSchema = z.enum(["saved", "dismissed", "applied"]);
 export type UserAction = z.infer<typeof UserActionSchema>;
 
+// Mirrors `LicenseCheck` in src/matching/license-check.ts.
+const LicenseCheckSchema = z.object({
+  requirement: z.object({
+    jurisdictions: z.array(z.string()),
+    anyJurisdiction: z.boolean(),
+    compact: z.boolean(),
+  }),
+  status: z.enum(["met", "unmet", "unknown"]),
+  description: z.string(),
+});
+export type LicenseCheck = z.infer<typeof LicenseCheckSchema>;
+
 const ScoredPostingSchema = z.object({
   posting: JobPostingSchema,
   result: MatchResultSchema,
   action: UserActionSchema.nullable(),
   expired: z.boolean(),
+  /** The license the posting asks for, when it states one. */
+  license: LicenseCheckSchema.optional(),
 });
 export type ScoredPosting = z.infer<typeof ScoredPostingSchema>;
 
@@ -48,6 +62,8 @@ export type MatchFilters = {
   includeApplied?: boolean;
   onlyApplied?: boolean;
   search?: string;
+  /** Hide postings that need a license the user doesn't hold. */
+  hideUnlicensed?: boolean;
 };
 
 const TrackedCompanySchema = z.object({ careersUrl: z.string(), name: z.string().optional() });
@@ -96,6 +112,9 @@ const ScanRecordSchema = z.object({
 });
 export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 
+const CredentialSchema = z.object({ name: z.string(), jurisdictions: z.array(z.string()) });
+export type Credential = z.infer<typeof CredentialSchema>;
+
 const SkillProfileSchema = z.object({
   skills: z.array(z.string()),
   roleKeywords: z.array(z.string()),
@@ -108,6 +127,10 @@ const SkillProfileSchema = z.object({
     .optional(),
   /** Which resume parser built the profile. */
   parsedWith: z.enum(["keywords", "ai", "ai-fallback"]).optional(),
+  /** Licenses the user holds, and where. */
+  credentials: z.array(CredentialSchema).optional(),
+  /** Licenses found on the last resume, for the user to confirm. */
+  suggestedCredentials: z.array(CredentialSchema).optional(),
   /** Opt-in field packs the last resume has enough skills for (offered as "turn on"). */
   fieldPackSuggestions: z
     .array(z.object({ pack: z.string(), skills: z.array(z.string()) }))
@@ -357,6 +380,7 @@ export const api = {
     if (filters.includeApplied) params.set("includeApplied", "true");
     if (filters.onlyApplied) params.set("onlyApplied", "true");
     if (filters.search) params.set("search", filters.search);
+    if (filters.hideUnlicensed) params.set("hideUnlicensed", "true");
     return request(`/api/matches?${params}`, z.array(ScoredPostingSchema));
   },
   setMatchAction: (id: string, action: UserAction) =>
@@ -403,6 +427,12 @@ export const api = {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ skills }),
+    }),
+  updateCredentials: (credentials: Credential[]) =>
+    request("/api/profile/credentials", SkillProfileSchema, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credentials }),
     }),
   updateRoleKeywords: (roleKeywords: string[]) =>
     request("/api/profile/role-keywords", SkillProfileSchema, {

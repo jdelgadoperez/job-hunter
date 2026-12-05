@@ -57,6 +57,7 @@ export async function profileFromResume(
     aliases,
     roleKeywords: current?.roleKeywords,
     categories: current?.categories,
+    credentials: current?.credentials,
   });
   const suggestions = suggestPacks(resumeText);
   const profile = withoutOffPackUnknowns(

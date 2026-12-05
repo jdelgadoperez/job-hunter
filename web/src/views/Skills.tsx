@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import type { FieldPack, PackMode } from "../api";
+import type { Credential, FieldPack, PackMode } from "../api";
 import {
   Button,
   Card,
@@ -22,6 +22,7 @@ import {
   useSetFieldPackMode,
   useSkillAliases,
   useSkills,
+  useUpdateCredentials,
   useUpdateProfileSkills,
   useUpdateRoleKeywords,
 } from "../hooks";
@@ -291,6 +292,110 @@ function RoleKeywords() {
               className="input mt-0 flex-1"
             />
             <Button type="submit" disabled={update.isPending || !draft.trim()}>
+              Add
+            </Button>
+          </form>
+          {update.isError ? <ErrorNote error={update.error} /> : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
+const credentialLabel = (c: Credential) =>
+  c.jurisdictions.length > 0 ? `${c.name} (${c.jurisdictions.join(", ")})` : c.name;
+
+function Licenses() {
+  const profile = useProfile();
+  const update = useUpdateCredentials();
+  const [name, setName] = useState("");
+  const [where, setWhere] = useState("");
+
+  const credentials = profile.data?.credentials ?? [];
+  const suggestions = profile.data?.suggestedCredentials ?? [];
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const jurisdictions = where
+      .split(",")
+      .map((j) => j.trim())
+      .filter(Boolean);
+    update.mutate([...credentials, { name: trimmed, jurisdictions }], {
+      onSuccess: () => {
+        setName("");
+        setWhere("");
+      },
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Licenses"
+        meta={credentials.length > 0 ? formatCount(credentials.length) : undefined}
+      />
+      <p className="mt-1 text-sm text-muted">
+        Professional licenses you hold and where they're valid. Matches that ask for a license in a
+        state or province you haven't listed get a "Needs a license" tag, and you can hide them.
+        Leave this empty if your field doesn't need one.
+      </p>
+
+      {profile.isPending ? (
+        <Loading />
+      ) : profile.isError ? (
+        <ErrorNote error={profile.error} />
+      ) : !profile.data ? (
+        <p className="mt-4 text-sm text-faint">Upload a resume first.</p>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {credentials.length === 0 ? (
+              <span className="text-sm text-faint">No licenses listed.</span>
+            ) : (
+              credentials.map((c) => (
+                <Chip
+                  key={c.name}
+                  label={credentialLabel(c)}
+                  onRemove={() => update.mutate(credentials.filter((x) => x.name !== c.name))}
+                  disabled={update.isPending}
+                />
+              ))
+            )}
+          </div>
+          {suggestions.length > 0 ? (
+            <div className="mt-4">
+              <p className="text-sm text-muted">Found on your resume:</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {suggestions.map((s) => (
+                  <SuggestionChip
+                    key={s.name}
+                    label={credentialLabel(s)}
+                    ariaLabel={`Add license ${credentialLabel(s)}`}
+                    onClick={() => update.mutate([...credentials, s])}
+                    disabled={update.isPending}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <form onSubmit={add} className="mt-4 flex flex-wrap gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="License, e.g. RN"
+              aria-label="License name"
+              className="input mt-0 w-32"
+            />
+            <input
+              value={where}
+              onChange={(e) => setWhere(e.target.value)}
+              placeholder="Where, e.g. Texas, FL, compact"
+              aria-label="Where the license is valid"
+              className="input mt-0 min-w-40 flex-1"
+            />
+            <Button type="submit" disabled={update.isPending || !name.trim()}>
               Add
             </Button>
           </form>
@@ -614,6 +719,7 @@ export function Skills() {
         <div className="space-y-4">
           <ProfileSkills />
           <RoleKeywords />
+          <Licenses />
         </div>
         <div className="space-y-4">
           <FieldPacks />

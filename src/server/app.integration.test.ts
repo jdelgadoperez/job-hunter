@@ -684,6 +684,76 @@ describe("PUT /api/profile/skills", () => {
   });
 });
 
+describe("licenses", () => {
+  const putCredentials = (app: ReturnType<typeof makeApp>, credentials: unknown) =>
+    app.request("/api/profile/credentials", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credentials }),
+    });
+
+  it("saves normalized credentials and drops confirmed suggestions", async () => {
+    repo.saveProfile({
+      skills: ["go"],
+      roleKeywords: [],
+      categories: [],
+      suggestedCredentials: [
+        { name: "CVT", jurisdictions: ["Ohio"] },
+        { name: "RN", jurisdictions: [] },
+      ],
+    });
+    const res = await putCredentials(makeApp(), [{ name: "CVT", jurisdictions: ["oh"] }]);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({
+      skills: ["go"],
+      credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
+      suggestedCredentials: [{ name: "RN", jurisdictions: [] }],
+    });
+  });
+
+  it("rejects an unknown jurisdiction, and a call before any profile exists", async () => {
+    const early = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Texas"] }]);
+    expect(early.status).toBe(400);
+    repo.saveProfile({ skills: [], roleKeywords: [], categories: [] });
+    const res = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Atlantis"] }]);
+    expect(res.status).toBe(400);
+    expect(await json(res)).toEqual({ error: "unknown jurisdiction: Atlantis" });
+  });
+
+  it("flags matches the user isn't licensed for, and hides them on request", async () => {
+    repo.saveProfile({
+      skills: ["go"],
+      roleKeywords: [],
+      categories: [],
+      credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
+    });
+    for (const [id, state] of [
+      ["ca", "California"],
+      ["oh", "Ohio"],
+    ] as const) {
+      repo.savePosting({
+        id,
+        company: "acme",
+        title: "Virtual Care Technician",
+        url: `https://example.test/${id}`,
+        source: "test",
+        description: `Must be licensed in ${state}.`,
+        fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      });
+      repo.saveMatchResult(id, { score: 80, matchedSkills: [], missingSkills: [] });
+    }
+    const app = makeApp();
+    type Item = { posting: { id: string }; license?: { status: string; description: string } };
+    const all = await json<Item[]>(await app.request("/api/matches"));
+    expect(Object.fromEntries(all.map((m) => [m.posting.id, m.license?.status]))).toEqual({
+      ca: "unmet",
+      oh: "met",
+    });
+    const shown = await json<Item[]>(await app.request("/api/matches?hideUnlicensed=true"));
+    expect(shown.map((m) => m.posting.id)).toEqual(["oh"]);
+  });
+});
+
 describe("field packs", () => {
   const put = (app: ReturnType<typeof makeApp>, id: string, body: unknown) =>
     app.request(`/api/field-packs/${id}`, {

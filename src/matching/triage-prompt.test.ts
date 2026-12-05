@@ -9,6 +9,15 @@ const profile: SkillProfile = {
 };
 
 describe("buildTriagePrompt", () => {
+  it("lists the user's licenses only when they have some", () => {
+    expect(buildTriagePrompt(profile, []).system).not.toContain("Licenses:");
+    const { system } = buildTriagePrompt(
+      { ...profile, credentials: [{ name: "CPA", jurisdictions: ["Ohio"] }] },
+      [],
+    );
+    expect(system).toContain("Licenses: CPA (Ohio)");
+  });
+
   it("lists fields to ignore only when the user excluded some", () => {
     expect(buildTriagePrompt(profile, []).system).not.toContain("Fields to ignore");
     const { system } = buildTriagePrompt({ ...profile, excludedFields: ["Sales"] }, []);
