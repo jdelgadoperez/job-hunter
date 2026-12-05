@@ -193,10 +193,31 @@ export function startServer(opts: ServeOptions = {}, signals: SignalTarget = pro
       }),
     getUpdateStatus: cachedUpdateStatus,
     updateJobs,
-    createUpdateRun: () =>
-      canSelfUpdate(process.platform, REPO_ROOT)
-        ? createScriptUpdateRunner(updateScriptCommand(process.platform, REPO_ROOT), REPO_ROOT)
-        : null,
+    createUpdateRun: () => {
+      if (!canSelfUpdate(process.platform, REPO_ROOT)) return null;
+      const run = createScriptUpdateRunner(
+        updateScriptCommand(process.platform, REPO_ROOT),
+        REPO_ROOT,
+      );
+      // Echo the script's output into the server log too, so a failed background-service update
+      // can be diagnosed from dashboard.log after the page is gone.
+      return async (onLine) => {
+        console.log(`${style.dim("[update]")} Starting the update from the dashboard…`);
+        try {
+          const result = await run((line) => {
+            console.log(`${style.dim("[update]")} ${line}`);
+            onLine(line);
+          });
+          console.log(
+            `${style.dim("[update]")} Update script exited with code ${result.exitCode}.`,
+          );
+          return result;
+        } catch (error) {
+          console.error(`${style.dim("[update]")} Couldn't run the update script:`, error);
+          throw error;
+        }
+      };
+    },
   });
 
   mountDashboard(app);
