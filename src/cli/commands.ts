@@ -394,11 +394,10 @@ async function sourceFromFeedAndTracked(
   // The shared feed carries every field pack's employers; drop those from packs the user hasn't
   // turned on, as a local crawl would.
   const offPacks = inactivePackCompanyIds(discoverDeps.settings);
-  const feedPostings = feedResult.postings.filter((p) =>
-    companyIdFilter
-      ? p.companyId !== undefined && companyIdFilter.has(p.companyId)
-      : p.companyId === undefined || !offPacks.has(p.companyId),
-  );
+  const feedPostings = feedResult.postings.filter((p) => {
+    if (p.companyId !== undefined && offPacks.has(p.companyId)) return false;
+    return companyIdFilter ? p.companyId !== undefined && companyIdFilter.has(p.companyId) : true;
+  });
   const sources = personalOnly(discoverDeps.sources ?? LEAD_SOURCES);
   const local = await discover({ ...discoverDeps, sources, onProgress });
   const byId = new Map<string, JobPosting>();

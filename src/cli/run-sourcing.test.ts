@@ -254,6 +254,17 @@ describe("runSourcing", () => {
     };
     expect(await run()).toEqual(["bare", "other"]);
     expect(await run(JSON.stringify({ veterinary: "include" }))).toEqual(["bare", "other", "vet"]);
+
+    // A scoped retry applies the same filter on top of its company scope.
+    const { store } = fakeStore();
+    const retry = await runSourcing({
+      repo: store,
+      scope: "retry",
+      companyIdFilter: new Set([makeCompanyId(vetUrl)]),
+      feed: new FakePostingFeed({ postings: [posting("vet", vetUrl)], warnings: [] }),
+      discoverDeps: { ...discoverDeps({}, []), sources: [] },
+    });
+    expect(retry.postings).toEqual([]);
   });
 
   it("hybrid remote mode merges the feed with a local crawl of tracked companies only", async () => {

@@ -68,13 +68,17 @@ it alone. Each pack can list employers that hire for that field in
 - **Local full scan:** crawls only packs active in the user's config: core packs unless
   excluded, opt-in packs (veterinary) only once included.
 - **Hybrid scan:** drops shared-feed postings from employers listed only under inactive packs
-  (`inactivePackCompanyIds`), so the feed is filtered the same way.
+  (`inactivePackCompanyIds`), so the feed is filtered the same way. The filter goes by company, so
+  an employer that is also in the shared directory is filtered with its pack: keep field-pack lists
+  to employers the directory doesn't already cover.
 
 To add an employer, add it to its pack's list (kept sorted by company) with a careers URL on a
 supported ATS (Greenhouse, Lever, Ashby, Breezy, Rippling, SmartRecruiters, Workable, Recruitee,
 BambooHR, Workday, UKG). Tests reject URLs that would fall back to the browser connector, unknown
 pack ids and duplicates. Check the board actually lists roles before adding it. Employers should be
-ones that hire for the field broadly, not picked for any one person.
+national or multi-site employers that hire for the field broadly, not single local clinics or ones
+picked for any one person (the hosted scanner crawls every list for every user). Users add local
+employers as tracked companies.
 
 ## Adding a pack
 
