@@ -55,8 +55,8 @@ It installs dependencies and the browser it uses to read careers pages, builds t
 asks for your resume and (optionally) an Anthropic API key. It also offers to add a `job-hunter`
 command to your PATH and to keep the dashboard running in the background. It's safe to re-run.
 
-To update later, run `./update.sh` (or `./update.ps1`). Your data is kept and migrated
-automatically, and the dashboard shows a banner when an update is available.
+To update later, click **Update now** in the dashboard's "update available" banner, or run
+`./update.sh` (or `./update.ps1`). Your data is kept and migrated automatically.
 
 **[INSTALL.md](INSTALL.md)** has the details: every step the installer takes, non-interactive and
 manual installs, and troubleshooting.

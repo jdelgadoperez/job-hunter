@@ -96,6 +96,11 @@ const WRITABLE_SETTINGS: Record<string, string> = {
 // declared Content-Length (cheap, pre-read) and the actual decoded file size (the spoof-proof check).
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 
+// Refusal for scans/scores while an update runs: `npm install` swaps node_modules under the live
+// process, so a lazily imported module (Playwright mid-scan) could load half-updated code.
+const UPDATE_IN_PROGRESS =
+  "job-hunter is being updated. Try again once it has restarted on the new version.";
+
 // The server binds to loopback and has no authentication, so it trusts that every request
 // originates from this machine. A `Host` header naming anything other than loopback means the
 // request was routed here under a different name — the signature of a DNS-rebinding attack, where
@@ -156,6 +161,8 @@ export function createApp(deps: ServerDeps): Hono {
     previewScore,
     buildProfileFromText,
     getUpdateStatus,
+    updateJobs,
+    createUpdateRun,
   } = deps;
   const app = new Hono();
 
@@ -328,6 +335,8 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.post("/api/profile", async (c) => {
+    // Parsing a resume lazily imports pdf/docx readers, which must not load from a changing tree.
+    if (updateJobs.isBusy()) return c.json({ error: UPDATE_IN_PROGRESS }, 503);
     let resumeText: string;
     const contentType = c.req.header("content-type") ?? "";
     // Reject early on the declared size before reading the body into memory.
@@ -506,6 +515,7 @@ export function createApp(deps: ServerDeps): Hono {
   // Start a background scan (single-flight). 202 when started, 409 if one is already running.
   // Either way the body is the current job status, so the client can begin polling immediately.
   app.post("/api/scan", async (c) => {
+    if (updateJobs.isBusy()) return c.json({ error: UPDATE_IN_PROGRESS }, 503);
     const scope = await parseScanScope(c);
     const started = jobs.start(runScanForScope(scope));
     return c.json(jobs.getStatus(), started ? 202 : 409);
@@ -514,6 +524,7 @@ export function createApp(deps: ServerDeps): Hono {
   // Rescan only the companies currently in the "needs attention" list (>=5 consecutive failures).
   // Same single-flight 202/409 contract as POST /api/scan.
   app.post("/api/scan/retry-failed", (c) => {
+    if (updateJobs.isBusy()) return c.json({ error: UPDATE_IN_PROGRESS }, 503);
     const started = jobs.start(retryFailedScan);
     return c.json(jobs.getStatus(), started ? 202 : 409);
   });
@@ -538,6 +549,7 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.post("/api/score", async (c) => {
+    if (updateJobs.isBusy()) return c.json({ error: UPDATE_IN_PROGRESS }, 503);
     if (!repoHasAnthropicKey(repo)) {
       return c.json({ error: new NoApiKeyError().message }, 400);
     }
@@ -547,6 +559,30 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.get("/api/score/status", (c) => c.json(scoreJobs.getStatus()));
+
+  // Update job-hunter in place by running update.sh / update.ps1 in the background (single-flight,
+  // 202 started / 409 already running or a scan/score in flight / 400 not a self-updatable
+  // install). Status is polled like the scan job. Local `serve` only; the hosted backend has no
+  // equivalent route. The cross-site guard above keeps other web pages from triggering it.
+  app.post("/api/update", (c) => {
+    if (jobs.isRunning() || scoreJobs.isRunning()) {
+      return c.json(
+        { error: "A scan or deep-score is running. Wait for it to finish, then update." },
+        409,
+      );
+    }
+    const runner = createUpdateRun();
+    if (!runner) {
+      return c.json(
+        { error: "This install can't update itself. Update it the way you installed it." },
+        400,
+      );
+    }
+    const started = updateJobs.start(runner);
+    return c.json(updateJobs.getStatus(), started ? 202 : 409);
+  });
+
+  app.get("/api/update/status", (c) => c.json(updateJobs.getStatus()));
 
   return app;
 }
