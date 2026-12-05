@@ -35,7 +35,8 @@ that country, or with no country set.
 
 `src/discovery/sources/data/search-links.json`. Each board has an `id`, `name`, `packs` (`"all"`
 or field-pack ids, shown only when one of them is active), optional `countries`, the search `url`,
-and the parameter names it uses: `keyword`, `location`, `remote` (parameters for a remote filter),
+and the parameter names it uses: `keyword` (leave it out for boards whose search keeps filters
+out of the URL; the link then opens the plain search page and says "no filters"), `location`, `remote` (parameters for a remote filter),
 `remoteLocation` (for boards that take "Remote" as a location instead), and `recent` (posted in the
 last week).
 

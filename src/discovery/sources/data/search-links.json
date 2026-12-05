@@ -8,8 +8,12 @@
       "url": "https://www.linkedin.com/jobs/search/",
       "keyword": "keywords",
       "location": "location",
-      "remote": { "f_WT": "2" },
-      "recent": { "f_TPR": "r604800" }
+      "remote": {
+        "f_WT": "2"
+      },
+      "recent": {
+        "f_TPR": "r604800"
+      }
     },
     {
       "id": "indeed",
@@ -18,8 +22,12 @@
       "countries": ["United States"],
       "url": "https://www.indeed.com/jobs",
       "keyword": "q",
-      "remoteLocation": { "l": "Remote" },
-      "recent": { "fromage": "7" }
+      "remoteLocation": {
+        "l": "Remote"
+      },
+      "recent": {
+        "fromage": "7"
+      }
     },
     {
       "id": "usajobs",
@@ -28,6 +36,20 @@
       "countries": ["United States"],
       "url": "https://www.usajobs.gov/search/results/",
       "keyword": "k"
+    },
+    {
+      "id": "avma",
+      "name": "AVMA Veterinary Career Center",
+      "packs": ["veterinary"],
+      "countries": ["United States"],
+      "url": "https://jobs.avma.org/jobs/"
+    },
+    {
+      "id": "navta",
+      "name": "NAVTA Career Center",
+      "packs": ["veterinary"],
+      "countries": ["United States"],
+      "url": "https://careers.navta.net/jobs/"
     }
   ]
 }

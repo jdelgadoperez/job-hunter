@@ -39,6 +39,12 @@ const list: SearchBoardList = {
       url: "https://vet.example/jobs/",
       keyword: "keywords",
     },
+    {
+      id: "vet-plain",
+      name: "Vet board without URL filters",
+      packs: ["veterinary"],
+      url: "https://vet-plain.example/jobs/",
+    },
   ],
 };
 
@@ -69,9 +75,15 @@ describe("buildSearchLinks", () => {
       { keyword: "", remote: false, country: "Canada", activePacks: new Set(["veterinary"]) },
       list,
     );
-    expect(vet.map((l) => l.id)).toEqual(["general", "vet"]);
+    expect(vet.map((l) => l.id)).toEqual(["general", "vet", "vet-plain"]);
     // No keyword and no filters the board supports: the plain search page.
     expect(vet[1]).toMatchObject({ url: "https://vet.example/jobs/", applied: [] });
+    // A board that keeps its filters out of the URL ignores the keyword.
+    const plain = buildSearchLinks(
+      { keyword: "vet tech", remote: true, activePacks: new Set(["veterinary"]) },
+      list,
+    ).find((l) => l.id === "vet-plain");
+    expect(plain).toMatchObject({ url: "https://vet-plain.example/jobs/", applied: [] });
     // Unknown country: country-limited boards are still offered.
     const anywhere = buildSearchLinks({ keyword: "x", remote: false, activePacks: none }, list);
     expect(anywhere.map((l) => l.id)).toEqual(["general", "us-only"]);

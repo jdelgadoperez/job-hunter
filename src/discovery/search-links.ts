@@ -14,8 +14,11 @@ export type SearchBoard = {
   countries?: string[];
   /** The search page. */
   url: string;
-  /** Query parameter for the keyword. */
-  keyword: string;
+  /**
+   * Query parameter for the keyword. Absent for boards whose search keeps its filters out of the
+   * URL: their link opens the plain search page and lists no filters.
+   */
+  keyword?: string;
   /** Query parameter for the location (country name), when the board takes one. */
   location?: string;
   /** Parameters that limit results to remote roles. */
@@ -74,7 +77,7 @@ export function buildSearchLinks(
     .map((board) => {
       const params = new URLSearchParams();
       const applied: string[] = [];
-      if (keyword) {
+      if (keyword && board.keyword) {
         params.set(board.keyword, keyword);
         applied.push("keyword");
       }
