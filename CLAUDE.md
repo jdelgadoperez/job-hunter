@@ -62,6 +62,9 @@ real browser, no live network.
 - **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed
   and user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
   setting; local scans only, see `docs/job-board-feeds.md`).
+- **`src/discovery/search-links.ts`** — "boards to check": search URLs, filled from the profile,
+  for boards job-hunter can't read (`sources/data/search-links.json`, `docs/boards-to-check.md`).
+  The server never requests these boards; the user's browser opens the links.
 - **`src/discovery/connectors/`** — per-ATS adapters (Greenhouse, Lever, Ashby via public feeds;
   Workday via a careers URL). Shared singleton instances live in `registry.ts`; add a new connector
   there. Each connector is stateless and used by both URL resolution and liveness re-checks.

@@ -60,6 +60,7 @@ describe("renderHelp", () => {
         "service",
         "profile",
         "track",
+        "boards",
         "feeds",
       ]),
     );

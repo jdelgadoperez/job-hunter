@@ -405,6 +405,19 @@ describe("hasVerboseFlag", () => {
   });
 });
 
+describe("parseCli boards", () => {
+  it("parses the keyword and remote overrides", () => {
+    expect(parseCli(["boards"])).toEqual({ kind: "boards" });
+    expect(parseCli(["boards", "-k", "vet tech", "--remote"])).toEqual({
+      kind: "boards",
+      keyword: "vet tech",
+      remote: true,
+    });
+    expect(parseCli(["boards", "--no-remote"])).toEqual({ kind: "boards", remote: false });
+    expect(parseCli(["boards", "extra"])).toMatchObject({ kind: "help" });
+  });
+});
+
 describe("parseCli feeds", () => {
   it("parses add (with a name), list and remove", () => {
     expect(parseCli(["feeds", "add", "https://x.test/rss", "--name", "X"])).toEqual({

@@ -24,6 +24,7 @@ export type Command =
   | { kind: "feeds-add"; url: string; name?: string }
   | { kind: "feeds-list" }
   | { kind: "feeds-remove"; url: string }
+  | { kind: "boards"; keyword?: string; remote?: boolean }
   | { kind: "profile"; resumePath: string }
   | {
       kind: "list";
@@ -222,6 +223,25 @@ export function parseCli(argv: string[]): Command {
         return { kind: "track-remove", url };
       }
       return { kind: "help", error: `unknown track subcommand: ${sub ?? "(none)"}` };
+    }
+
+    case "boards": {
+      const parsed = safeParse({
+        args: rest,
+        options: {
+          keyword: { type: "string", short: "k" },
+          remote: { type: "boolean" },
+          "no-remote": { type: "boolean" },
+        },
+        allowPositionals: false,
+      });
+      if (!parsed.ok) return { kind: "help", error: parsed.error };
+      const { values } = parsed.value;
+      return {
+        kind: "boards",
+        ...(values.keyword !== undefined ? { keyword: values.keyword } : {}),
+        ...(values.remote ? { remote: true } : values["no-remote"] ? { remote: false } : {}),
+      };
     }
 
     case "feeds": {

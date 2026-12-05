@@ -81,6 +81,22 @@ export type SkillAlias = z.infer<typeof SkillAliasSchema>;
 const CompanyRefSchema = z.object({ careersUrl: z.string(), name: z.string().optional() });
 export type CompanyRef = z.infer<typeof CompanyRefSchema>;
 
+const SearchLinksSchema = z.object({
+  keywords: z.array(z.string()),
+  keyword: z.string(),
+  remote: z.boolean(),
+  links: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      url: z.string(),
+      applied: z.array(z.string()),
+      lastOpened: z.string().optional(),
+    }),
+  ),
+});
+export type SearchLinks = z.infer<typeof SearchLinksSchema>;
+
 const NeedsAttentionEntrySchema = z.object({
   careersUrl: z.string(),
   company: z.string(),
@@ -408,6 +424,17 @@ export const api = {
       method: "DELETE",
     }),
   getCompanies: () => request("/api/companies", z.array(TrackedCompanySchema)),
+  getSearchLinks: (opts: { keyword?: string; remote?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.keyword !== undefined) params.set("keyword", opts.keyword);
+    if (opts.remote !== undefined) params.set("remote", String(opts.remote));
+    const query = params.toString();
+    return request(`/api/search-links${query ? `?${query}` : ""}`, SearchLinksSchema);
+  },
+  markSearchLinkOpened: (id: string) =>
+    request(`/api/search-links/${encodeURIComponent(id)}/opened`, z.object({ ok: z.boolean() }), {
+      method: "POST",
+    }),
   getManualReviewCompanies: () =>
     request("/api/companies/manual-review", z.array(CompanyRefSchema)),
   getAllCompanies: () => request("/api/companies/all", z.array(CompanyOverviewSchema)),
