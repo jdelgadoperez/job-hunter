@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.14.0...job-hunter-v0.15.0) (2026-12-05)
+
+
+### Features
+
+* **discovery:** read RSS/Atom feeds from niche job boards ([#211](https://github.com/jdelgadoperez/job-hunter/issues/211)) ([0576c23](https://github.com/jdelgadoperez/job-hunter/commit/0576c23cda5c6c3682fd7f84a797a17a0d14756b))
+* **matching:** field packs to include or exclude whole skill vocabularies ([#209](https://github.com/jdelgadoperez/job-hunter/issues/209)) ([6bdcc76](https://github.com/jdelgadoperez/job-hunter/commit/6bdcc760814eec30a727dbfff3f6ef6930ce9b50))
+* **matching:** flag roles that need a license the user doesn't hold ([#210](https://github.com/jdelgadoperez/job-hunter/issues/210)) ([2b66cdf](https://github.com/jdelgadoperez/job-hunter/commit/2b66cdf8293fcc729a97221a35e52f20dd1fcd05))
+* **scanner:** publish the scan worker as a container image ([#203](https://github.com/jdelgadoperez/job-hunter/issues/203)) ([f3b0142](https://github.com/jdelgadoperez/job-hunter/commit/f3b01428b12177c55ad98e41c0ab986c829fe6d1))
+
+
+### Bug Fixes
+
+* **server:** refuse cross-site write requests to the local API ([#214](https://github.com/jdelgadoperez/job-hunter/issues/214)) ([e6efec6](https://github.com/jdelgadoperez/job-hunter/commit/e6efec6ec771c479859985d2eda0b34e6efa1e89))
+
 ## [0.14.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.13.0...job-hunter-v0.14.0) (2026-12-04)
 
 
