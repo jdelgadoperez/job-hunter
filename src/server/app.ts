@@ -98,15 +98,17 @@ export function isLoopbackHost(hostHeader: string | undefined): boolean {
 // The Host check stops DNS rebinding, but not a page on another site sending a "simple" request
 // (a POST with a text/plain or form body needs no CORS preflight) straight to 127.0.0.1: the
 // browser hides the response, yet the write still happens. Browsers send `Origin` on every
-// cross-origin write and `Sec-Fetch-Site` on modern requests, so a write is refused when either
-// says it came from somewhere other than this machine. Requests with neither header (the CLI,
-// curl, scripts) are unaffected. Any loopback port counts, so the Vite dev server still works.
+// cross-origin write and `Sec-Fetch-Site` on modern requests, so a write is refused unless its
+// `Origin` is this server's own origin (host and port equal the `Host` header). That also shuts out
+// other local apps on other loopback ports. The Vite dev proxy keeps the browser's `Host`, so dev
+// writes stay same-origin. Requests with neither header (the CLI, curl, scripts) are unaffected.
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function isCrossSiteWrite(req: {
   method: string;
   origin: string | undefined;
   fetchSite: string | undefined;
+  host: string | undefined;
 }): boolean {
   if (SAFE_METHODS.has(req.method.toUpperCase())) return false;
   if (req.fetchSite?.toLowerCase() === "cross-site") return true;
@@ -119,7 +121,9 @@ export function isCrossSiteWrite(req: {
   } catch {
     return true;
   }
-  return !isLoopbackHost(host);
+  // No Host header (HTTP/1.0 clients): fall back to "any loopback origin".
+  if (!req.host) return !isLoopbackHost(host);
+  return host.toLowerCase() !== req.host.toLowerCase();
 }
 
 /**
@@ -154,6 +158,7 @@ export function createApp(deps: ServerDeps): Hono {
       method: c.req.method,
       origin: c.req.header("origin"),
       fetchSite: c.req.header("sec-fetch-site"),
+      host: c.req.header("host"),
     });
     if (crossSite) return c.json({ error: "cross-site request refused" }, 403);
     await next();

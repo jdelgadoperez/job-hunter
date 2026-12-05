@@ -120,30 +120,42 @@ describe("host allowlist middleware", () => {
 });
 
 describe("isCrossSiteWrite (CSRF guard)", () => {
-  const write = (origin?: string, fetchSite?: string) =>
-    isCrossSiteWrite({ method: "POST", origin, fetchSite });
+  const write = (origin?: string, fetchSite?: string, host?: string) =>
+    isCrossSiteWrite({ method: "POST", origin, fetchSite, host });
 
   it.each([
-    ["no Origin (CLI, curl)", undefined, undefined],
-    ["same-origin dashboard", "http://127.0.0.1:48373", "same-origin"],
-    ["Vite dev server on another loopback port", "http://localhost:5173", "same-site"],
-    ["IPv6 loopback", "http://[::1]:48373", undefined],
-  ])("allows %s", (_label, origin, fetchSite) => {
-    expect(write(origin, fetchSite)).toBe(false);
+    ["no Origin (CLI, curl)", undefined, undefined, "127.0.0.1:48373"],
+    ["the dashboard (same origin)", "http://127.0.0.1:48373", "same-origin", "127.0.0.1:48373"],
+    [
+      "the Vite dev proxy (keeps the browser's Host)",
+      "http://localhost:5173",
+      "same-origin",
+      "localhost:5173",
+    ],
+    ["IPv6 loopback", "http://[::1]:48373", undefined, "[::1]:48373"],
+    ["a loopback Origin with no Host header", "http://localhost:48373", undefined, undefined],
+  ])("allows %s", (_label, origin, fetchSite, host) => {
+    expect(write(origin, fetchSite, host)).toBe(false);
   });
 
   it.each([
     ["another site's Origin", "https://evil.example", undefined],
+    ["another local app on a different port", "http://localhost:3000", "same-site"],
     ["a null Origin (sandboxed frame, file://)", "null", undefined],
     ["a non-http Origin", "chrome-extension://abc", undefined],
     ["Sec-Fetch-Site: cross-site", undefined, "cross-site"],
   ])("refuses %s", (_label, origin, fetchSite) => {
-    expect(write(origin, fetchSite)).toBe(true);
+    expect(write(origin, fetchSite, "127.0.0.1:48373")).toBe(true);
   });
 
   it("never blocks reads", () => {
     expect(
-      isCrossSiteWrite({ method: "GET", origin: "https://evil.example", fetchSite: "cross-site" }),
+      isCrossSiteWrite({
+        method: "GET",
+        origin: "https://evil.example",
+        fetchSite: "cross-site",
+        host: "127.0.0.1:48373",
+      }),
     ).toBe(false);
   });
 });

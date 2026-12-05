@@ -7,8 +7,8 @@ dashboard's static build and the JSON API it reads from. The app is built in
 
 The server binds to loopback only and rejects requests whose `Host` header isn't a loopback name
 (a DNS-rebinding guard). Writes (any method but GET/HEAD/OPTIONS) are refused with `403` when the
-browser marks them cross-site: an `Origin` that isn't a loopback origin (any port; `null` included)
-or `Sec-Fetch-Site: cross-site`. Requests without those headers, like the CLI or curl, are
+browser marks them as coming from elsewhere: an `Origin` other than the server's own (another site,
+another local app on a different port, or `null`) or `Sec-Fetch-Site: cross-site`. Requests without those headers, like the CLI or curl, are
 unaffected. Secret settings are write-only: `GET /api/settings` reports whether a key is
 set, never its value. Domain validation errors (`ApplicationError`) come back as `400`.
 
