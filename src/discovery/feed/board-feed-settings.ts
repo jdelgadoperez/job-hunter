@@ -1,6 +1,7 @@
 import type { Fetcher } from "@app/net/fetcher";
 import { isUnscrapableHost } from "../unscrapable";
 import { JobBoardFeed, type JobBoardFeedConfig } from "./job-board-feed";
+import { resolvePackFeeds, usaJobsCredentials } from "./pack-feeds";
 import type { PostingFeed } from "./posting-feed";
 
 /** Settings key: a JSON array of `{ url, name? }` job-board feeds. */
@@ -89,4 +90,29 @@ export function resolveBoardFeeds(
   return listBoardFeeds(settings)
     .filter((config) => !isUnscrapableHost(config.url))
     .map((config) => new JobBoardFeed(config, fetcher));
+}
+
+/**
+ * Every posting feed a local scan reads: the user's own job-board feeds plus the multi-company
+ * feeds of their field-pack areas (`resolvePackFeeds`).
+ */
+export function resolveScanFeeds(
+  settings: Pick<SettingsStore, "getSetting">,
+  fetcher: Fetcher,
+  opts: {
+    packAreas: ReadonlySet<string>;
+    hybrid: boolean;
+    env?: Record<string, string | undefined>;
+  },
+): PostingFeed[] {
+  const usaJobs = usaJobsCredentials(opts.env);
+  return [
+    ...resolveBoardFeeds(settings, fetcher),
+    ...resolvePackFeeds({
+      packs: opts.packAreas,
+      fetcher,
+      hybrid: opts.hybrid,
+      ...(usaJobs ? { usaJobs } : {}),
+    }),
+  ];
 }

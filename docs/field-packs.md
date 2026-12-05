@@ -56,6 +56,64 @@ count even if they're already on your profile.
 API: `GET /api/field-packs` and `PUT /api/field-packs/:id` with `{ "mode": "auto" | "include" |
 "exclude" }` (see [api.md](api.md)). Dashboard: the Fields card on the Skills page.
 
+## Employers per pack
+
+The company directory is mostly tech, so a field like veterinary medicine would get few roles from
+it alone. Each pack can list employers that hire for that field in
+`src/discovery/sources/data/field-pack-employers.json` (pack id → `{ company, careersUrl }`). The
+`field-pack-employers` lead source turns them into company leads:
+
+- **Hosted scanner:** crawls every pack's employers (`hostedLeadSources`), so the shared feed
+  carries every field.
+- **Local full scan:** crawls only packs active in the user's config: core packs unless
+  excluded, opt-in packs (veterinary) only once included.
+- **Hybrid scan:** keeps every pack employer's postings from the shared feed. Their other roles
+  (an engineer at a pet insurer) still matter to users outside the pack, and scoring ranks roles
+  from a field the user doesn't work in low. Only the pack job feeds below are filtered by pack.
+
+To add an employer, add it to its pack's list (kept sorted by company) with a careers URL on a
+supported ATS (Greenhouse, Lever, Ashby, Breezy, Rippling, SmartRecruiters, Workable, Recruitee,
+BambooHR, Workday, UKG). Tests reject URLs that would fall back to the browser connector, unknown
+pack ids and duplicates. Check the board actually lists roles before adding it. Employers should be
+national or multi-site employers that hire for the field broadly, not single local clinics or ones
+picked for any one person (the hosted scanner crawls every list for every user). Users add local
+employers as tracked companies.
+
+## Job feeds per pack
+
+Packs also pull roles from multi-company job APIs, mapped per pack in
+`src/discovery/sources/data/field-pack-feeds.json`. Each posting's source is `<provider>:<pack>`
+(for example `jobicy:data`), so scans can tell which pack it came from.
+
+- **[Jobicy](https://jobicy.com)** (remote jobs, free, no key): one query per pack by Jobicy
+  industry slug. Postings link to the job on Jobicy, which is the credit its terms ask for. It
+  only lists the last 7 days, so a role drops out of later scans after that and expires like any
+  other unseen posting. There's no veterinary query: Jobicy's keyword search matches text anywhere
+  in a listing (benefits included), so "veterinary" returned no real vet roles.
+- **[USAJobs](https://developer.usajobs.gov)** (US federal jobs, free key): one query per pack by
+  OPM occupational series (for example 0704, Animal Health Technician). Read only when both
+  `JOB_HUNTER_USAJOBS_API_KEY` and `JOB_HUNTER_USAJOBS_EMAIL` (the email the key was issued to,
+  which USAJobs requires as the User-Agent) are set.
+
+Where they run:
+
+- **Hosted scanner:** every pack's feeds (Jobicy always, USAJobs when the worker has a key).
+- **Local full scan:** only the feeds of the user's areas: packs they included, or whose skills
+  their profile has (the "Your area" packs in Settings). A broad feed for a field they don't work
+  in would only add roles that score low.
+- **Hybrid scan:** Jobicy comes from the shared feed, filtered to the user's areas; USAJobs is also
+  read locally when the user set a key.
+
+A feed that fails to load, even partway through its pages, keeps its own earlier postings alive for
+that scan instead of expiring them. A role listed under two packs is kept once, under the first
+pack in the file, so a hybrid user who has only the second pack won't see it.
+
+Not included: Himalayas (its API terms forbid passing jobs on through feeds, which the hosted feed
+does) and Arbeitnow (EU-only, and commercial use needs a paid agreement).
+
+To add a query, keep Jobicy to at most 6 values per pack (it ignores a filter with too many values
+and returns everything) and check the query returns relevant roles first.
+
 ## Adding a pack
 
 1. Add the pack to `FIELD_PACKS`. Make it `optIn: true` unless most users should have it.

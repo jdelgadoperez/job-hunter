@@ -6,19 +6,22 @@ import {
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
 import { JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
+import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
+import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-packs";
 import { normalizeCareersUrl } from "@app/domain/normalize";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting, Scorer, SkillProfile, Warning } from "@app/domain/types";
 import { detectLiveness } from "@app/freshness/detect-liveness";
 import { fetchLivenessSignalsForBoard } from "@app/freshness/fetch-liveness";
+import { fieldPackAreas } from "@app/matching/field-pack-settings";
 import { parseCountry } from "@app/matching/location-filter";
 import { resolveHomeCountry } from "@app/matching/resolve-settings";
 import type { ScoreOutcome } from "@app/matching/score-run";
-import { HOME_COUNTRY_SETTING } from "@app/matching/settings-keys";
+import { FIELD_PACKS_SETTING, HOME_COUNTRY_SETTING } from "@app/matching/settings-keys";
 import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
 import { detectHomeCountry } from "@app/profile/detect-home-country";
@@ -174,9 +177,10 @@ export type SourcingDeps = {
    */
   feed?: PostingFeed;
   /**
-   * Job-board feeds the user added (RSS/Atom, see `job-board-feed.ts`). Read on full and
-   * incremental scans in either mode, not on a scoped retry. Personal: the hosted worker never
-   * passes any, so their postings stay local.
+   * Posting feeds merged into the scan: the user's own job-board feeds (RSS/Atom, see
+   * `job-board-feed.ts`, personal: never passed by the hosted worker) and the field packs'
+   * multi-company feeds (`pack-feeds.ts`; the hosted worker passes every pack's). Read on full and
+   * incremental scans in either mode, not on a scoped retry.
    */
   boardFeeds?: PostingFeed[];
   onProgress?: (event: ScanProgressEvent) => void;
@@ -198,6 +202,11 @@ export type SourcingDeps = {
    * of them actually recovered this run (see `SourcingOutcome.recoveredFromFeed`).
    */
   needsAttention?: CompanyRef[];
+  /**
+   * The user's field-pack areas (`fieldPackAreas`). A hybrid scan keeps shared-feed postings from
+   * pack job feeds only for these packs. Absent: every pack active in the user's settings.
+   */
+  packAreas?: ReadonlySet<string>;
 };
 
 /** Result of a sourcing run: the postings + companies seen, the directory diff, and expiry count. */
@@ -250,12 +259,13 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
         onProgress,
         deps.companyIdFilter,
         deps.needsAttention,
+        deps.packAreas,
       )
     : await sourceFromFullCrawl(discoverDeps, onProgress);
   const { companies, recoveredFromFeed, truncated } = sourced;
-  const { postings, warnings, boardFeedFailed } =
+  const { postings, warnings, failedFeedSources } =
     scope === "retry" || !deps.boardFeeds?.length
-      ? { ...sourced, boardFeedFailed: false }
+      ? { ...sourced, failedFeedSources: new Set<string>() }
       : await withBoardFeeds(sourced, deps.boardFeeds);
 
   // A scoped retry only crawls a subset, so the whole-directory removed-diff would flag every
@@ -283,10 +293,10 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   // serial upsert for the synchronous SQLite Repository, which has no per-row round-trip cost.
   if (repo.savePostings) await repo.savePostings(enriched, scanId);
   else for (const posting of enriched) await repo.savePosting(posting, scanId);
-  // A job-board feed that failed to load says nothing about its roles. Postings don't record which
-  // feed they came from, so keep every board-feed posting alive this scan rather than let an outage
-  // expire them (the miss clock resumes on the next scan that reads the feeds).
-  if (boardFeedFailed) await repo.markSourceSeen?.(JOB_BOARD_FEED_SOURCE, scanId);
+  // A feed that failed to load says nothing about its roles: keep every posting from its source
+  // alive this scan rather than let an outage expire them (the miss clock resumes on the next scan
+  // that reads the feed). User-added board feeds share one source, so one failing covers them all.
+  for (const source of failedFeedSources) await repo.markSourceSeen?.(source, scanId);
 
   // Precise liveness re-check: postings we didn't see this scan get their source re-fetched and are
   // expired immediately when confirmed gone (404 / removed from the board), rather than waiting for
@@ -317,26 +327,31 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
 async function withBoardFeeds(
   sourced: { postings: JobPosting[]; warnings: Warning[] },
   boardFeeds: PostingFeed[],
-): Promise<{ postings: JobPosting[]; warnings: Warning[]; boardFeedFailed: boolean }> {
+): Promise<{ postings: JobPosting[]; warnings: Warning[]; failedFeedSources: Set<string> }> {
   // A feed shouldn't throw (it degrades to a warning), but one bad feed must never abort a scan.
   const results = await Promise.all(
     boardFeeds.map((boardFeed) =>
       boardFeed.fetch().catch((error: unknown) => ({
         postings: [] as JobPosting[],
-        warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: errorMessage(error) }],
+        warnings: [
+          { source: boardFeed.source ?? JOB_BOARD_FEED_SOURCE, message: errorMessage(error) },
+        ],
       })),
     ),
   );
   const byId = new Map(sourced.postings.map((p) => [p.id, p]));
   const warnings = [...sourced.warnings];
-  let boardFeedFailed = false;
-  for (const result of results) {
+  const failedFeedSources = new Set<string>();
+  results.forEach((result, i) => {
     for (const posting of result.postings) if (!byId.has(posting.id)) byId.set(posting.id, posting);
     warnings.push(...result.warnings);
-    // A feed that read nothing and warned failed to load (an empty feed has no warning).
-    if (result.postings.length === 0 && result.warnings.length > 0) boardFeedFailed = true;
-  }
-  return { postings: [...byId.values()], warnings, boardFeedFailed };
+    // A feed that warned failed to load, at least in part (a paged feed can fail after page 1),
+    // so it may have missed some of its roles. An empty feed has no warning.
+    if (result.warnings.length > 0) {
+      failedFeedSources.add(boardFeeds[i]?.source ?? JOB_BOARD_FEED_SOURCE);
+    }
+  });
+  return { postings: [...byId.values()], warnings, failedFeedSources };
 }
 
 type SourceResult = {
@@ -377,7 +392,8 @@ async function sourceFromFullCrawl(
  * `companyIdFilter`, when present (a `"retry"` scan), restricts the feed to postings belonging to
  * needs-attention companies: a posting passes only when it carries a `companyId` AND that id is in
  * the filter. A posting with no `companyId` is dropped under a filter — NULL means "unknown", never
- * "wildcard" — but a full scan (no filter) never drops feed postings, companyId or not.
+ * "wildcard" — but a full scan (no filter) keeps feed postings, companyId or not. Either way,
+ * postings from the job feeds of field packs the user hasn't turned on are dropped first.
  * `needsAttention` (the same companies the filter was built from) lets us report which of them
  * actually reappeared in the (filtered) feed this run, so `runScan` can clear them from
  * `failed_leads` even though they weren't locally crawled.
@@ -388,13 +404,18 @@ async function sourceFromFeedAndTracked(
   onProgress?: (event: ScanProgressEvent) => void,
   companyIdFilter?: Set<string>,
   needsAttention?: CompanyRef[],
+  packAreas?: ReadonlySet<string>,
 ): Promise<SourceResult> {
   const feedResult = await feed.fetch();
-  const feedPostings = companyIdFilter
-    ? feedResult.postings.filter(
-        (p) => p.companyId !== undefined && companyIdFilter.has(p.companyId),
-      )
-    : feedResult.postings;
+  // The shared feed carries every field pack's job feeds (Jobicy, USAJobs); keep only the user's
+  // packs, as a local scan would. Pack *employers* aren't filtered: their other roles (an engineer
+  // at a pet insurer) still matter to users outside the pack, and scoring already ranks roles from
+  // a field the user doesn't work in low.
+  const packs = packAreas ?? activePacks(discoverDeps.settings);
+  const feedPostings = feedResult.postings.filter((p) => {
+    if (isOtherPackFeedPosting(p, packs)) return false;
+    return companyIdFilter ? p.companyId !== undefined && companyIdFilter.has(p.companyId) : true;
+  });
   const sources = personalOnly(discoverDeps.sources ?? LEAD_SOURCES);
   const local = await discover({ ...discoverDeps, sources, onProgress });
   const byId = new Map<string, JobPosting>();
@@ -413,6 +434,12 @@ async function sourceFromFeedAndTracked(
     warnings: [...feedResult.warnings, ...local.warnings],
     ...(recoveredFromFeed ? { recoveredFromFeed } : {}),
   };
+}
+
+/** Packs active in the user's settings (core packs unless excluded, opt-in packs once included). */
+function activePacks(settings: DiscoverDeps["settings"]): Set<string> {
+  const modes = parsePackModes(settings.getSetting(FIELD_PACKS_SETTING));
+  return new Set(FIELD_PACKS.filter((pack) => isPackActive(pack.id, modes)).map((pack) => pack.id));
 }
 
 /**
@@ -446,6 +473,7 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
     ...(deps.freshnessHours !== undefined ? { freshnessHours: deps.freshnessHours } : {}),
     onProgress,
     ...(companyIdFilter ? { companyIdFilter, needsAttention } : {}),
+    packAreas: fieldPackAreas(repo),
   });
 
   onProgress?.({ kind: "scoring", total: sourced.postings.length });

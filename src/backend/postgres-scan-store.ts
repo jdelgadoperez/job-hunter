@@ -204,6 +204,16 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     return rows.length > 0;
   }
 
+  /** Count every open posting from `source` as seen in `scanId` (a feed that failed to load this
+   *  scan). Matches the SQLite Repository. */
+  async markSourceSeen(source: string, scanId: number): Promise<number> {
+    const rows = await this.sql`
+      UPDATE postings SET last_seen_scan = ${scanId}
+      WHERE source = ${source} AND expired_at IS NULL AND last_seen_scan IS NOT NULL
+      RETURNING id`;
+    return rows.length;
+  }
+
   async expireStalePostings(scanId: number, staleAfter = 2): Promise<number> {
     // Only *finished* scans count toward the staleness clock — a crashed/killed scan (finished_at
     // IS NULL) must not push untouched postings toward expiry. Matches the SQLite Repository.

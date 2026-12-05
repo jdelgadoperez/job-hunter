@@ -42,6 +42,11 @@ vi.mock("@app/discovery/discover", () => ({
 }));
 
 // Avoid reading a real file in the `profile` command.
+// Field-pack job feeds call live APIs (Jobicy); scans here stay offline.
+vi.mock("@app/discovery/feed/pack-feeds", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/discovery/feed/pack-feeds")>()),
+  resolvePackFeeds: () => [],
+}));
 vi.mock("@app/profile/read-resume", () => ({
   readResumeText: async () => h.resumeText,
 }));

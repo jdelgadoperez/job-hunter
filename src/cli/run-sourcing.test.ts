@@ -1,8 +1,10 @@
+import { makeCompanyId } from "@app/discovery/company-id";
 import type { PageRenderer } from "@app/discovery/connectors/browser";
 import { FakePostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanStore } from "@app/discovery/scan-store";
 import { FakeSharedViewReader } from "@app/discovery/sources/airtable";
 import { AirtableSource } from "@app/discovery/sources/airtable-source";
+import { PACK_EMPLOYERS } from "@app/discovery/sources/field-pack-employers";
 import type { LeadSource } from "@app/discovery/sources/types";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting } from "@app/domain/types";
@@ -172,6 +174,51 @@ describe("runSourcing — job-board feeds", () => {
     expect(seen).toEqual([["job-board-feed", 1]]);
   });
 
+  it("keeps a failed pack feed's own postings alive, by its source", async () => {
+    const seen: string[] = [];
+    const { store } = fakeStore();
+    store.markSourceSeen = (source) => {
+      seen.push(source);
+      return 0;
+    };
+    const failing = (source: string) =>
+      Object.assign(
+        new FakePostingFeed({ postings: [], warnings: [{ source, message: "down" }] }),
+        {
+          source,
+        },
+      );
+    await runSourcing({
+      repo: store,
+      discoverDeps: deps(),
+      boardFeeds: [
+        failing("jobicy:veterinary"),
+        failing("usajobs:legal"),
+        // Failed after its first page: some roles may be missing, so it counts as failed too.
+        Object.assign(
+          new FakePostingFeed({
+            postings: [boardPosting("p1")],
+            warnings: [{ source: "jobicy:engineering", message: "page 2: HTTP 500" }],
+          }),
+          { source: "jobicy:engineering" },
+        ),
+        {
+          source: "jobicy:data",
+          fetch: async () => {
+            throw new Error("boom");
+          },
+        },
+        new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
+      ],
+    });
+    expect(seen.sort()).toEqual([
+      "jobicy:data",
+      "jobicy:engineering",
+      "jobicy:veterinary",
+      "usajobs:legal",
+    ]);
+  });
+
   it("skips board feeds on a scoped retry", async () => {
     const { store } = fakeStore();
     const outcome = await runSourcing({
@@ -216,6 +263,80 @@ describe("runSourcing", () => {
     // ...and the fake store — which has NO saveMatchResult — is a complete dependency, proving
     // sourcing never scores. (If it scored, this would not typecheck / would throw.)
     expect(outcome.expired).toBe(0);
+  });
+
+  it("hybrid remote mode drops pack-feed postings from packs the user hasn't turned on", async () => {
+    const vetUrl = PACK_EMPLOYERS.packs.veterinary?.[0]?.careersUrl ?? "";
+    const posting = (id: string, careersUrl?: string, source = "greenhouse"): JobPosting => ({
+      id,
+      company: "Co",
+      title: "Role",
+      url: `https://example.test/${id}`,
+      source,
+      description: "",
+      fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      ...(careersUrl ? { companyId: makeCompanyId(careersUrl) } : {}),
+    });
+    const run = async (fieldPacks?: string, packAreas?: ReadonlySet<string>) => {
+      const { store } = fakeStore();
+      const outcome = await runSourcing({
+        repo: store,
+        ...(packAreas ? { packAreas } : {}),
+        feed: new FakePostingFeed({
+          postings: [
+            posting("vet", vetUrl),
+            posting("other", "https://jobs.lever.co/x"),
+            posting("bare"),
+            posting("vet-feed", undefined, "jobicy:veterinary"),
+            posting("eng-feed", undefined, "usajobs:engineering"),
+          ],
+          warnings: [],
+        }),
+        discoverDeps: {
+          ...discoverDeps({}, []),
+          settings: { getSetting: (key) => (key === "fieldPacks" ? fieldPacks : undefined) },
+          sources: [],
+        },
+      });
+      return outcome.postings.map((p) => p.id).sort();
+    };
+    // Pack employers' postings are kept whatever the packs: scoring ranks them.
+    expect(await run()).toEqual(["bare", "eng-feed", "other", "vet"]);
+    expect(await run(JSON.stringify({ veterinary: "include", engineering: "exclude" }))).toEqual([
+      "bare",
+      "other",
+      "vet",
+      "vet-feed",
+    ]);
+
+    // With the user's areas known, only those packs' feed postings are kept.
+    expect(await run(undefined, new Set(["veterinary"]))).toEqual([
+      "bare",
+      "other",
+      "vet",
+      "vet-feed",
+    ]);
+
+    // A scoped retry keeps the needs-attention companies' postings (a tracked pack employer can
+    // still recover) and nothing else.
+    const { store } = fakeStore();
+    const retry = await runSourcing({
+      repo: store,
+      scope: "retry",
+      companyIdFilter: new Set([makeCompanyId(vetUrl)]),
+      needsAttention: [{ careersUrl: vetUrl, name: "Vet" }],
+      feed: new FakePostingFeed({
+        postings: [
+          posting("vet", vetUrl),
+          posting("other", "https://jobs.lever.co/x"),
+          posting("vet-feed", undefined, "jobicy:veterinary"),
+        ],
+        warnings: [],
+      }),
+      discoverDeps: { ...discoverDeps({}, []), sources: [] },
+    });
+    expect(retry.postings.map((p) => p.id)).toEqual(["vet"]);
+    expect(retry.recoveredFromFeed?.map((c) => c.careersUrl)).toEqual([vetUrl]);
   });
 
   it("hybrid remote mode merges the feed with a local crawl of tracked companies only", async () => {

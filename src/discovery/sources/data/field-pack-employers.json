@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "packs": {
+    "veterinary": [
+      {
+        "company": "Bond Vet",
+        "careersUrl": "https://job-boards.greenhouse.io/bondvet"
+      },
+      {
+        "company": "Dutch",
+        "careersUrl": "https://jobs.lever.co/dutch"
+      },
+      {
+        "company": "Fetch Pet Insurance",
+        "careersUrl": "https://job-boards.greenhouse.io/fetch"
+      },
+      {
+        "company": "Modern Animal",
+        "careersUrl": "https://job-boards.greenhouse.io/modernanimal"
+      },
+      {
+        "company": "Petfolk",
+        "careersUrl": "https://ats.rippling.com/petfolk"
+      },
+      {
+        "company": "Trupanion",
+        "careersUrl": "https://careers.smartrecruiters.com/Trupanion1"
+      },
+      {
+        "company": "Veritas Veterinary Partners",
+        "careersUrl": "https://job-boards.greenhouse.io/veritasvetpartners"
+      },
+      {
+        "company": "Vetcove",
+        "careersUrl": "https://jobs.ashbyhq.com/vetcove"
+      },
+      {
+        "company": "Vetster",
+        "careersUrl": "https://vetster.breezy.hr"
+      }
+    ]
+  }
+}
