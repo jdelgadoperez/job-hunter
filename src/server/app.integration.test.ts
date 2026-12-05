@@ -1410,7 +1410,7 @@ describe("self-update", () => {
     const app = makeApp({ updateJobs, createUpdateRun: () => runner });
     await app.request("/api/update", { method: "POST" });
 
-    for (const path of ["/api/scan", "/api/scan/retry-failed", "/api/score"]) {
+    for (const path of ["/api/scan", "/api/scan/retry-failed", "/api/score", "/api/profile"]) {
       const res = await app.request(path, { method: "POST" });
       expect(res.status, path).toBe(503);
       expect((await json<{ error: string }>(res)).error).toContain("being updated");

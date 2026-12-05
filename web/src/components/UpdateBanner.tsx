@@ -32,9 +32,11 @@ function commitsText(behind: number | null): string {
  * server can't restart itself, so there the banner asks the user to restart it instead of
  * reloading (the old process would serve a stale page against the rebuilt assets).
  */
+const reloadPage = () => window.location.reload();
+
 export function UpdateBanner({
   version,
-  reload = () => window.location.reload(),
+  reload = reloadPage,
 }: {
   version: VersionInfo | undefined;
   /** Injected so tests can observe the reload. */
@@ -126,9 +128,11 @@ export function UpdateBanner({
 
   if (confirming && (state === "idle" || state === "error")) {
     const after =
-      job?.restart === "manual"
-        ? "When it's done you'll restart job-hunter yourself."
-        : "Then it restarts and this page reloads.";
+      job?.restart === "automatic"
+        ? "Then it restarts and this page reloads."
+        : job?.restart === "manual"
+          ? "When it's done you'll restart job-hunter yourself."
+          : "";
     body = (
       <span>
         Update job-hunter now? It downloads the new version, reinstalls dependencies and rebuilds

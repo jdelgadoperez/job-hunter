@@ -26,6 +26,12 @@ npm install
 echo "Re-running setup…"
 npm run setup -- --yes
 
+# Setup only warns when the dashboard build fails; an update that leaves no dashboard is a failure.
+if [ ! -f web/dist/index.html ]; then
+  echo "The dashboard build failed (web/dist/index.html is missing). Run 'npm run build:web' to see why." >&2
+  exit 1
+fi
+
 if [ "${JOB_HUNTER_UPDATE_NO_RESTART:-}" = "1" ]; then
   echo "✓ Update complete."
   exit 0

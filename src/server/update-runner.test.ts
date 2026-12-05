@@ -85,6 +85,28 @@ describe("createScriptUpdateRunner", () => {
     );
   });
 
+  it("tells git not to prompt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "jh-update-"));
+    const script = join(dir, "update.sh");
+    writeFileSync(script, 'echo "prompt=$GIT_TERMINAL_PROMPT ssh=$GIT_SSH_COMMAND"');
+    vi.stubEnv("GIT_SSH_COMMAND", undefined);
+    const lines: string[] = [];
+    await createScriptUpdateRunner({ command: "bash", args: [script] }, dir)((l) => lines.push(l));
+    expect(lines).toEqual(["prompt=0 ssh=ssh -o BatchMode=yes"]);
+  });
+
+  it("stops a script that runs past the timeout", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "jh-update-"));
+    const lines: string[] = [];
+    const result = await createScriptUpdateRunner(
+      { command: "bash", args: ["-c", "sleep 5"] },
+      dir,
+      50,
+    )((l) => lines.push(l));
+    expect(result.exitCode).not.toBe(0);
+    expect(lines.join("\n")).toMatch(/took longer than .* and was stopped/);
+  });
+
   it("rejects when the program can't be started", async () => {
     await expect(
       createScriptUpdateRunner({ command: "definitely-not-a-real-program", args: [] })(() => {}),

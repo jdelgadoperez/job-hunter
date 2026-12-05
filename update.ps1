@@ -40,6 +40,12 @@ Write-Host "Re-running setup..."
 npm run setup -- --yes
 Assert-LastExit "Setup"
 
+# Setup only warns when the dashboard build fails; an update that leaves no dashboard is a failure.
+if (-not (Test-Path (Join-Path $PSScriptRoot "web\dist\index.html"))) {
+    Write-Host "The dashboard build failed (web\dist\index.html is missing). Run 'npm run build:web' to see why."
+    exit 1
+}
+
 $ErrorActionPreference = "Stop"
 
 if ($env:JOB_HUNTER_UPDATE_NO_RESTART -eq "1") {

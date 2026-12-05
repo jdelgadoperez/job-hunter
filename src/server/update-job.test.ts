@@ -84,6 +84,15 @@ describe("classifyUpdateFailure", () => {
     ).toContain("internet connection");
   });
 
+  it("explains a timeout and a git remote that wants a password", () => {
+    expect(
+      classifyUpdateFailure("install", ["The update took longer than 15 minutes and was stopped."]),
+    ).toBe("The update took too long and was stopped.");
+    expect(
+      classifyUpdateFailure("pull", ["fatal: could not read Username: terminal prompts disabled"]),
+    ).toContain("without asking for a password");
+  });
+
   it("explains a missing git", () => {
     expect(classifyUpdateFailure(null, ["git is required to update but was not found."])).toContain(
       "git isn't installed",

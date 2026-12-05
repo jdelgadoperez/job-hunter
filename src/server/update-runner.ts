@@ -7,6 +7,9 @@ import type { UpdateRunner } from "./update-job";
 /** Repo root, relative to this file (src/server/update-runner.ts). */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+/** Generous: a slow `npm install` plus the browser download in setup can take several minutes. */
+const DEFAULT_UPDATE_TIMEOUT_MS = 15 * 60 * 1000;
+
 /** The program + fixed arguments that run a script on this platform. No shell string is built. */
 export type ScriptCommand = { command: string; args: string[] };
 
@@ -54,7 +57,11 @@ export function withNodeOnPath(
  * with a bare system PATH, where `npm` (and the `node` its shebang asks for) aren't found when
  * Node came from nodejs.org, Homebrew or nvm.
  */
-export function createScriptUpdateRunner(cmd: ScriptCommand, cwd: string = ROOT): UpdateRunner {
+export function createScriptUpdateRunner(
+  cmd: ScriptCommand,
+  cwd: string = ROOT,
+  timeoutMs: number = DEFAULT_UPDATE_TIMEOUT_MS,
+): UpdateRunner {
   return (onLine) =>
     new Promise((resolve, reject) => {
       const child = spawn(cmd.command, cmd.args, {
@@ -63,10 +70,21 @@ export function createScriptUpdateRunner(cmd: ScriptCommand, cwd: string = ROOT)
           ...process.env,
           PATH: withNodeOnPath(process.env.PATH),
           JOB_HUNTER_UPDATE_NO_RESTART: "1",
+          // Nobody can answer a prompt: fail instead of waiting on the terminal running `serve`.
+          GIT_TERMINAL_PROMPT: "0",
+          GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
         },
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       });
+      // A stuck step (a hung download) must not leave the job, and with it scans, blocked forever.
+      const timer = setTimeout(() => {
+        onLine(
+          `The update took longer than ${Math.round(timeoutMs / 60_000)} minutes and was stopped.`,
+        );
+        child.kill();
+      }, timeoutMs);
+      timer.unref();
       const pipeLines = (stream: NodeJS.ReadableStream) => {
         let pending = "";
         stream.setEncoding("utf8");
@@ -83,7 +101,13 @@ export function createScriptUpdateRunner(cmd: ScriptCommand, cwd: string = ROOT)
       };
       pipeLines(child.stdout);
       pipeLines(child.stderr);
-      child.on("error", reject);
-      child.on("close", (exitCode) => resolve({ exitCode }));
+      child.on("error", (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      child.on("close", (exitCode) => {
+        clearTimeout(timer);
+        resolve({ exitCode });
+      });
     });
 }

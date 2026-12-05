@@ -335,6 +335,8 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.post("/api/profile", async (c) => {
+    // Parsing a resume lazily imports pdf/docx readers, which must not load from a changing tree.
+    if (updateJobs.isBusy()) return c.json({ error: UPDATE_IN_PROGRESS }, 503);
     let resumeText: string;
     const contentType = c.req.header("content-type") ?? "";
     // Reject early on the declared size before reading the body into memory.

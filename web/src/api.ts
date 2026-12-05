@@ -286,14 +286,18 @@ const UpdateJobStatusSchema = z.object({
 });
 export type UpdateJobStatus = z.infer<typeof UpdateJobStatusSchema>;
 
-/** The `{ error }` message from a failed response, or the status line when there isn't one. */
-async function errorFrom(res: Response): Promise<Error> {
-  const detail = await res.json().catch(() => null);
+/** The `{ error }` message from a failed response body, or the status line when there isn't one. */
+function messageError(res: Response, detail: unknown): Error {
   return new Error(
     detail && typeof detail === "object" && "error" in detail
       ? String((detail as { error: unknown }).error)
       : `${res.status} ${res.statusText}`,
   );
+}
+
+/** Read a failed response's body and turn it into an Error (see `messageError`). */
+async function errorFrom(res: Response): Promise<Error> {
+  return messageError(res, await res.json().catch(() => null));
 }
 
 export const APPLICATION_STATUSES = [
@@ -542,11 +546,7 @@ export const api = {
     const body: unknown = await res.json().catch(() => null);
     const status = UpdateJobStatusSchema.safeParse(body);
     if ((res.status === 202 || res.status === 409) && status.success) return status.data;
-    throw new Error(
-      body && typeof body === "object" && "error" in body
-        ? String((body as { error: unknown }).error)
-        : `${res.status} ${res.statusText}`,
-    );
+    throw messageError(res, body);
   },
   // Deep-score with the LLM. `previewScore` is a synchronous dry-run (plan + cost, no LLM calls);
   // `startDeepScore` starts the single-flight background job (202/409 both carry the status).
@@ -565,13 +565,8 @@ export const api = {
     if (res.status === 202 || res.status === 409) {
       return ScoreJobStatusSchema.parse(await res.json());
     }
-    // A 400 (no key configured) or other error carries an { error } message.
-    const detail = await res.json().catch(() => null);
-    const message =
-      detail && typeof detail === "object" && "error" in detail
-        ? String((detail as { error: unknown }).error)
-        : `${res.status} ${res.statusText}`;
-    throw new Error(message);
+    // A 400 (no key configured), a 503 (updating) or other error carries an { error } message.
+    throw await errorFrom(res);
   },
   getScoreStatus: () => request("/api/score/status", ScoreJobStatusSchema),
   getApplications: (filters: ApplicationFilters = {}) => {

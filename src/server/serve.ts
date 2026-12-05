@@ -93,11 +93,15 @@ const RESTART_EXIT_GRACE_MS = 5000;
 function spawnTaskRestartHelper(): void {
   const helper = join(REPO_ROOT, "scripts", "service", "restart-after-exit.ps1");
   const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper];
-  spawn("powershell.exe", [...args, "-ParentPid", String(process.pid)], {
+  const child = spawn("powershell.exe", [...args, "-ParentPid", String(process.pid)], {
     detached: true,
     stdio: "ignore",
     windowsHide: true,
-  }).unref();
+  });
+  child.on("error", (error) => {
+    console.error("Couldn't start the restart helper; run ./service-restart.ps1.", error);
+  });
+  child.unref();
 }
 
 /**

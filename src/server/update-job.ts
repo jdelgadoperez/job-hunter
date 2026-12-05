@@ -93,6 +93,9 @@ const STEP_MESSAGES: Record<UpdateStep, string> = {
  */
 export function classifyUpdateFailure(step: UpdateStep | null, log: readonly string[]): string {
   const text = log.join("\n");
+  if (/took longer than .* and was stopped/i.test(text)) {
+    return "The update took too long and was stopped.";
+  }
   if (/git is required/i.test(text)) {
     return "git isn't installed or isn't on your PATH, so the update can't download new code.";
   }
@@ -105,11 +108,11 @@ export function classifyUpdateFailure(step: UpdateStep | null, log: readonly str
   }
   if (
     (step === null || step === "pull") &&
-    /could not resolve host|unable to access|could not read from remote|network is unreachable|timed out|connection refused/i.test(
+    /could not resolve host|unable to access|could not read from remote|network is unreachable|timed out|connection refused|terminal prompts disabled|authentication failed|permission denied \(publickey/i.test(
       text,
     )
   ) {
-    return "Couldn't reach the server the update downloads from. Check your internet connection and try again.";
+    return "Couldn't download the update from the git remote. Check your internet connection (and that git can reach the remote without asking for a password), then try again.";
   }
   if (step === "install") {
     if (/ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|network/i.test(text)) {
