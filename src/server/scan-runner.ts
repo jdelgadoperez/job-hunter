@@ -1,6 +1,6 @@
 import { runScan } from "@app/cli/commands";
 import { style } from "@app/cli/style";
-import { resolveBoardFeeds } from "@app/discovery/feed/board-feed-settings";
+import { resolveScanFeeds } from "@app/discovery/feed/board-feed-settings";
 import { resolvePostingFeed } from "@app/discovery/feed/resolve-feed";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-playwright";
@@ -40,7 +40,8 @@ export function createScanRunner(repo: Repository) {
             profile,
             scorer,
             ...(feed ? { feed } : {}),
-            boardFeeds: resolveBoardFeeds(repo, fetcher),
+            // The user's own job-board feeds plus their active field packs' multi-company feeds.
+            boardFeeds: resolveScanFeeds(repo, fetcher, { hybrid: Boolean(feed) }),
             scope,
             // An incremental scan skips companies re-crawled within the freshness window; a full scan
             // re-crawls everything, so the window doesn't apply.

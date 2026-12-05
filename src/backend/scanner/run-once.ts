@@ -1,5 +1,6 @@
 import { runSourcing, type SourcingOutcome } from "@app/cli/commands";
 import type { DiscoverDeps } from "@app/discovery/discover";
+import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanStore } from "@app/discovery/scan-store";
 import { hostedLeadSources, LEAD_SOURCES } from "@app/discovery/sources/registry";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
@@ -13,10 +14,13 @@ import type { ScanProgressEvent } from "@app/domain/scan-progress";
  *
  * Personal lead sources (`LeadSource.personal`, e.g. The Muse) are always dropped here, whatever the
  * caller passes: their leads are for a user's own local scans and must never reach the shared feed.
+ * `packFeeds` are the field packs' multi-company feeds for every pack (`resolvePackFeeds` with
+ * scope "all"); each user's hybrid scan filters them by their own packs.
  */
 export function runScannerOnce(deps: {
   store: ScanStore;
   discoverDeps: DiscoverDeps;
+  packFeeds?: PostingFeed[];
   onProgress?: (event: ScanProgressEvent) => void;
 }): Promise<SourcingOutcome> {
   return runSourcing({
@@ -25,6 +29,7 @@ export function runScannerOnce(deps: {
       ...deps.discoverDeps,
       sources: hostedLeadSources(deps.discoverDeps.sources ?? LEAD_SOURCES),
     },
+    ...(deps.packFeeds?.length ? { boardFeeds: deps.packFeeds } : {}),
     ...(deps.onProgress ? { onProgress: deps.onProgress } : {}),
   });
 }

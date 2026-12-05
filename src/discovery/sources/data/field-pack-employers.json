@@ -15,6 +15,10 @@
         "careersUrl": "https://job-boards.greenhouse.io/fetch"
       },
       {
+        "company": "Modern Animal",
+        "careersUrl": "https://job-boards.greenhouse.io/modernanimal"
+      },
+      {
         "company": "Petfolk",
         "careersUrl": "https://ats.rippling.com/petfolk"
       },

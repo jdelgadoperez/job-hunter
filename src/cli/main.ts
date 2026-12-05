@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultJtDbPath, importJtDatabase } from "@app/applications/import-jt";
 import type { DiscoverDeps } from "@app/discovery/discover";
-import { resolveBoardFeeds } from "@app/discovery/feed/board-feed-settings";
+import { resolveScanFeeds } from "@app/discovery/feed/board-feed-settings";
 import { resolvePostingFeed } from "@app/discovery/feed/resolve-feed";
 import type { ScanScope } from "@app/discovery/scan-store";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
@@ -136,7 +136,8 @@ export async function runScanCommand(
         profile,
         scorer,
         ...(feed ? { feed } : {}),
-        boardFeeds: resolveBoardFeeds(repo, fetcher),
+        // The user's own job-board feeds plus their active field packs' multi-company feeds.
+        boardFeeds: resolveScanFeeds(repo, fetcher, { hybrid: Boolean(feed) }),
         scope: scanScope,
         ...(freshnessHours !== undefined ? { freshnessHours } : {}),
         // Live status so a scan is never silent: directory read, per-company, scoring.

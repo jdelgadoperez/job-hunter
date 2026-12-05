@@ -59,9 +59,10 @@ real browser, no live network.
   (`resolve-ats.ts`) or falls back to rendering the page in a browser (`connectors/browser.ts`).
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
-- **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed
-  and user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
-  setting; local scans only, see `docs/job-board-feeds.md`).
+- **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,
+  user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
+  setting; local scans only, see `docs/job-board-feeds.md`), and field packs' multi-company feeds
+  (`pack-feeds.ts`: Jobicy, and USAJobs with a key; the hosted scanner reads every pack's).
 - **`src/discovery/connectors/`** — per-ATS adapters (Greenhouse, Lever, Ashby via public feeds;
   Workday via a careers URL). Shared singleton instances live in `registry.ts`; add a new connector
   there. Each connector is stateless and used by both URL resolution and liveness re-checks.

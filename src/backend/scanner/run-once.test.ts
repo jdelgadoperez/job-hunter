@@ -1,4 +1,5 @@
 import type { PageRenderer } from "@app/discovery/connectors/browser";
+import { FakePostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanStore } from "@app/discovery/scan-store";
 import { FakeSharedViewReader } from "@app/discovery/sources/airtable";
 import { AirtableSource } from "@app/discovery/sources/airtable-source";
@@ -130,5 +131,33 @@ describe("runScannerOnce", () => {
     expect(called).toEqual([]);
     expect(outcome.companies.map((c) => c.company)).not.toContain("Musey");
     expect(saved).toEqual([]);
+  });
+
+  it("adds the field packs' multi-company feeds to the shared feed", async () => {
+    const { store, saved } = fakeStore();
+    const packPosting: JobPosting = {
+      id: "p1",
+      company: "Example Co",
+      title: "Role",
+      url: "https://jobicy.com/jobs/1",
+      source: "jobicy:veterinary",
+      description: "",
+      remote: true,
+      fetchedAt: new Date("2026-12-01T00:00:00Z"),
+    };
+    await runScannerOnce({
+      store,
+      packFeeds: [new FakePostingFeed({ postings: [packPosting], warnings: [] })],
+      discoverDeps: {
+        fetcher: new RouteFetcher({}),
+        renderer: new NullRenderer(),
+        sharedViewReader: new FakeSharedViewReader(airtableData([])),
+        shareUrl: "https://airtable.com/appX/shrX/tblX",
+        delayMs: 0,
+        settings: { getSetting: () => undefined },
+        sources: [new AirtableSource()],
+      },
+    });
+    expect(saved.map((p) => p.source)).toEqual(["jobicy:veterinary"]);
   });
 });

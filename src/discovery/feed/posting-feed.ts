@@ -15,6 +15,11 @@ export type PostingFeedResult = { postings: JobPosting[]; warnings: Warning[] };
  * `Warning`, never throw.
  */
 export interface PostingFeed {
+  /**
+   * The `source` stamped on this feed's postings, when they all share one. A scan uses it to keep
+   * those postings alive when the feed fails to load (see `runSourcing`).
+   */
+  readonly source?: string;
   fetch(): Promise<PostingFeedResult>;
 }
 

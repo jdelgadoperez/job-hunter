@@ -174,6 +174,38 @@ describe("runSourcing — job-board feeds", () => {
     expect(seen).toEqual([["job-board-feed", 1]]);
   });
 
+  it("keeps a failed pack feed's own postings alive, by its source", async () => {
+    const seen: string[] = [];
+    const { store } = fakeStore();
+    store.markSourceSeen = (source) => {
+      seen.push(source);
+      return 0;
+    };
+    const failing = (source: string) =>
+      Object.assign(
+        new FakePostingFeed({ postings: [], warnings: [{ source, message: "down" }] }),
+        {
+          source,
+        },
+      );
+    await runSourcing({
+      repo: store,
+      discoverDeps: deps(),
+      boardFeeds: [
+        failing("jobicy:veterinary"),
+        failing("usajobs:legal"),
+        {
+          source: "jobicy:data",
+          fetch: async () => {
+            throw new Error("boom");
+          },
+        },
+        new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
+      ],
+    });
+    expect(seen.sort()).toEqual(["jobicy:data", "jobicy:veterinary", "usajobs:legal"]);
+  });
+
   it("skips board feeds on a scoped retry", async () => {
     const { store } = fakeStore();
     const outcome = await runSourcing({
@@ -222,12 +254,12 @@ describe("runSourcing", () => {
 
   it("hybrid remote mode drops feed postings from field packs the user hasn't turned on", async () => {
     const vetUrl = PACK_EMPLOYERS.packs.veterinary?.[0]?.careersUrl ?? "";
-    const posting = (id: string, careersUrl?: string): JobPosting => ({
+    const posting = (id: string, careersUrl?: string, source = "greenhouse"): JobPosting => ({
       id,
       company: "Co",
       title: "Role",
       url: `https://example.test/${id}`,
-      source: "greenhouse",
+      source,
       description: "",
       fetchedAt: new Date("2026-06-26T00:00:00Z"),
       ...(careersUrl ? { companyId: makeCompanyId(careersUrl) } : {}),
@@ -241,6 +273,8 @@ describe("runSourcing", () => {
             posting("vet", vetUrl),
             posting("other", "https://jobs.lever.co/x"),
             posting("bare"),
+            posting("vet-feed", undefined, "jobicy:veterinary"),
+            posting("eng-feed", undefined, "usajobs:engineering"),
           ],
           warnings: [],
         }),
@@ -252,8 +286,13 @@ describe("runSourcing", () => {
       });
       return outcome.postings.map((p) => p.id).sort();
     };
-    expect(await run()).toEqual(["bare", "other"]);
-    expect(await run(JSON.stringify({ veterinary: "include" }))).toEqual(["bare", "other", "vet"]);
+    expect(await run()).toEqual(["bare", "eng-feed", "other"]);
+    expect(await run(JSON.stringify({ veterinary: "include", engineering: "exclude" }))).toEqual([
+      "bare",
+      "other",
+      "vet",
+      "vet-feed",
+    ]);
 
     // A scoped retry applies the same filter on top of its company scope.
     const { store } = fakeStore();
