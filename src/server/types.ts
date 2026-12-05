@@ -5,6 +5,7 @@ import type { UpdateStatus } from "@app/runtime/version";
 import type { Repository } from "@app/storage/repository";
 import type { ScanJobManager } from "./scan-job";
 import type { ScoreJobManager, ScoreResult } from "./score-job";
+import type { UpdateJobManager, UpdateRunner } from "./update-job";
 
 /** Summary returned when a scan finishes. */
 export type ScanSummary = { count: number; warnings: Warning[] };
@@ -47,4 +48,8 @@ export type ServerDeps = {
   buildProfileFromText: (resumeText: string) => SkillProfile | Promise<SkillProfile>;
   /** Installed version + whether a newer one is available (best-effort, cached). */
   getUpdateStatus: () => Promise<UpdateStatus>;
+  /** Background self-update job manager (start + status). */
+  updateJobs: UpdateJobManager;
+  /** The runner for `POST /api/update`, or null when this install can't update itself. */
+  createUpdateRun: () => UpdateRunner | null;
 };

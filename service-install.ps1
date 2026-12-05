@@ -21,7 +21,9 @@ $node = Get-NodeBin
 $entry = Get-ServeEntry
 $log = Get-LogFile
 # Redirect the dashboard's output to the log file via cmd, since scheduled-task actions don't redirect.
-$cmdArgs = "/c `"`"$node`" --import tsx `"$entry`" serve --no-open >> `"$log`" 2>&1`""
+# JOB_HUNTER_SUPERVISED tells the dashboard it runs as this task, so "Update now" can restart it.
+# (No space before && — cmd would keep it in the value.)
+$cmdArgs = "/c `"set JOB_HUNTER_SUPERVISED=1&& `"$node`" --import tsx `"$entry`" serve --no-open >> `"$log`" 2>&1`""
 $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument $cmdArgs -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)

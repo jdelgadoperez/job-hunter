@@ -23,6 +23,19 @@ function mockAllEndpoints() {
 function bodyFor(url: string): unknown {
   if (url.includes("/api/version"))
     return { version: "1.0.0", behind: null, updateAvailable: false };
+  if (url.includes("/api/update/status")) {
+    return {
+      state: "idle",
+      step: null,
+      message: null,
+      log: [],
+      error: null,
+      restart: "automatic",
+      manualCommand: "./update.sh",
+      startedAt: null,
+      finishedAt: null,
+    };
+  }
   if (url.includes("/api/settings")) {
     return {
       hasAnthropicKey: false,
@@ -84,7 +97,7 @@ afterEach(() => {
 });
 
 describe("update banner", () => {
-  it("shows the update notice with a reload hint when an update is available", async () => {
+  it("shows the update notice with an Update now button when an update is available", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) =>
@@ -105,8 +118,7 @@ describe("update banner", () => {
 
     const banner = await screen.findByText(/An update is available/i);
     expect(banner).toHaveTextContent("2 new commits");
-    expect(banner).toHaveTextContent("reload this page");
-    expect(banner).not.toHaveTextContent("restart");
+    expect(screen.getByRole("button", { name: "Update now" })).toBeInTheDocument();
   });
 });
 

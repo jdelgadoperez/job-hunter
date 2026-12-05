@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { useVersion } from "./hooks";
 import { useTheme } from "./theme";
 import { Applications } from "./views/Applications";
@@ -129,17 +130,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-canvas text-fg">
-      {version.data?.updateAvailable ? (
-        <div
-          aria-live="polite"
-          className="bg-primary px-4 py-2 text-center text-sm text-on-primary"
-        >
-          An update is available ({version.data.behind} new commit
-          {version.data.behind === 1 ? "" : "s"}). Run{" "}
-          <code className="font-mono">./update.sh</code> (or{" "}
-          <code className="font-mono">./update.ps1</code>), then reload this page.
-        </div>
-      ) : null}
+      <UpdateBanner version={version.data} />
 
       {/* Phone top bar: the product, the current view, and the menu button. */}
       <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-border bg-canvas px-4 lg:hidden">

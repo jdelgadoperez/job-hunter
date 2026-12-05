@@ -276,6 +276,31 @@ export function useVersion() {
   return useQuery({ queryKey: ["version"], queryFn: api.getVersion, staleTime: 60 * 60 * 1000 });
 }
 
+/**
+ * The self-update job. Polls every second while an update runs or the server restarts onto it.
+ * While restarting, the server goes away for a moment: failed polls keep the last ("restarting")
+ * data, so polling continues until the new process answers.
+ */
+export function useUpdateJobStatus() {
+  return useQuery({
+    queryKey: ["update-status"],
+    queryFn: api.getUpdateJobStatus,
+    retry: false,
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      return state === "running" || state === "restarting" ? 1000 : false;
+    },
+  });
+}
+
+export function useStartUpdate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.startUpdate,
+    onSuccess: (status) => qc.setQueryData(["update-status"], status),
+  });
+}
+
 export function useStartScan() {
   const qc = useQueryClient();
   return useMutation({

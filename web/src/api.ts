@@ -271,6 +271,30 @@ const VersionSchema = z.object({
 });
 export type VersionInfo = z.infer<typeof VersionSchema>;
 
+// Mirrors `UpdateJobStatus` in src/server/update-job.ts.
+const UpdateJobStatusSchema = z.object({
+  state: z.enum(["idle", "running", "restarting", "done", "error"]),
+  step: z.enum(["pull", "install", "setup", "restart"]).nullable(),
+  message: z.string().nullable(),
+  log: z.array(z.string()),
+  error: z.string().nullable(),
+  restart: z.enum(["automatic", "manual"]),
+  manualCommand: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type UpdateJobStatus = z.infer<typeof UpdateJobStatusSchema>;
+
+/** The `{ error }` message from a failed response, or the status line when there isn't one. */
+async function errorFrom(res: Response): Promise<Error> {
+  const detail = await res.json().catch(() => null);
+  return new Error(
+    detail && typeof detail === "object" && "error" in detail
+      ? String((detail as { error: unknown }).error)
+      : `${res.status} ${res.statusText}`,
+  );
+}
+
 export const APPLICATION_STATUSES = [
   "applied",
   "screened",
@@ -493,7 +517,8 @@ export const api = {
     if (res.status === 202 || res.status === 409 || res.ok) {
       return ScanJobStatusSchema.parse(await res.json());
     }
-    throw new Error(`${res.status} ${res.statusText}`);
+    // e.g. 503 while job-hunter is updating itself, with an { error } message.
+    throw await errorFrom(res);
   },
   // Same 202/409-both-ok semantics as startScan — either way the body is the current job status.
   retryFailedScan: async (): Promise<ScanJobStatus> => {
@@ -501,11 +526,27 @@ export const api = {
     if (res.status === 202 || res.status === 409 || res.ok) {
       return ScanJobStatusSchema.parse(await res.json());
     }
-    throw new Error(`${res.status} ${res.statusText}`);
+    // e.g. 503 while job-hunter is updating itself, with an { error } message.
+    throw await errorFrom(res);
   },
   getScanStatus: () => request("/api/scan/status", ScanJobStatusSchema),
   getLatestScan: () => request("/api/scans/latest", ScanRecordSchema.nullable()),
   getVersion: () => request("/api/version", VersionSchema),
+  getUpdateJobStatus: () => request("/api/update/status", UpdateJobStatusSchema),
+  // Start updating job-hunter in place. 202 (started) and a 409 for "already updating" both carry
+  // the job status; any other refusal (a scan is running, not a self-updatable install) throws its
+  // { error } message.
+  startUpdate: async (): Promise<UpdateJobStatus> => {
+    const res = await fetch("/api/update", { method: "POST" });
+    const body: unknown = await res.json().catch(() => null);
+    const status = UpdateJobStatusSchema.safeParse(body);
+    if ((res.status === 202 || res.status === 409) && status.success) return status.data;
+    throw new Error(
+      body && typeof body === "object" && "error" in body
+        ? String((body as { error: unknown }).error)
+        : `${res.status} ${res.statusText}`,
+    );
+  },
   // Deep-score with the LLM. `previewScore` is a synchronous dry-run (plan + cost, no LLM calls);
   // `startDeepScore` starts the single-flight background job (202/409 both carry the status).
   previewScore: (options: ScoreOptions) =>

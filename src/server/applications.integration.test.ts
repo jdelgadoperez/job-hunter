@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, rawDocumentHeaders } from "./app";
 import { ScanJobManager } from "./scan-job";
 import { ScoreJobManager } from "./score-job";
+import { UpdateJobManager } from "./update-job";
 
 type App = { id: number; status: string; archived: boolean; notes: { content: string }[] } & Record<
   string,
@@ -25,6 +26,12 @@ function makeApp() {
     createScoreRun: () => empty,
     previewScore: empty,
     buildProfileFromText: (text) => buildProfile({ resumeText: text }),
+    updateJobs: new UpdateJobManager({
+      restartMode: "manual",
+      manualCommand: "./update.sh",
+      restart: () => {},
+    }),
+    createUpdateRun: () => null,
     getUpdateStatus: async () => ({ version: "0.1.0", behind: 0, updateAvailable: false }),
   });
 }

@@ -18,6 +18,7 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 | --- | --- |
 | `GET /api/health` | liveness check |
 | `GET /api/version` | installed version and whether an update is available |
+| `POST /api/update` · `GET /api/update/status` | update job-hunter in place (runs `update.sh` / `update.ps1`), then poll `idle` / `running` / `restarting` / `done` / `error` with the current step and a log tail. `409` while a scan or deep-score runs (or an update already is), `400` when the install isn't a git checkout |
 
 ## Matches, profile, skills
 
@@ -47,7 +48,8 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 
 ## Scans and scoring
 
-Scans and deep-scores run as background jobs; start one, then poll its status.
+Scans and deep-scores run as background jobs; start one, then poll its status. While an update
+is running (or waiting on a restart), starting one returns `503`.
 
 | Endpoint | Purpose |
 | --- | --- |

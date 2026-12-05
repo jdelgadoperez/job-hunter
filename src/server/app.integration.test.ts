@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, isCrossSiteWrite, isLoopbackHost } from "./app";
 import { ScanJobManager } from "./scan-job";
 import { ScoreJobManager, type ScoreResult } from "./score-job";
-
 import { NoApiKeyError } from "./score-runner";
 import type { ServerDeps } from "./types";
+import { UpdateJobManager } from "./update-job";
 
 /** `Response.json()` is typed `unknown`; this narrows it at the call site without `any`. */
 async function json<T>(res: Response): Promise<T> {
@@ -57,6 +57,12 @@ function makeApp(overrides: Partial<ServerDeps> = {}) {
     createScoreRun: () => async () => fakeScoreResult(),
     previewScore: async () => fakeScoreResult(),
     buildProfileFromText: (text) => buildProfile({ resumeText: text }),
+    updateJobs: new UpdateJobManager({
+      restartMode: "manual",
+      manualCommand: "./update.sh",
+      restart: () => {},
+    }),
+    createUpdateRun: () => null,
     getUpdateStatus: async () => ({ version: "0.1.0", behind: 0, updateAvailable: false }),
     ...overrides,
   };
@@ -1310,5 +1316,121 @@ describe("GET /api/scans/latest", () => {
     );
     expect(latest.postingsSeen).toBe(5);
     expect(latest.newCompanies).toEqual([{ careersUrl: "https://new.co", name: "New" }]);
+  });
+});
+
+describe("self-update", () => {
+  type UpdateStatus = { state: string; step: string | null; error: string | null; log: string[] };
+
+  /** An update job whose runner blocks until `release(exitCode)`, so tests can observe "running". */
+  function gatedUpdate() {
+    const updateJobs = new UpdateJobManager({
+      restartMode: "manual",
+      manualCommand: "./update.sh",
+      restart: () => {},
+    });
+    let release!: (exitCode: number) => void;
+    const runner = vi.fn(
+      (onLine: (line: string) => void) =>
+        new Promise<{ exitCode: number | null }>((resolve) => {
+          onLine("Pulling the latest version…");
+          release = (exitCode) => resolve({ exitCode });
+        }),
+    );
+    return { updateJobs, runner, release: (code: number) => release(code) };
+  }
+
+  async function pollUntilSettled(app: ReturnType<typeof makeApp>): Promise<UpdateStatus> {
+    for (let i = 0; i < 50; i += 1) {
+      const status = await json<UpdateStatus>(await app.request("/api/update/status"));
+      if (status.state !== "running") return status;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    throw new Error("update did not settle");
+  }
+
+  it("reports an idle status with the manual fallback command", async () => {
+    const status = await json<UpdateStatus & { manualCommand: string; restart: string }>(
+      await makeApp().request("/api/update/status"),
+    );
+    expect(status).toMatchObject({
+      state: "idle",
+      manualCommand: "./update.sh",
+      restart: "manual",
+    });
+  });
+
+  it("starts the update (202), reports the step, and refuses a second one (409)", async () => {
+    const { updateJobs, runner, release } = gatedUpdate();
+    const app = makeApp({ updateJobs, createUpdateRun: () => runner });
+
+    expect((await app.request("/api/update", { method: "POST" })).status).toBe(202);
+    const running = await json<UpdateStatus>(await app.request("/api/update/status"));
+    expect(running).toMatchObject({ state: "running", step: "pull" });
+    expect((await app.request("/api/update", { method: "POST" })).status).toBe(409);
+
+    release(0);
+    expect((await pollUntilSettled(app)).state).toBe("done");
+    expect(runner).toHaveBeenCalledOnce();
+  });
+
+  it("returns 400 when this install can't update itself", async () => {
+    const res = await makeApp({ createUpdateRun: () => null }).request("/api/update", {
+      method: "POST",
+    });
+    expect(res.status).toBe(400);
+    expect((await json<{ error: string }>(res)).error).toContain("can't update itself");
+  });
+
+  it("refuses to update while a scan is running (409)", async () => {
+    const jobs = new ScanJobManager();
+    jobs.start(() => new Promise(() => {}));
+    const runner = vi.fn();
+    const res = await makeApp({ jobs, createUpdateRun: () => runner }).request("/api/update", {
+      method: "POST",
+    });
+    expect(res.status).toBe(409);
+    expect((await json<{ error: string }>(res)).error).toContain("scan or deep-score is running");
+    expect(runner).not.toHaveBeenCalled();
+  });
+
+  it("refuses to update while a deep-score is running (409)", async () => {
+    const scoreJobs = new ScoreJobManager();
+    scoreJobs.start(() => new Promise(() => {}));
+    const res = await makeApp({ scoreJobs, createUpdateRun: () => vi.fn() }).request(
+      "/api/update",
+      { method: "POST" },
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it("refuses new scans, retries and deep-scores while an update runs (503)", async () => {
+    const { updateJobs, runner, release } = gatedUpdate();
+    repo.setSetting(ANTHROPIC_KEY_SETTING, "sk-test");
+    const app = makeApp({ updateJobs, createUpdateRun: () => runner });
+    await app.request("/api/update", { method: "POST" });
+
+    for (const path of ["/api/scan", "/api/scan/retry-failed", "/api/score"]) {
+      const res = await app.request(path, { method: "POST" });
+      expect(res.status, path).toBe(503);
+      expect((await json<{ error: string }>(res)).error).toContain("being updated");
+    }
+    release(1);
+    expect((await pollUntilSettled(app)).state).toBe("error");
+    // A failed update leaves the old server usable: scans work again.
+    expect((await app.request("/api/scan", { method: "POST" })).status).toBe(202);
+  });
+
+  it("refuses a cross-site update request without running anything", async () => {
+    const runner = vi.fn();
+    const res = await makeApp({ createUpdateRun: () => runner }).request(
+      "http://127.0.0.1:48373/api/update",
+      {
+        method: "POST",
+        headers: { host: "127.0.0.1:48373", origin: "https://evil.example" },
+      },
+    );
+    expect(res.status).toBe(403);
+    expect(runner).not.toHaveBeenCalled();
   });
 });
