@@ -252,7 +252,7 @@ describe("runSourcing", () => {
     expect(outcome.expired).toBe(0);
   });
 
-  it("hybrid remote mode drops feed postings from field packs the user hasn't turned on", async () => {
+  it("hybrid remote mode drops pack-feed postings from packs the user hasn't turned on", async () => {
     const vetUrl = PACK_EMPLOYERS.packs.veterinary?.[0]?.careersUrl ?? "";
     const posting = (id: string, careersUrl?: string, source = "greenhouse"): JobPosting => ({
       id,
@@ -286,7 +286,8 @@ describe("runSourcing", () => {
       });
       return outcome.postings.map((p) => p.id).sort();
     };
-    expect(await run()).toEqual(["bare", "eng-feed", "other"]);
+    // Pack employers' postings are kept whatever the packs: scoring ranks them.
+    expect(await run()).toEqual(["bare", "eng-feed", "other", "vet"]);
     expect(await run(JSON.stringify({ veterinary: "include", engineering: "exclude" }))).toEqual([
       "bare",
       "other",
@@ -294,16 +295,26 @@ describe("runSourcing", () => {
       "vet-feed",
     ]);
 
-    // A scoped retry applies the same filter on top of its company scope.
+    // A scoped retry keeps the needs-attention companies' postings (a tracked pack employer can
+    // still recover) and nothing else.
     const { store } = fakeStore();
     const retry = await runSourcing({
       repo: store,
       scope: "retry",
       companyIdFilter: new Set([makeCompanyId(vetUrl)]),
-      feed: new FakePostingFeed({ postings: [posting("vet", vetUrl)], warnings: [] }),
+      needsAttention: [{ careersUrl: vetUrl, name: "Vet" }],
+      feed: new FakePostingFeed({
+        postings: [
+          posting("vet", vetUrl),
+          posting("other", "https://jobs.lever.co/x"),
+          posting("vet-feed", undefined, "jobicy:veterinary"),
+        ],
+        warnings: [],
+      }),
       discoverDeps: { ...discoverDeps({}, []), sources: [] },
     });
-    expect(retry.postings).toEqual([]);
+    expect(retry.postings.map((p) => p.id)).toEqual(["vet"]);
+    expect(retry.recoveredFromFeed?.map((c) => c.careersUrl)).toEqual([vetUrl]);
   });
 
   it("hybrid remote mode merges the feed with a local crawl of tracked companies only", async () => {

@@ -67,10 +67,9 @@ it alone. Each pack can list employers that hire for that field in
   carries every field.
 - **Local full scan:** crawls only packs active in the user's config: core packs unless
   excluded, opt-in packs (veterinary) only once included.
-- **Hybrid scan:** drops shared-feed postings from employers listed only under inactive packs
-  (`inactivePackCompanyIds`), so the feed is filtered the same way. The filter goes by company, so
-  an employer that is also in the shared directory is filtered with its pack: keep field-pack lists
-  to employers the directory doesn't already cover.
+- **Hybrid scan:** keeps every pack employer's postings from the shared feed. Their other roles
+  (an engineer at a pet insurer) still matter to users outside the pack, and scoring ranks roles
+  from a field the user doesn't work in low. Only the pack job feeds below are filtered by pack.
 
 To add an employer, add it to its pack's list (kept sorted by company) with a careers URL on a
 supported ATS (Greenhouse, Lever, Ashby, Breezy, Rippling, SmartRecruiters, Workable, Recruitee,

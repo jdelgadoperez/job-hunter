@@ -1,7 +1,6 @@
 import { fieldPack, isPackActive, type PackModes, parsePackModes } from "@app/domain/field-packs";
 import type { SettingsReader } from "@app/matching/resolve-settings";
 import { FIELD_PACKS_SETTING } from "@app/matching/settings-keys";
-import { makeCompanyId } from "../company-id";
 import employers from "./data/field-pack-employers.json";
 import type { CompanyLead, LeadSource, LeadSourceDeps, LeadSourceResult } from "./types";
 
@@ -27,7 +26,7 @@ function packModes(settings: SettingsReader): PackModes {
  * - `scope: "active"` (local scans, the default): only packs active in the user's config: core
  *   packs unless excluded, opt-in packs (veterinary) only once included.
  * - `scope: "all"` (the hosted scanner): every pack, so the shared feed carries every field and
- *   each user's local scan filters it (`inactivePackCompanyIds`).
+ *   each user picks roles from it by score (their other roles stay useful outside the pack).
  *
  * Never throws and needs no network itself.
  */
@@ -51,25 +50,4 @@ export class FieldPackEmployersSource implements LeadSource {
     }
     return { leads, warnings: [] };
   }
-}
-
-/**
- * Company ids (`makeCompanyId`) of employers listed only under packs that are inactive in the
- * user's config. Hybrid scans drop shared-feed postings from these companies, so the feed (which
- * carries every pack) is filtered the same way a local crawl is. An employer also listed under an
- * active pack is kept.
- */
-export function inactivePackCompanyIds(
-  settings: SettingsReader,
-  list: PackEmployerList = PACK_EMPLOYERS,
-): Set<string> {
-  const modes = packModes(settings);
-  const inactive = new Set<string>();
-  const active = new Set<string>();
-  for (const [packId, entries] of Object.entries(list.packs)) {
-    const target = isPackActive(packId, modes) ? active : inactive;
-    for (const entry of entries) target.add(makeCompanyId(entry.careersUrl));
-  }
-  for (const id of active) inactive.delete(id);
-  return inactive;
 }

@@ -9,7 +9,6 @@ import { JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
 import { isInactivePackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
-import { inactivePackCompanyIds } from "@app/discovery/sources/field-pack-employers";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
 import { parsePackModes } from "@app/domain/field-packs";
@@ -385,7 +384,8 @@ async function sourceFromFullCrawl(
  * `companyIdFilter`, when present (a `"retry"` scan), restricts the feed to postings belonging to
  * needs-attention companies: a posting passes only when it carries a `companyId` AND that id is in
  * the filter. A posting with no `companyId` is dropped under a filter — NULL means "unknown", never
- * "wildcard" — but a full scan (no filter) never drops feed postings, companyId or not.
+ * "wildcard" — but a full scan (no filter) keeps feed postings, companyId or not. Either way,
+ * postings from the job feeds of field packs the user hasn't turned on are dropped first.
  * `needsAttention` (the same companies the filter was built from) lets us report which of them
  * actually reappeared in the (filtered) feed this run, so `runScan` can clear them from
  * `failed_leads` even though they weren't locally crawled.
@@ -398,12 +398,12 @@ async function sourceFromFeedAndTracked(
   needsAttention?: CompanyRef[],
 ): Promise<SourceResult> {
   const feedResult = await feed.fetch();
-  // The shared feed carries every field pack's employers and pack feeds (Jobicy, USAJobs); drop
-  // those from packs the user hasn't turned on, as a local crawl would.
-  const offPacks = inactivePackCompanyIds(discoverDeps.settings);
+  // The shared feed carries every field pack's job feeds (Jobicy, USAJobs); drop postings from
+  // packs the user hasn't turned on, as a local scan would. Pack *employers* aren't filtered: their
+  // other roles (an engineer at a pet insurer) still matter to users outside the pack, and scoring
+  // already ranks roles from a field the user doesn't work in low.
   const modes = parsePackModes(discoverDeps.settings.getSetting(FIELD_PACKS_SETTING));
   const feedPostings = feedResult.postings.filter((p) => {
-    if (p.companyId !== undefined && offPacks.has(p.companyId)) return false;
     if (isInactivePackFeedPosting(p, modes)) return false;
     return companyIdFilter ? p.companyId !== undefined && companyIdFilter.has(p.companyId) : true;
   });

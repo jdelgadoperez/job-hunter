@@ -2,11 +2,9 @@ import { FIELD_PACKS } from "@app/domain/field-packs";
 import { FIELD_PACKS_SETTING } from "@app/matching/settings-keys";
 import { FakeFetcher } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
-import { makeCompanyId } from "../company-id";
 import { resolveAts } from "../resolve-ats";
 import {
   FieldPackEmployersSource,
-  inactivePackCompanyIds,
   PACK_EMPLOYERS,
   type PackEmployerList,
 } from "./field-pack-employers";
@@ -57,32 +55,6 @@ describe("FieldPackEmployersSource", () => {
     const { leads, warnings } = await source.fetch(deps(JSON.stringify({ healthcare: "exclude" })));
     expect(warnings).toEqual([]);
     expect(leads).toEqual([vet, clinic]);
-  });
-});
-
-describe("inactivePackCompanyIds", () => {
-  const vetId = makeCompanyId("https://job-boards.greenhouse.io/vetco");
-  const clinicId = makeCompanyId("https://jobs.lever.co/clinicco");
-
-  it("lists employers of inactive packs, for filtering the shared feed", () => {
-    expect(inactivePackCompanyIds(deps().settings, list)).toEqual(new Set([vetId]));
-    expect(
-      inactivePackCompanyIds(
-        deps(JSON.stringify({ veterinary: "include", healthcare: "exclude" })).settings,
-        list,
-      ),
-    ).toEqual(new Set([clinicId]));
-  });
-
-  it("keeps an employer listed under an active pack too", () => {
-    const both: PackEmployerList = {
-      version: 1,
-      packs: {
-        veterinary: [{ company: "Pet Co", careersUrl: "https://jobs.lever.co/petco" }],
-        healthcare: [{ company: "Pet Co", careersUrl: "https://jobs.lever.co/petco" }],
-      },
-    };
-    expect(inactivePackCompanyIds(deps().settings, both)).toEqual(new Set());
   });
 });
 
