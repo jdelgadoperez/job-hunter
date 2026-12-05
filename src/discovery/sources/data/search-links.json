@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "id": "linkedin",
+      "name": "LinkedIn",
+      "packs": "all",
+      "url": "https://www.linkedin.com/jobs/search/",
+      "keyword": "keywords",
+      "location": "location",
+      "remote": { "f_WT": "2" },
+      "recent": { "f_TPR": "r604800" }
+    },
+    {
+      "id": "indeed",
+      "name": "Indeed",
+      "packs": "all",
+      "countries": ["United States"],
+      "url": "https://www.indeed.com/jobs",
+      "keyword": "q",
+      "remoteLocation": { "l": "Remote" },
+      "recent": { "fromage": "7" }
+    },
+    {
+      "id": "usajobs",
+      "name": "USAJobs",
+      "packs": "all",
+      "countries": ["United States"],
+      "url": "https://www.usajobs.gov/search/results/",
+      "keyword": "k"
+    }
+  ]
+}

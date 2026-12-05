@@ -1,0 +1,44 @@
+# Boards to check (search links)
+
+Some of the best boards for a field can't be read by job-hunter:
+
+- **LinkedIn, Indeed, Glassdoor** forbid automated access, so job-hunter never scrapes them
+  (`src/discovery/unscrapable.ts`).
+- **Many association career centers** (veterinary associations, for example) run on a hosted
+  platform behind a Cloudflare bot challenge that blocks every automated request, even
+  `robots.txt` and the sitemap (see #218). Getting past it would mean evading their protection, so
+  job-hunter doesn't try.
+
+Instead of reading these boards, job-hunter **links** to them. It builds a search URL for each
+board with the user's filters filled in, and the user's own browser opens it. **job-hunter never
+sends a request to these boards**, not even to check a link.
+
+## Where it shows
+
+- **Dashboard:** Companies → **Boards to check**. Pick a keyword (your role keywords are offered)
+  and the remote filter; each board's link says which filters it applied and when you last opened
+  it. The same card lists directory companies that only post on those boards.
+- **CLI:** `job-hunter boards [-k <keyword>] [--remote | --no-remote]`. A scan ends with a pointer
+  to it.
+- **API:** `GET /api/search-links?keyword=&remote=`, `POST /api/search-links/:id/opened`
+  (see [api.md](api.md)).
+
+## Filters
+
+From the user's profile and settings: the keyword (first role keyword unless overridden), the
+remote-only setting, and the home country. Each board only gets the filters it supports, and the
+link lists them (`keyword`, `remote`, `location`, `last week`), so an unsupported filter never
+breaks a link. Boards limited to one country (Indeed's US site, USAJobs) only show for users in
+that country, or with no country set.
+
+## The list
+
+`src/discovery/sources/data/search-links.json`. Each board has an `id`, `name`, `packs` (`"all"`
+or field-pack ids, shown only when one of them is active), optional `countries`, the search `url`,
+and the parameter names it uses: `keyword`, `location`, `remote` (parameters for a remote filter),
+`remoteLocation` (for boards that take "Remote" as a location instead), and `recent` (posted in the
+last week).
+
+To add a board, run a search on it in a browser with each filter you want, copy the URL, and map
+its parameters into an entry. Test the generated link in a browser before submitting. Field-pack
+boards should serve the whole field, not one region or employer.
