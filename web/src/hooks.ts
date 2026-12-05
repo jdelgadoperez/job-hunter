@@ -71,6 +71,26 @@ export function useMatchAction() {
   });
 }
 
+export function useJobBoardFeeds() {
+  return useQuery({ queryKey: ["job-board-feeds"], queryFn: api.getJobBoardFeeds });
+}
+
+export function useAddJobBoardFeed() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ url, name }: { url: string; name?: string }) => api.addJobBoardFeed(url, name),
+    onSuccess: (feeds) => qc.setQueryData(["job-board-feeds"], feeds),
+  });
+}
+
+export function useRemoveJobBoardFeed() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (url: string) => api.removeJobBoardFeed(url),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["job-board-feeds"] }),
+  });
+}
+
 export function useCompanies() {
   return useQuery({ queryKey: ["companies"], queryFn: api.getCompanies });
 }

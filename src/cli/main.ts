@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultJtDbPath, importJtDatabase } from "@app/applications/import-jt";
 import type { DiscoverDeps } from "@app/discovery/discover";
+import { resolveBoardFeeds } from "@app/discovery/feed/board-feed-settings";
 import { resolvePostingFeed } from "@app/discovery/feed/resolve-feed";
 import type { ScanScope } from "@app/discovery/scan-store";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
@@ -38,6 +39,9 @@ import { startServer } from "@app/server/serve";
 import { Repository } from "@app/storage/repository";
 import { runAppCommand } from "./app-commands";
 import {
+  feedsAdd,
+  feedsList,
+  feedsRemove,
   formatScorePlan,
   type Logger,
   listMatches,
@@ -132,6 +136,7 @@ export async function runScanCommand(
         profile,
         scorer,
         ...(feed ? { feed } : {}),
+        boardFeeds: resolveBoardFeeds(repo, fetcher),
         scope: scanScope,
         ...(freshnessHours !== undefined ? { freshnessHours } : {}),
         // Live status so a scan is never silent: directory read, per-company, scoring.
@@ -343,6 +348,15 @@ export async function main(): Promise<void> {
         break;
       case "track-remove":
         trackRemove(repo, command.url, log);
+        break;
+      case "feeds-add":
+        if (!feedsAdd(repo, command.url, command.name, log)) process.exitCode = 1;
+        break;
+      case "feeds-list":
+        feedsList(repo, log);
+        break;
+      case "feeds-remove":
+        feedsRemove(repo, command.url, log);
         break;
       case "profile":
         await runProfile(

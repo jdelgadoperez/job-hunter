@@ -404,3 +404,25 @@ describe("hasVerboseFlag", () => {
     expect(hasVerboseFlag(["scan"])).toBe(false);
   });
 });
+
+describe("parseCli feeds", () => {
+  it("parses add (with a name), list and remove", () => {
+    expect(parseCli(["feeds", "add", "https://x.test/rss", "--name", "X"])).toEqual({
+      kind: "feeds-add",
+      url: "https://x.test/rss",
+      name: "X",
+    });
+    expect(parseCli(["feeds", "list"])).toEqual({ kind: "feeds-list" });
+    expect(parseCli(["feeds", "remove", "https://x.test/rss"])).toEqual({
+      kind: "feeds-remove",
+      url: "https://x.test/rss",
+    });
+  });
+
+  it("asks for a URL or a known subcommand", () => {
+    expect(parseCli(["feeds", "add"])).toMatchObject({ kind: "help", error: expect.any(String) });
+    expect(parseCli(["feeds", "remove"])).toMatchObject({ kind: "help" });
+    expect(parseCli(["feeds", "nope"])).toMatchObject({ kind: "help" });
+    expect(parseCli(["feeds", "add", "https://x.test", "--bogus"])).toMatchObject({ kind: "help" });
+  });
+});

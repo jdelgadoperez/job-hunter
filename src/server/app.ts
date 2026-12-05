@@ -6,6 +6,11 @@ import {
   type NewApplication,
 } from "@app/applications/model";
 import { ApplicationError } from "@app/applications/store";
+import {
+  addBoardFeed,
+  listBoardFeeds,
+  removeBoardFeed,
+} from "@app/discovery/feed/board-feed-settings";
 import { scanMethod } from "@app/discovery/scan-method";
 import { isUnscrapableHost } from "@app/discovery/unscrapable";
 import { isPackMode } from "@app/domain/field-packs";
@@ -171,6 +176,31 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   registerApplicationRoutes(app, repo);
+
+  // Job-board RSS/Atom feeds the user added (read on local scans only).
+  app.get("/api/job-board-feeds", (c) => c.json(listBoardFeeds(repo)));
+
+  app.post("/api/job-board-feeds", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { url?: unknown; name?: unknown } | null;
+    if (typeof body?.url !== "string") {
+      return c.json({ error: 'expected { "url": string, "name"?: string }' }, 400);
+    }
+    try {
+      const feeds = addBoardFeed(repo, {
+        url: body.url,
+        ...(typeof body.name === "string" ? { name: body.name } : {}),
+      });
+      return c.json(feeds, 201);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+
+  app.delete("/api/job-board-feeds", (c) => {
+    const url = c.req.query("url");
+    if (!url) return c.json({ error: "expected ?url=" }, 400);
+    return c.json({ removed: removeBoardFeed(repo, url) });
+  });
 
   app.get("/api/companies", (c) => c.json(repo.listTrackedCompanies()));
 

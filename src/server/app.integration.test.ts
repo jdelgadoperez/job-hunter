@@ -391,6 +391,49 @@ describe("companies", () => {
   });
 });
 
+describe("job-board feeds", () => {
+  const post = (body: unknown) =>
+    makeApp().request("/api/job-board-feeds", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("starts empty", async () => {
+    expect(await json(await makeApp().request("/api/job-board-feeds"))).toEqual([]);
+  });
+
+  it("adds a feed (201) and lists it", async () => {
+    const res = await post({ url: " https://board.example/jobs.rss ", name: "Example board" });
+    expect(res.status).toBe(201);
+    expect(await json(res)).toEqual([
+      { url: "https://board.example/jobs.rss", name: "Example board" },
+    ]);
+    expect(await json(await makeApp().request("/api/job-board-feeds"))).toHaveLength(1);
+  });
+
+  it("rejects a missing or non-http URL with 400", async () => {
+    expect((await post({})).status).toBe(400);
+    const res = await post({ url: "ftp://board.example/jobs.rss" });
+    expect(res.status).toBe(400);
+    expect(await json<{ error: string }>(res)).toEqual({
+      error: expect.stringContaining("http"),
+    });
+  });
+
+  it("removes a feed by URL", async () => {
+    await post({ url: "https://board.example/jobs.rss" });
+    const del = (url: string) =>
+      makeApp().request(`/api/job-board-feeds?url=${encodeURIComponent(url)}`, {
+        method: "DELETE",
+      });
+    expect(await json(await del("https://board.example/jobs.rss"))).toEqual({ removed: true });
+    expect(await json(await del("https://board.example/jobs.rss"))).toEqual({ removed: false });
+    const missing = await makeApp().request("/api/job-board-feeds", { method: "DELETE" });
+    expect(missing.status).toBe(400);
+  });
+});
+
 describe("GET /api/companies/needs-attention", () => {
   it("returns the needs-attention list", async () => {
     // listNeedsAttention's default threshold is 5 consecutive failures, so record 5 scans' worth
