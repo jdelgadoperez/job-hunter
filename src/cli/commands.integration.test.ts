@@ -12,6 +12,7 @@ import { FakeResumeAiClient } from "@app/profile/resume-ai";
 import { Repository } from "@app/storage/repository";
 import { describe, expect, it } from "vitest";
 import {
+  boardsList,
   listMatches,
   runProfile,
   runScan,
@@ -118,6 +119,22 @@ describe("track commands", () => {
     expect(out.lines[1]).toContain("https://acme.com/careers");
     expect(out.lines[2]).toContain("Removed");
     expect(out.lines[3]).toContain("No tracked companies");
+    repo.close();
+  });
+});
+
+describe("boardsList", () => {
+  it("prints a search link per board with the filters it applied", () => {
+    const repo = newRepo();
+    const out = capture();
+    boardsList(repo, { keyword: "vet tech", remote: true }, out.log);
+    expect(out.lines[0]).toContain('"vet tech", remote');
+    const linkedin = out.lines.find((l) => l.includes("LinkedIn"));
+    expect(linkedin).toContain("keyword, remote");
+    expect(linkedin).toContain("linkedin.com/jobs/search/");
+    const plain = capture();
+    boardsList(repo, {}, plain.log);
+    expect(plain.lines[0]).toContain("no keyword");
     repo.close();
   });
 });

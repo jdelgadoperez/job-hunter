@@ -24,6 +24,8 @@ How the app behaves today.
   wired up, and how to add a new one.
 - [job-board-feeds.md](job-board-feeds.md): RSS/Atom feeds from niche job boards that users add
   themselves, and the research behind them.
+- [boards-to-check.md](boards-to-check.md): search links, with the user's filters filled in, for
+  boards job-hunter can't read (LinkedIn, Indeed, association career centers).
 
 ## Hosted backend (optional, experimental)
 
