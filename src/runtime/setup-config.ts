@@ -1,6 +1,7 @@
 import skillAdditions from "@app/domain/data/skill-additions.json";
 import { ANTHROPIC_KEY_SETTING } from "@app/matching/settings-keys";
 import { buildProfile } from "@app/profile/build-profile";
+import { resumeDictionary, withoutOffPackUnknowns } from "@app/profile/resume-dictionary";
 import type { Repository } from "@app/storage/repository";
 
 export type SetupAnswers = {
@@ -67,16 +68,21 @@ export function applyConfig(repo: Repository, answers: SetupAnswers): SetupResul
   let profileSkills: number | null = null;
   const resumeText = answers.resumeText?.trim();
   if (resumeText) {
-    const dictionary = repo.getSkillDictionary();
+    const { dictionary, aliases, isKnown, suggestPacks } = resumeDictionary(repo);
     // Role keywords and categories aren't in the resume: keep whatever the user already set.
     const current = repo.getLatestProfile();
-    const profile = buildProfile({
+    const built = buildProfile({
       resumeText,
-      dictionary: dictionary.length > 0 ? dictionary : undefined,
-      aliases: repo.getSkillAliasMap(),
+      dictionary,
+      aliases,
       roleKeywords: current?.roleKeywords,
       categories: current?.categories,
     });
+    const suggestions = suggestPacks(resumeText);
+    const profile = withoutOffPackUnknowns(
+      suggestions.length > 0 ? { ...built, fieldPackSuggestions: suggestions } : built,
+      isKnown,
+    );
     repo.saveProfile(profile);
     profileSkills = profile.skills.length;
   }

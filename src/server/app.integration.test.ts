@@ -727,6 +727,40 @@ describe("PUT /api/profile/skills", () => {
   });
 });
 
+describe("field packs", () => {
+  const put = (app: ReturnType<typeof makeApp>, id: string, body: unknown) =>
+    app.request(`/api/field-packs/${id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("lists packs and sets a mode", async () => {
+    repo.seedSkills([
+      { name: "typescript", category: "engineering" },
+      { name: "venipuncture", category: "veterinary" },
+    ]);
+    const app = makeApp();
+    type Status = { id: string; mode: string; reason: string };
+    const list = await json<Status[]>(await app.request("/api/field-packs"));
+    expect(list.find((s) => s.id === "veterinary")).toMatchObject({ mode: "auto", reason: "off" });
+
+    const res = await put(app, "veterinary", { mode: "include" });
+    expect(res.status).toBe(200);
+    expect((await json<Status[]>(res)).find((s) => s.id === "veterinary")).toMatchObject({
+      mode: "include",
+      reason: "included",
+    });
+  });
+
+  it("rejects a bad mode (400) and an unknown pack (404)", async () => {
+    const app = makeApp();
+    expect((await put(app, "engineering", { mode: "on" })).status).toBe(400);
+    expect((await put(app, "engineering", null)).status).toBe(400);
+    expect((await put(app, "nope", { mode: "include" })).status).toBe(404);
+  });
+});
+
 describe("skill dictionary CRUD", () => {
   it("lists, adds (201, normalized), and removes dictionary skills", async () => {
     const app = makeApp();

@@ -44,6 +44,11 @@ words that appear in most postings' boilerplate ("growth", "pricing", "retention
 one-word aliases that engineers write too ("roadmap", "prioritization", "experiments"): an alias
 like that can give a non-PM profile a product skill area and lift PM postings in its results.
 
+Version 4 adds the opt-in veterinary pack (credentials such as CVT/RVT/LVT, the VTNE, clinical and
+practice-software skills). Opt-in packs stay out of the parser's dictionary until the user includes
+them, and a resume with enough of their skills gets a suggestion instead. See
+[field-packs.md](field-packs.md).
+
 ## Claude pass (optional)
 
 Settings → **Resume parsing** → *Keywords + Claude* stores `resumeParser = "ai"`. With that set and

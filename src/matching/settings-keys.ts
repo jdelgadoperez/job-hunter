@@ -12,3 +12,5 @@ export const HOME_COUNTRY_SETTING = "homeCountry";
 export const SCAN_FRESHNESS_SETTING = "scanFreshnessHours";
 /** How resumes are parsed: "keywords" (default, offline) or "ai" (keywords + one Claude call). */
 export const RESUME_PARSER_SETTING = "resumeParser";
+/** Field-pack modes: a JSON object of pack id → "include" | "exclude" (absent = auto). */
+export const FIELD_PACKS_SETTING = "fieldPacks";

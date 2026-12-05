@@ -14,6 +14,16 @@ export type SkillProfile = {
   parsedWith?: ResumeParser;
   categories: string[];
   yearsExperience?: number;
+  /**
+   * Opt-in field packs the last uploaded resume has enough skills for, with the skills it found
+   * (they're off, so the parser didn't add them). Turning a pack on adds these skills.
+   */
+  fieldPackSuggestions?: { pack: string; skills: string[] }[];
+  /**
+   * Fields the user excluded (field-pack labels). Never stored: set only on the copy of the
+   * profile the Claude prompts receive (see `profileForPrompts`).
+   */
+  excludedFields?: string[];
 };
 
 export type JobPosting = {
