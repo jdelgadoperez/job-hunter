@@ -1,11 +1,13 @@
 import { ExternalLink } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Card, CardHeader, ErrorNote, Loading } from "../components/ui";
 import { formatCount, formatRelativeTime } from "../format";
 import { useManualReviewCompanies, useMarkSearchLinkOpened, useSearchLinks } from "../hooks";
 
 /** Directory companies shown before "Show all". */
 const COMPANY_CAP = 8;
+/** Wait this long after the last keystroke before rebuilding the links. */
+const KEYWORD_DEBOUNCE_MS = 300;
 
 const byName = (
   a: { name?: string; careersUrl: string },
@@ -23,8 +25,13 @@ const byName = (
 export function BoardsToCheck() {
   const [keyword, setKeyword] = useState<string | undefined>(undefined);
   const [remote, setRemote] = useState<boolean | undefined>(undefined);
+  const [query, setQuery] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(keyword), KEYWORD_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [keyword]);
   const links = useSearchLinks({
-    ...(keyword !== undefined ? { keyword } : {}),
+    ...(query !== undefined ? { keyword: query } : {}),
     ...(remote !== undefined ? { remote } : {}),
   });
   const opened = useMarkSearchLinkOpened();
@@ -94,6 +101,10 @@ export function BoardsToCheck() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => opened.mutate(link.id)}
+                  // A middle-click opens a new tab without a click event.
+                  onAuxClick={(e) => {
+                    if (e.button === 1) opened.mutate(link.id);
+                  }}
                   className="flex flex-none items-center gap-1 text-muted hover:text-fg"
                 >
                   search <ExternalLink size={13} aria-hidden="true" />

@@ -208,7 +208,7 @@ export const COMMANDS: CommandHelp[] = [
     invocation: "boards [-k, --keyword <text>] [--remote | --no-remote]",
     summary: "Print search links for boards job-hunter can't read",
     details:
-      "Boards like LinkedIn and Indeed (and field-specific ones for your active field packs) don't let job-hunter read them. This prints a search link for each, with your keyword, location and remote preference filled in, to open in your browser. job-hunter never requests these boards.",
+      "Boards like LinkedIn, Indeed and USAJobs don't let job-hunter read them (field packs can add their own). This prints a search link for each, with your keyword, location and remote preference filled in, to open in your browser. job-hunter never requests these boards.",
     options: [
       ["-k, --keyword <text>", "Search for this instead of your first role keyword."],
       ["--remote / --no-remote", "Override your remote-only setting."],

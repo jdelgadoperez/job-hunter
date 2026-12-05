@@ -415,6 +415,7 @@ describe("parseCli boards", () => {
     });
     expect(parseCli(["boards", "--no-remote"])).toEqual({ kind: "boards", remote: false });
     expect(parseCli(["boards", "extra"])).toMatchObject({ kind: "help" });
+    expect(parseCli(["boards", "--remote", "--no-remote"])).toMatchObject({ kind: "help" });
   });
 });
 

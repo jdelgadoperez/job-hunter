@@ -237,6 +237,9 @@ export function parseCli(argv: string[]): Command {
       });
       if (!parsed.ok) return { kind: "help", error: parsed.error };
       const { values } = parsed.value;
+      if (values.remote && values["no-remote"]) {
+        return { kind: "help", error: "use either --remote or --no-remote, not both" };
+      }
       return {
         kind: "boards",
         ...(values.keyword !== undefined ? { keyword: values.keyword } : {}),

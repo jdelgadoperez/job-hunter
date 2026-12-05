@@ -32,7 +32,8 @@ describe("searchLinksView", () => {
       remote: false,
     });
     expect(view).toMatchObject({ keywords: [], keyword: "analyst", remote: false });
-    const blank = searchLinksView(settings({}), undefined, { keyword: "  " });
-    expect(blank.keyword).toBe("");
+    const cleared = searchLinksView(settings({}), profile, { keyword: "  " });
+    expect(cleared.keyword).toBe("");
+    expect(cleared.links.every((l) => !l.applied.includes("keyword"))).toBe(true);
   });
 });

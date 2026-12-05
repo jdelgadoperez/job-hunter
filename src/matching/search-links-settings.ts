@@ -23,7 +23,8 @@ export function searchLinksView(
   overrides: { keyword?: string; remote?: boolean } = {},
 ): SearchLinksView {
   const keywords = profile?.roleKeywords ?? [];
-  const keyword = overrides.keyword?.trim() || keywords[0] || "";
+  // An explicit keyword wins, even an empty one (the user cleared the box: search without one).
+  const keyword = overrides.keyword !== undefined ? overrides.keyword.trim() : (keywords[0] ?? "");
   const remote = resolveRemoteOnly(settings, overrides.remote);
   const modes = parsePackModes(settings.getSetting(FIELD_PACKS_SETTING));
   const activePacks = new Set(

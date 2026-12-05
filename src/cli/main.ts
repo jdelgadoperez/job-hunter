@@ -173,7 +173,7 @@ export async function runScanCommand(
     // URL stays clean for terminal link detection.
     if (scanLog.path) diagnostics.diag(style.dim(`Run log: ${scanLog.path}`));
     diagnostics.diag(
-      style.dim("Boards job-hunter can't read: `job-hunter boards` prints searches to open."),
+      style.dim("More places to look: run job-hunter boards for searches to open in your browser."),
     );
     diagnostics.diag("If this helped: https://ko-fi.com/jessdp");
   } catch (error) {
