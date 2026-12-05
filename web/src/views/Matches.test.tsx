@@ -527,7 +527,7 @@ describe("Matches licenses", () => {
               skills: [],
               roleKeywords: [],
               categories: [],
-              credentials: [{ name: "CVT", jurisdictions: ["Florida"] }],
+              credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
             }
           : new URL(url, "http://localhost").searchParams.get("hideUnlicensed")
             ? []

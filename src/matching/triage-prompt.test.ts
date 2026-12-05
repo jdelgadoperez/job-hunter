@@ -18,6 +18,12 @@ describe("buildTriagePrompt", () => {
     expect(system).toContain("Licenses: CPA (Ohio)");
   });
 
+  it("lists fields to ignore only when the user excluded some", () => {
+    expect(buildTriagePrompt(profile, []).system).not.toContain("Fields to ignore");
+    const { system } = buildTriagePrompt({ ...profile, excludedFields: ["Sales"] }, []);
+    expect(system).toContain("Fields to ignore: Sales");
+  });
+
   it("puts the profile in the cacheable system prefix", () => {
     const { system } = buildTriagePrompt(profile, []);
     for (const skill of profile.skills) {

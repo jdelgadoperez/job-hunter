@@ -28,6 +28,7 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 | `PUT /api/profile/credentials` | replace the profile's licenses: `{ "credentials": [{ "name": "RN", "jurisdictions": ["Texas", "compact"] }] }` ([licenses.md](licenses.md)) |
 | `PUT /api/profile/role-keywords` | replace the profile's role (title) keywords |
 | `GET\|POST /api/skills` · `DELETE /api/skills/:name` | the skill dictionary |
+| `GET /api/field-packs` · `PUT /api/field-packs/:id` | the dictionary grouped by field, with each field's mode (`auto` / `include` / `exclude`) and whether it counts; PUT `{ "mode": … }` returns the updated list ([field-packs.md](field-packs.md)) |
 | `GET\|POST /api/skills/aliases` · `DELETE /api/skills/aliases/:alias` | other spellings of dictionary skills (`{ "alias": "k8s", "skill": "kubernetes" }`) |
 | `GET\|PUT /api/settings` | settings (secret keys are write-only) |
 

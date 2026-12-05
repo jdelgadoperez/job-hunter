@@ -224,7 +224,7 @@ export function normalizeCredentials(input: unknown): Credential[] {
   return [...out].map(([name, held]) => ({ name, jurisdictions: [...held] }));
 }
 
-/** "CVT (Florida); RN (Florida, Multistate compact)" for the Claude prompts. */
+/** "CVT (Ohio); RN (Ohio, Multistate compact)" for the Claude prompts. */
 export function formatCredentials(credentials: Credential[]): string {
   return credentials
     .map((c) => (c.jurisdictions.length > 0 ? `${c.name} (${c.jurisdictions.join(", ")})` : c.name))

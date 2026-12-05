@@ -698,15 +698,15 @@ describe("licenses", () => {
       roleKeywords: [],
       categories: [],
       suggestedCredentials: [
-        { name: "CVT", jurisdictions: ["Florida"] },
+        { name: "CVT", jurisdictions: ["Ohio"] },
         { name: "RN", jurisdictions: [] },
       ],
     });
-    const res = await putCredentials(makeApp(), [{ name: "CVT", jurisdictions: ["fl"] }]);
+    const res = await putCredentials(makeApp(), [{ name: "CVT", jurisdictions: ["oh"] }]);
     expect(res.status).toBe(200);
     expect(await json(res)).toMatchObject({
       skills: ["go"],
-      credentials: [{ name: "CVT", jurisdictions: ["Florida"] }],
+      credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
       suggestedCredentials: [{ name: "RN", jurisdictions: [] }],
     });
   });
@@ -725,11 +725,11 @@ describe("licenses", () => {
       skills: ["go"],
       roleKeywords: [],
       categories: [],
-      credentials: [{ name: "CVT", jurisdictions: ["Florida"] }],
+      credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
     });
     for (const [id, state] of [
       ["ca", "California"],
-      ["fl", "Florida"],
+      ["oh", "Ohio"],
     ] as const) {
       repo.savePosting({
         id,
@@ -747,10 +747,44 @@ describe("licenses", () => {
     const all = await json<Item[]>(await app.request("/api/matches"));
     expect(Object.fromEntries(all.map((m) => [m.posting.id, m.license?.status]))).toEqual({
       ca: "unmet",
-      fl: "met",
+      oh: "met",
     });
     const shown = await json<Item[]>(await app.request("/api/matches?hideUnlicensed=true"));
-    expect(shown.map((m) => m.posting.id)).toEqual(["fl"]);
+    expect(shown.map((m) => m.posting.id)).toEqual(["oh"]);
+  });
+});
+
+describe("field packs", () => {
+  const put = (app: ReturnType<typeof makeApp>, id: string, body: unknown) =>
+    app.request(`/api/field-packs/${id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("lists packs and sets a mode", async () => {
+    repo.seedSkills([
+      { name: "typescript", category: "engineering" },
+      { name: "venipuncture", category: "veterinary" },
+    ]);
+    const app = makeApp();
+    type Status = { id: string; mode: string; reason: string };
+    const list = await json<Status[]>(await app.request("/api/field-packs"));
+    expect(list.find((s) => s.id === "veterinary")).toMatchObject({ mode: "auto", reason: "off" });
+
+    const res = await put(app, "veterinary", { mode: "include" });
+    expect(res.status).toBe(200);
+    expect((await json<Status[]>(res)).find((s) => s.id === "veterinary")).toMatchObject({
+      mode: "include",
+      reason: "included",
+    });
+  });
+
+  it("rejects a bad mode (400) and an unknown pack (404)", async () => {
+    const app = makeApp();
+    expect((await put(app, "engineering", { mode: "on" })).status).toBe(400);
+    expect((await put(app, "engineering", null)).status).toBe(400);
+    expect((await put(app, "nope", { mode: "include" })).status).toBe(404);
   });
 });
 

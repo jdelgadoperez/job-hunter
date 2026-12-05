@@ -45,7 +45,7 @@ describe("extractLicenseRequirement", () => {
   });
 
   it.each([
-    "We are a remote-first company with offices in Florida and Texas.",
+    "We are a remote-first company with offices in Ohio and Texas.",
     "Acme is licensed by the New York Department of Financial Services.",
     "We're licensed in California and 40 other states as a lender.",
     "Must be licensed in good standing.",
@@ -61,7 +61,7 @@ describe("extractLicenseRequirement", () => {
 });
 
 describe("licenseStatus", () => {
-  const fl = [{ name: "CVT", jurisdictions: ["Florida"] }];
+  const oh = [{ name: "CVT", jurisdictions: ["Ohio"] }];
   const req = (jurisdictions: string[], extra = {}) => ({
     jurisdictions,
     anyJurisdiction: false,
@@ -77,8 +77,8 @@ describe("licenseStatus", () => {
   });
 
   it("is met by a matching jurisdiction, any-state, or a compact license", () => {
-    expect(licenseStatus(req(["California", "Florida"]), fl)).toBe("met");
-    expect(licenseStatus(req([], { anyJurisdiction: true }), fl)).toBe("met");
+    expect(licenseStatus(req(["California", "Ohio"]), oh)).toBe("met");
+    expect(licenseStatus(req([], { anyJurisdiction: true }), oh)).toBe("met");
     expect(
       licenseStatus(req(["Texas"], { compact: true }), [
         { name: "RN", jurisdictions: ["Multistate compact"] },
@@ -87,11 +87,11 @@ describe("licenseStatus", () => {
   });
 
   it("is unmet when a named jurisdiction isn't held", () => {
-    expect(licenseStatus(req(["California"]), fl)).toBe("unmet");
+    expect(licenseStatus(req(["California"]), oh)).toBe("unmet");
   });
 
   it("doesn't flag a compact-only requirement", () => {
-    expect(licenseStatus(req([], { compact: true }), fl)).toBe("unknown");
+    expect(licenseStatus(req([], { compact: true }), oh)).toBe("unknown");
   });
 });
 
@@ -114,12 +114,12 @@ describe("describeRequirement", () => {
 describe("suggestCredentials", () => {
   it("finds credentials with the jurisdictions on the same line", () => {
     const resume = [
-      "Certified Veterinary Technician (CVT), State of Florida",
+      "Certified Veterinary Technician (CVT), State of Ohio",
       "RN, multistate compact license; Georgia",
       "Led the pe team", // short all-caps names only match in caps
     ].join("\n");
     expect(suggestCredentials(resume)).toEqual([
-      { name: "CVT", jurisdictions: ["Florida"] },
+      { name: "CVT", jurisdictions: ["Ohio"] },
       { name: "RN", jurisdictions: ["Georgia", "Multistate compact"] },
     ]);
   });
@@ -140,12 +140,12 @@ describe("normalizeCredentials", () => {
   it("normalizes names and jurisdictions and merges duplicates", () => {
     expect(
       normalizeCredentials([
-        { name: " CVT ", jurisdictions: ["fl", "US-FL"] },
+        { name: " CVT ", jurisdictions: ["oh", "US-OH"] },
         { name: "CVT", jurisdictions: ["Georgia"] },
         { name: "RN", jurisdictions: ["compact", "CA-ON"] },
       ]),
     ).toEqual([
-      { name: "CVT", jurisdictions: ["Florida", "Georgia"] },
+      { name: "CVT", jurisdictions: ["Ohio", "Georgia"] },
       { name: "RN", jurisdictions: ["Multistate compact", "Ontario"] },
     ]);
   });
@@ -164,9 +164,9 @@ describe("formatCredentials", () => {
   it("formats for prompts", () => {
     expect(
       formatCredentials([
-        { name: "CVT", jurisdictions: ["Florida"] },
+        { name: "CVT", jurisdictions: ["Ohio"] },
         { name: "CPA", jurisdictions: [] },
       ]),
-    ).toBe("CVT (Florida); CPA");
+    ).toBe("CVT (Ohio); CPA");
   });
 });

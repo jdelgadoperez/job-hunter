@@ -2,6 +2,7 @@ import { style } from "@app/cli/style";
 import { formatScoreProgress, type ScoreProgressEvent } from "@app/domain/score-progress";
 import type { Warning } from "@app/domain/types";
 import { createAbortingScorer } from "@app/matching/aborting-scorer";
+import { profileForPrompts } from "@app/matching/field-pack-settings";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import { DEFAULT_TRIAGE_BATCH_SIZE, LlmTriager } from "@app/matching/llm-triager";
 import { formatUsageSummary, UsageAccumulator } from "@app/matching/llm-usage";
@@ -78,7 +79,7 @@ async function runDeepScore(
 
   const outcome = await runScoreRun({
     repo,
-    profile,
+    profile: profileForPrompts(repo, profile),
     triager,
     scorer,
     options: {

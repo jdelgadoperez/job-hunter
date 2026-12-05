@@ -14,6 +14,8 @@ How the app behaves today.
   aliases, the Skills-section harvest, and the optional Claude pass).
 - [licenses.md](licenses.md): the user's professional licenses, reading license requirements from
   postings, and flagging roles the user isn't licensed for.
+- [field-packs.md](field-packs.md): the dictionary grouped by field; include, exclude and opt-in
+  specialist packs, and how to add one.
 - [re-scan-behavior.md](re-scan-behavior.md): what a re-scan does to companies and postings
   (incremental scans, expiry, revival, directory diffing).
 - [prompt-caching.md](prompt-caching.md): how the `score` step's Anthropic calls are cached, and the

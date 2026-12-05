@@ -18,6 +18,10 @@ against the full job description and adds a short rationale. Skip step 2 and you
 In a licensed field? List your licenses on the Skills page, and roles that ask for a license in a
 state or province you haven't listed are tagged, with an option to hide them.
 
+It isn't only for engineers. The skill dictionary is grouped into fields (engineering, product,
+design, sales, customer success, healthcare, and more), and on the Skills page you can include or
+exclude whole fields. Specialist fields, such as veterinary medicine, stay off until you turn them on.
+
 You drive it from a local **web dashboard** (light and dark themes), where you upload your resume,
 run scans, deep-score with Claude, browse ranked matches, and track the jobs you've applied to. A
 full **command-line tool** does the same against the same database, for scripting and automation.

@@ -9,7 +9,7 @@ teaching, real estate, insurance) and US states, DC, Canadian provinces and terr
 
 `SkillProfile.credentials` is a list of `{ name, jurisdictions }`. Names are free text ("CVT",
 "RN"); jurisdictions are canonical full names from `src/domain/jurisdictions.ts`, or
-`Multistate compact`. Input accepts names, `US-FL`/`CA-ON` codes, bare US codes and "compact"
+`Multistate compact`. Input accepts names, `US-OH`/`CA-ON` codes, bare US codes and "compact"
 (`normalizeCredentials`); anything else is a 400.
 
 - **Resume suggestions:** `buildProfile` calls `suggestCredentials`, which looks for the credentials

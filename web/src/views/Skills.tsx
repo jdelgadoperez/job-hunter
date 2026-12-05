@@ -1,14 +1,25 @@
 import { X } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import type { Credential } from "../api";
-import { Button, Card, CardHeader, Empty, ErrorNote, Loading, PageHeader } from "../components/ui";
+import type { Credential, FieldPack, PackMode } from "../api";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Empty,
+  ErrorNote,
+  Loading,
+  PageHeader,
+  Pill,
+} from "../components/ui";
 import { formatCount } from "../format";
 import {
   useAddSkill,
   useAddSkillAlias,
+  useFieldPacks,
   useProfile,
   useRemoveSkill,
   useRemoveSkillAlias,
+  useSetFieldPackMode,
   useSkillAliases,
   useSkills,
   useUpdateCredentials,
@@ -76,16 +87,21 @@ function SuggestionChip({
 function ProfileSkills() {
   const profile = useProfile();
   const dict = useSkills();
+  const packs = useFieldPacks();
   const update = useUpdateProfileSkills();
   const addSkill = useAddSkill();
   const [draft, setDraft] = useState("");
 
   const skills = profile.data?.skills ?? [];
 
-  // Dictionary terms not already on the profile, offered as type-ahead suggestions.
+  // Dictionary terms not already on the profile, offered as type-ahead suggestions. Terms in a
+  // field that's off are left out: they wouldn't match any posting.
   const onProfile = new Set(skills);
   const known = new Set((dict.data ?? []).map((s) => s.name));
-  const suggestions = [...known].filter((name) => !onProfile.has(name));
+  const inactive = new Set((packs.data ?? []).filter((p) => !p.active).map((p) => p.id));
+  const suggestions = (dict.data ?? [])
+    .filter((s) => !onProfile.has(s.name) && !inactive.has(s.category))
+    .map((s) => s.name);
   // Skills-section items the dictionary didn't know at upload time and still doesn't.
   const unknown = (profile.data?.unknownSkills ?? []).filter(
     (u) => !known.has(u.name) && !onProfile.has(u.name),
@@ -390,6 +406,114 @@ function Licenses() {
   );
 }
 
+/** Why a pack does or doesn't count, in a few words. */
+function packStatusText(pack: FieldPack): string {
+  switch (pack.reason) {
+    case "inferred":
+      return `One of your areas (${formatCount(pack.profileSkillCount)} of your skills)`;
+    case "available":
+      return "Not one of your areas yet";
+    case "off":
+      return "Off until you include it";
+    case "included":
+      return "Always one of your areas";
+    case "excluded":
+      return "Ignored when parsing and scoring";
+  }
+}
+
+const PACK_TONES = {
+  inferred: "positive",
+  included: "accent",
+  excluded: "negative",
+  available: "neutral",
+  off: "neutral",
+} as const;
+
+function FieldPacks() {
+  const packs = useFieldPacks();
+  const profile = useProfile();
+  const setMode = useSetFieldPackMode();
+
+  // Packs worth listing: ones with skills, plus any the user set (an empty pack they included).
+  const shown = (packs.data ?? []).filter((p) => p.skillCount > 0 || p.mode !== "auto");
+  const labels = new Map((packs.data ?? []).map((p) => [p.id, p.label]));
+  const suggestions = (profile.data?.fieldPackSuggestions ?? []).filter(
+    (s) => packs.data?.find((p) => p.id === s.pack)?.mode === "auto",
+  );
+
+  return (
+    <Card>
+      <CardHeader title="Fields" />
+      <p className="mt-1 text-sm text-muted">
+        The dictionary is grouped by field. On Auto, a field counts once your skills include two of
+        its terms. Include a field to always count it, or exclude one so its terms never match your
+        resume or a posting. Specialist fields stay off until you include them. Changes apply on the
+        next scan.
+      </p>
+
+      {packs.isPending ? (
+        <Loading />
+      ) : packs.isError ? (
+        <ErrorNote error={packs.error} />
+      ) : (
+        <>
+          {suggestions.map((s) => (
+            <div
+              key={s.pack}
+              className="mt-4 flex flex-wrap items-center gap-2 rounded-md bg-subtle p-3 text-sm"
+            >
+              <span className="flex-1 text-fg">
+                Your resume mentions {s.skills.length} {labels.get(s.pack) ?? s.pack} skills (
+                {s.skills.join(", ")}).
+              </span>
+              <Button
+                type="button"
+                className="h-7 px-2.5"
+                onClick={() => setMode.mutate({ id: s.pack, mode: "include" })}
+                disabled={setMode.isPending}
+              >
+                Include {labels.get(s.pack) ?? s.pack}
+              </Button>
+            </div>
+          ))}
+          {shown.length === 0 ? (
+            <Empty>The skill dictionary is empty.</Empty>
+          ) : (
+            <ul className="mt-4 divide-y divide-border">
+              {shown.map((pack) => (
+                <li key={pack.id} className="flex items-center gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-fg">{pack.label}</p>
+                    <p className="text-xs text-faint">
+                      {formatCount(pack.skillCount)} skills · {packStatusText(pack)}
+                    </p>
+                  </div>
+                  {pack.area ? <Pill tone={PACK_TONES[pack.reason]}>counts</Pill> : null}
+                  <select
+                    value={pack.mode}
+                    aria-label={`${pack.label} field`}
+                    onChange={(e) =>
+                      setMode.mutate({ id: pack.id, mode: e.target.value as PackMode })
+                    }
+                    disabled={setMode.isPending}
+                    className="select mt-0 w-28"
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="include">Include</option>
+                    <option value="exclude">Exclude</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
+          {setMode.isError ? <ErrorNote error={setMode.error} /> : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
 function Dictionary() {
   const dict = useSkills();
   const addSkill = useAddSkill();
@@ -598,6 +722,7 @@ export function Skills() {
           <Licenses />
         </div>
         <div className="space-y-4">
+          <FieldPacks />
           <Dictionary />
           <Aliases />
         </div>

@@ -28,6 +28,9 @@ function serializeProfile(profile: SkillProfile): string {
   if (profile.credentials && profile.credentials.length > 0) {
     lines.push(`Licenses: ${formatCredentials(profile.credentials)}`);
   }
+  if (profile.excludedFields && profile.excludedFields.length > 0) {
+    lines.push(`Fields to ignore: ${profile.excludedFields.join(", ")}`);
+  }
   if (profile.yearsExperience !== undefined) {
     lines.push(`Years of experience: ${profile.yearsExperience}`);
   }
