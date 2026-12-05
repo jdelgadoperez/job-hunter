@@ -29,7 +29,7 @@
 - `src/server/serve-shutdown.test.ts` — NEW (tests the pure `registerServerShutdown`).
 - `src/cli/main.ts` — MODIFY: `runScanCommand` lifts the renderer to a local, gains a `signals` param, registers the exit-130 handler, deregisters in a `finally`.
 - `src/cli/main.test.ts` — MODIFY: scan-shutdown tests.
-- `_reports/audit/cli-best-practices-2026-07-10.md` — MODIFY: mark 1.8 shipped (C1).
+- `docs/reports/cli-best-practices-2026-07-10.md` — MODIFY: mark 1.8 shipped (C1).
 
 ## Interfaces (locked signatures used across tasks)
 
@@ -494,7 +494,7 @@ git commit -m "feat(cli): dispose the scan browser and exit 130 on SIGINT/SIGTER
 ### Task 4: Audit report + full CI-gate verification
 
 **Files:**
-- Modify: `_reports/audit/cli-best-practices-2026-07-10.md`
+- Modify: `docs/reports/cli-best-practices-2026-07-10.md`
 
 - [ ] **Step 1: Mark 1.8 shipped**
 
@@ -525,7 +525,7 @@ Run each; STOP and report BLOCKED on any failure (a `npm run lint:fix` + re-`lin
 - [ ] **Step 3: Commit**
 
 ```bash
-git add _reports/audit/cli-best-practices-2026-07-10.md
+git add docs/reports/cli-best-practices-2026-07-10.md
 git commit -m "docs(cli): record C1 signal-handling in the audit report"
 ```
 

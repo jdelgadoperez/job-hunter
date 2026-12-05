@@ -41,7 +41,7 @@
 - `src/cli/commands.ts` — `listMatches` gains a json path; progress/warnings route through the diagnostic sink. (Modify)
 - `src/cli/main.ts` — build the diagnostics sink from parsed flags/env; thread it into list/scan/score; `score` json path. (Modify)
 - `src/cli/help.ts` — document `--json` and `--verbose`. (Modify)
-- `_reports/audit/cli-best-practices-2026-07-10.md` — update statuses. (Modify)
+- `docs/reports/cli-best-practices-2026-07-10.md` — update statuses. (Modify)
 
 ## Interfaces (locked signatures used across tasks)
 
@@ -723,7 +723,7 @@ git commit -m "feat(cli): seed debug logging and document --json/--verbose"
 ### Task 7: Update audit report + full CI-gate verification
 
 **Files:**
-- Modify: `_reports/audit/cli-best-practices-2026-07-10.md`
+- Modify: `docs/reports/cli-best-practices-2026-07-10.md`
 
 - [ ] **Step 1: Mark shipped gaps**
 
@@ -748,7 +748,7 @@ Do NOT run `serve`.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add _reports/audit/cli-best-practices-2026-07-10.md
+git add docs/reports/cli-best-practices-2026-07-10.md
 git commit -m "docs(cli): record PR B output/observability fixes in the audit report"
 ```
 

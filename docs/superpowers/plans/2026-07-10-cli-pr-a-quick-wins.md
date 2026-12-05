@@ -30,7 +30,7 @@
 - `src/cli/help.ts` — document aliases in the affected commands' `options`/`invocation`. (Modify)
 - `src/cli/service.test.ts` — add the 10.1 regression test (file exists; append).
 - `.github/ISSUE_TEMPLATE/bug_report.md` — NEW: bug report template.
-- `_reports/audit/cli-best-practices-2026-07-10.md` — update gap table statuses at the end. (Modify)
+- `docs/reports/cli-best-practices-2026-07-10.md` — update gap table statuses at the end. (Modify)
 
 ---
 
@@ -388,7 +388,7 @@ git commit -m "test(cli): lock in service argument-injection invariants"
 ### Task 5: Update the audit report + final verification
 
 **Files:**
-- Modify: `_reports/audit/cli-best-practices-2026-07-10.md`
+- Modify: `docs/reports/cli-best-practices-2026-07-10.md`
 
 - [ ] **Step 1: Mark shipped gaps in the audit report**
 
@@ -411,7 +411,7 @@ Run: `npm run cli -- score --help` — confirms `-l, --limit` documented.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add _reports/audit/cli-best-practices-2026-07-10.md
+git add docs/reports/cli-best-practices-2026-07-10.md
 git commit -m "docs(cli): record PR A best-practice fixes in the audit report"
 ```
 
