@@ -43,6 +43,13 @@ serves a public posting feed.
 - [advisor-tool-scoring-exploration.md](advisor-tool-scoring-exploration.md): evaluated and rejected
   the advisor tool for deep-scoring.
 
+## Reports
+
+- [reports/cli-best-practices-2026-07-10.md](reports/cli-best-practices-2026-07-10.md): CLI audit
+  against the Node.js CLI best-practices rubric, with what shipped and what's still open.
+- [reports/nodejs-cli-checklist-rubric.md](reports/nodejs-cli-checklist-rubric.md): the rubric the
+  audit was scored against.
+
 ## Design history
 
 - [superpowers/specs/](superpowers/specs/): design specs for each feature, dated.

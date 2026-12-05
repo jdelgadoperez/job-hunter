@@ -4,7 +4,7 @@ Date: 2026-07-11
 Status: Approved (design)
 Rubric: https://github.com/lirantal/nodejs-cli-apps-best-practices — practice **1.8** (graceful shutdown)
 Parent design: `docs/superpowers/specs/2026-07-10-cli-best-practices-hardening-design.md` (PR C section)
-Audit report: `_reports/audit/cli-best-practices-2026-07-10.md`
+Audit report: `docs/reports/cli-best-practices-2026-07-10.md`
 
 ## Context
 
@@ -211,7 +211,7 @@ completion).
 - `src/cli/main.ts` — MODIFY: `runScanCommand` lifts the renderer to a local, gains a `signals`
   param, registers the exit-130 handler, and deregisters in a `finally`.
 - Relevant test files — MODIFY/ADD per "Testing".
-- `_reports/audit/cli-best-practices-2026-07-10.md` — MODIFY: mark 1.8 as shipped in C1.
+- `docs/reports/cli-best-practices-2026-07-10.md` — MODIFY: mark 1.8 as shipped in C1.
 
 ## Success criteria
 
