@@ -10,7 +10,7 @@ import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-play
 import { formatProgress } from "@app/domain/scan-progress";
 import type { Warning } from "@app/domain/types";
 import { createAbortingScorer } from "@app/matching/aborting-scorer";
-import { profileForPrompts } from "@app/matching/field-pack-settings";
+import { fieldPackAreas, profileForPrompts } from "@app/matching/field-pack-settings";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import { DEFAULT_TRIAGE_BATCH_SIZE, LlmTriager } from "@app/matching/llm-triager";
 import { formatUsageSummary, UsageAccumulator } from "@app/matching/llm-usage";
@@ -136,8 +136,11 @@ export async function runScanCommand(
         profile,
         scorer,
         ...(feed ? { feed } : {}),
-        // The user's own job-board feeds plus their active field packs' multi-company feeds.
-        boardFeeds: resolveScanFeeds(repo, fetcher, { hybrid: Boolean(feed) }),
+        // The user's own job-board feeds plus their field-pack areas' multi-company feeds.
+        boardFeeds: resolveScanFeeds(repo, fetcher, {
+          packAreas: fieldPackAreas(repo),
+          hybrid: Boolean(feed),
+        }),
         scope: scanScope,
         ...(freshnessHours !== undefined ? { freshnessHours } : {}),
         // Live status so a scan is never silent: directory read, per-company, scoring.

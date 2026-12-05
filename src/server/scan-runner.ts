@@ -6,6 +6,7 @@ import { resolveShareUrl } from "@app/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-playwright";
 import { formatProgress } from "@app/domain/scan-progress";
 import type { Warning } from "@app/domain/types";
+import { fieldPackAreas } from "@app/matching/field-pack-settings";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import { resolveScanFreshnessHours, settingsWithEnvKey } from "@app/matching/resolve-settings";
 import { HttpFetcher } from "@app/net/fetcher";
@@ -40,8 +41,11 @@ export function createScanRunner(repo: Repository) {
             profile,
             scorer,
             ...(feed ? { feed } : {}),
-            // The user's own job-board feeds plus their active field packs' multi-company feeds.
-            boardFeeds: resolveScanFeeds(repo, fetcher, { hybrid: Boolean(feed) }),
+            // The user's own job-board feeds plus their field-pack areas' multi-company feeds.
+            boardFeeds: resolveScanFeeds(repo, fetcher, {
+              packAreas: fieldPackAreas(repo),
+              hybrid: Boolean(feed),
+            }),
             scope,
             // An incremental scan skips companies re-crawled within the freshness window; a full scan
             // re-crawls everything, so the window doesn't apply.

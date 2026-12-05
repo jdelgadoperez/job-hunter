@@ -6,17 +6,18 @@ import {
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
 import { JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
-import { isInactivePackFeedPosting } from "@app/discovery/feed/pack-feeds";
+import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
-import { parsePackModes } from "@app/domain/field-packs";
+import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-packs";
 import { normalizeCareersUrl } from "@app/domain/normalize";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting, Scorer, SkillProfile, Warning } from "@app/domain/types";
 import { detectLiveness } from "@app/freshness/detect-liveness";
 import { fetchLivenessSignalsForBoard } from "@app/freshness/fetch-liveness";
+import { fieldPackAreas } from "@app/matching/field-pack-settings";
 import { parseCountry } from "@app/matching/location-filter";
 import { resolveHomeCountry } from "@app/matching/resolve-settings";
 import type { ScoreOutcome } from "@app/matching/score-run";
@@ -201,6 +202,11 @@ export type SourcingDeps = {
    * of them actually recovered this run (see `SourcingOutcome.recoveredFromFeed`).
    */
   needsAttention?: CompanyRef[];
+  /**
+   * The user's field-pack areas (`fieldPackAreas`). A hybrid scan keeps shared-feed postings from
+   * pack job feeds only for these packs. Absent: every pack active in the user's settings.
+   */
+  packAreas?: ReadonlySet<string>;
 };
 
 /** Result of a sourcing run: the postings + companies seen, the directory diff, and expiry count. */
@@ -253,6 +259,7 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
         onProgress,
         deps.companyIdFilter,
         deps.needsAttention,
+        deps.packAreas,
       )
     : await sourceFromFullCrawl(discoverDeps, onProgress);
   const { companies, recoveredFromFeed, truncated } = sourced;
@@ -338,8 +345,9 @@ async function withBoardFeeds(
   results.forEach((result, i) => {
     for (const posting of result.postings) if (!byId.has(posting.id)) byId.set(posting.id, posting);
     warnings.push(...result.warnings);
-    // A feed that read nothing and warned failed to load (an empty feed has no warning).
-    if (result.postings.length === 0 && result.warnings.length > 0) {
+    // A feed that warned failed to load, at least in part (a paged feed can fail after page 1),
+    // so it may have missed some of its roles. An empty feed has no warning.
+    if (result.warnings.length > 0) {
       failedFeedSources.add(boardFeeds[i]?.source ?? JOB_BOARD_FEED_SOURCE);
     }
   });
@@ -396,15 +404,16 @@ async function sourceFromFeedAndTracked(
   onProgress?: (event: ScanProgressEvent) => void,
   companyIdFilter?: Set<string>,
   needsAttention?: CompanyRef[],
+  packAreas?: ReadonlySet<string>,
 ): Promise<SourceResult> {
   const feedResult = await feed.fetch();
-  // The shared feed carries every field pack's job feeds (Jobicy, USAJobs); drop postings from
-  // packs the user hasn't turned on, as a local scan would. Pack *employers* aren't filtered: their
-  // other roles (an engineer at a pet insurer) still matter to users outside the pack, and scoring
-  // already ranks roles from a field the user doesn't work in low.
-  const modes = parsePackModes(discoverDeps.settings.getSetting(FIELD_PACKS_SETTING));
+  // The shared feed carries every field pack's job feeds (Jobicy, USAJobs); keep only the user's
+  // packs, as a local scan would. Pack *employers* aren't filtered: their other roles (an engineer
+  // at a pet insurer) still matter to users outside the pack, and scoring already ranks roles from
+  // a field the user doesn't work in low.
+  const packs = packAreas ?? activePacks(discoverDeps.settings);
   const feedPostings = feedResult.postings.filter((p) => {
-    if (isInactivePackFeedPosting(p, modes)) return false;
+    if (isOtherPackFeedPosting(p, packs)) return false;
     return companyIdFilter ? p.companyId !== undefined && companyIdFilter.has(p.companyId) : true;
   });
   const sources = personalOnly(discoverDeps.sources ?? LEAD_SOURCES);
@@ -425,6 +434,12 @@ async function sourceFromFeedAndTracked(
     warnings: [...feedResult.warnings, ...local.warnings],
     ...(recoveredFromFeed ? { recoveredFromFeed } : {}),
   };
+}
+
+/** Packs active in the user's settings (core packs unless excluded, opt-in packs once included). */
+function activePacks(settings: DiscoverDeps["settings"]): Set<string> {
+  const modes = parsePackModes(settings.getSetting(FIELD_PACKS_SETTING));
+  return new Set(FIELD_PACKS.filter((pack) => isPackActive(pack.id, modes)).map((pack) => pack.id));
 }
 
 /**
@@ -458,6 +473,7 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
     ...(deps.freshnessHours !== undefined ? { freshnessHours: deps.freshnessHours } : {}),
     onProgress,
     ...(companyIdFilter ? { companyIdFilter, needsAttention } : {}),
+    packAreas: fieldPackAreas(repo),
   });
 
   onProgress?.({ kind: "scoring", total: sourced.postings.length });

@@ -1,9 +1,9 @@
-import { FIELD_PACKS, parsePackModes } from "@app/domain/field-packs";
+import { FIELD_PACKS } from "@app/domain/field-packs";
 import type { JobPosting } from "@app/domain/types";
 import { FakeFetcher } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import {
-  isInactivePackFeedPosting,
+  isOtherPackFeedPosting,
   PACK_FEEDS,
   type PackFeedList,
   packOfFeedSource,
@@ -12,9 +12,6 @@ import {
 } from "./pack-feeds";
 
 const fetcher = new FakeFetcher({});
-const settings = (fieldPacks?: string) => ({
-  getSetting: (key: string) => (key === "fieldPacks" ? fieldPacks : undefined),
-});
 const list: PackFeedList = {
   version: 1,
   jobicy: { engineering: { industry: ["engineering"] }, veterinary: { tag: ["veterinary"] } },
@@ -24,46 +21,34 @@ const sources = (feeds: { source?: string }[]) => feeds.map((f) => f.source);
 const credentials = { apiKey: "k", email: "dev@example.com" };
 
 describe("resolvePackFeeds", () => {
-  it("builds active packs' Jobicy feeds; USAJobs only with credentials", () => {
-    expect(
-      sources(resolvePackFeeds({ scope: "active", settings: settings(), fetcher, list })),
-    ).toEqual(["jobicy:engineering"]);
-    const withVet = resolvePackFeeds({
-      scope: "active",
-      settings: settings(JSON.stringify({ veterinary: "include", engineering: "exclude" })),
+  it("builds the given packs' Jobicy feeds; USAJobs only with credentials", () => {
+    const engineering = new Set(["engineering"]);
+    expect(sources(resolvePackFeeds({ packs: engineering, fetcher, list }))).toEqual([
+      "jobicy:engineering",
+    ]);
+    const vet = resolvePackFeeds({
+      packs: new Set(["veterinary"]),
       fetcher,
       usaJobs: credentials,
       list,
     });
-    expect(sources(withVet)).toEqual(["jobicy:veterinary", "usajobs:veterinary"]);
+    expect(sources(vet)).toEqual(["jobicy:veterinary", "usajobs:veterinary"]);
   });
 
   it("builds every pack for the hosted scanner, and skips Jobicy in hybrid scans", () => {
-    const all = resolvePackFeeds({
-      scope: "all",
-      settings: settings(),
-      fetcher,
-      usaJobs: credentials,
-      list,
-    });
+    const all = resolvePackFeeds({ packs: "all", fetcher, usaJobs: credentials, list });
     expect(sources(all)).toEqual([
       "jobicy:engineering",
       "jobicy:veterinary",
       "usajobs:engineering",
       "usajobs:veterinary",
     ]);
-    const hybrid = resolvePackFeeds({
-      scope: "active",
-      settings: settings(),
-      fetcher,
-      hybrid: true,
-      list,
-    });
+    const hybrid = resolvePackFeeds({ packs: "all", fetcher, hybrid: true, list });
     expect(hybrid).toEqual([]);
   });
 });
 
-describe("packOfFeedSource / isInactivePackFeedPosting", () => {
+describe("packOfFeedSource / isOtherPackFeedPosting", () => {
   const posting = (source: string) => ({ source }) as JobPosting;
 
   it("reads the pack from a pack-feed source only", () => {
@@ -74,11 +59,11 @@ describe("packOfFeedSource / isInactivePackFeedPosting", () => {
     expect(packOfFeedSource("jobicy:")).toBeUndefined();
   });
 
-  it("flags postings from inactive packs", () => {
-    const modes = parsePackModes(undefined);
-    expect(isInactivePackFeedPosting(posting("jobicy:veterinary"), modes)).toBe(true);
-    expect(isInactivePackFeedPosting(posting("jobicy:engineering"), modes)).toBe(false);
-    expect(isInactivePackFeedPosting(posting("greenhouse"), modes)).toBe(false);
+  it("flags pack-feed postings from packs outside the set", () => {
+    const packs = new Set(["engineering"]);
+    expect(isOtherPackFeedPosting(posting("jobicy:veterinary"), packs)).toBe(true);
+    expect(isOtherPackFeedPosting(posting("jobicy:engineering"), packs)).toBe(false);
+    expect(isOtherPackFeedPosting(posting("greenhouse"), packs)).toBe(false);
   });
 });
 

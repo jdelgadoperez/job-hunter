@@ -98,12 +98,15 @@ Packs also pull roles from multi-company job APIs, mapped per pack in
 Where they run:
 
 - **Hosted scanner:** every pack's feeds (Jobicy always, USAJobs when the worker has a key).
-- **Local full scan:** only active packs' feeds.
-- **Hybrid scan:** Jobicy comes from the shared feed, filtered to active packs; USAJobs is also read
-  locally when the user set a key.
+- **Local full scan:** only the feeds of the user's areas: packs they included, or whose skills
+  their profile has (the "Your area" packs in Settings). A broad feed for a field they don't work
+  in would only add roles that score low.
+- **Hybrid scan:** Jobicy comes from the shared feed, filtered to the user's areas; USAJobs is also
+  read locally when the user set a key.
 
-A feed that fails to load keeps its own earlier postings alive for that scan instead of expiring
-them. A role listed under two packs is kept once, under the first pack in the file.
+A feed that fails to load, even partway through its pages, keeps its own earlier postings alive for
+that scan instead of expiring them. A role listed under two packs is kept once, under the first
+pack in the file, so a hybrid user who has only the second pack won't see it.
 
 Not included: Himalayas (its API terms forbid passing jobs on through feeds, which the hosted feed
 does) and Arbeitnow (EU-only, and commercial use needs a paid agreement).

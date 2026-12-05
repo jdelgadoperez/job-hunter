@@ -194,6 +194,14 @@ describe("runSourcing — job-board feeds", () => {
       boardFeeds: [
         failing("jobicy:veterinary"),
         failing("usajobs:legal"),
+        // Failed after its first page: some roles may be missing, so it counts as failed too.
+        Object.assign(
+          new FakePostingFeed({
+            postings: [boardPosting("p1")],
+            warnings: [{ source: "jobicy:engineering", message: "page 2: HTTP 500" }],
+          }),
+          { source: "jobicy:engineering" },
+        ),
         {
           source: "jobicy:data",
           fetch: async () => {
@@ -203,7 +211,12 @@ describe("runSourcing — job-board feeds", () => {
         new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
       ],
     });
-    expect(seen.sort()).toEqual(["jobicy:data", "jobicy:veterinary", "usajobs:legal"]);
+    expect(seen.sort()).toEqual([
+      "jobicy:data",
+      "jobicy:engineering",
+      "jobicy:veterinary",
+      "usajobs:legal",
+    ]);
   });
 
   it("skips board feeds on a scoped retry", async () => {
@@ -264,10 +277,11 @@ describe("runSourcing", () => {
       fetchedAt: new Date("2026-06-26T00:00:00Z"),
       ...(careersUrl ? { companyId: makeCompanyId(careersUrl) } : {}),
     });
-    const run = async (fieldPacks?: string) => {
+    const run = async (fieldPacks?: string, packAreas?: ReadonlySet<string>) => {
       const { store } = fakeStore();
       const outcome = await runSourcing({
         repo: store,
+        ...(packAreas ? { packAreas } : {}),
         feed: new FakePostingFeed({
           postings: [
             posting("vet", vetUrl),
@@ -289,6 +303,14 @@ describe("runSourcing", () => {
     // Pack employers' postings are kept whatever the packs: scoring ranks them.
     expect(await run()).toEqual(["bare", "eng-feed", "other", "vet"]);
     expect(await run(JSON.stringify({ veterinary: "include", engineering: "exclude" }))).toEqual([
+      "bare",
+      "other",
+      "vet",
+      "vet-feed",
+    ]);
+
+    // With the user's areas known, only those packs' feed postings are kept.
+    expect(await run(undefined, new Set(["veterinary"]))).toEqual([
       "bare",
       "other",
       "vet",

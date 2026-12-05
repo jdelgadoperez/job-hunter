@@ -75,12 +75,12 @@ anti-bot and against ToS — keep those on the `unscrapable` list). Each is a ne
 | **The Muse** | `https://api-v2.themuse.com/jobs` | Works keyless (500 req/hour); an optional key raises it to 3600. Companies + listings, paginated. **✅ shipped** (`themuse.ts`, personal/local-only). |
 | **Remotive** | `https://remotive.com/api/remote-jobs` | Free, no auth; remote roles with company name + URL. **✅ shipped** (`remotive.ts`). |
 | **RemoteOK** | `https://remoteok.com/api` | Free JSON; first element is metadata. Attribution required. |
-| **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Free, no auth; EU-heavy. |
-| **Jobicy** | `https://jobicy.com/api/v2/remote-jobs` | Free remote-jobs API. |
-| **Himalayas** | `https://himalayas.app/jobs/api` | Free remote-jobs API. |
+| **Arbeitnow** | `https://www.arbeitnow.com/api/job-board-api` | Free, no auth; EU-heavy. Commercial use needs a paid agreement, so not used. |
+| **Jobicy** | `https://jobicy.com/api/jobs` | Free remote-jobs API, cursor-paged, last 7 days. **✅ shipped** as a field-pack job feed (`feed/jobicy.ts`, see `field-packs.md`). |
+| **Himalayas** | `https://himalayas.app/jobs/api` | Free remote-jobs API. Its terms forbid passing jobs on through feeds, which the hosted feed does, so not used. |
 | **Hacker News "Who is Hiring"** | Algolia HN API (`https://hn.algolia.com/api/v1/...`) | Monthly threads; comments are dense with direct careers/ATS links — needs link extraction. |
 | **Adzuna** | `https://api.adzuna.com/v1/api/jobs/...` | Free tier, needs app id/key. |
-| **USAJobs** | `https://data.usajobs.gov/api/search` | US federal; free, needs a key + email header. |
+| **USAJobs** | `https://data.usajobs.gov/api/search` | US federal; free, needs a key + email header. **✅ shipped** as a field-pack job feed when a key is set (`feed/usajobs.ts`). |
 
 **Status / recommendation:** **The Muse** and **Remotive** are now shipped (the recommended starting
 pair — clean structured feeds). The next candidate is **HN "Who is Hiring"** — noisier, but it yields

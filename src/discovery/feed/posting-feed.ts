@@ -45,7 +45,10 @@ const FeedRows = z.array(FeedRow);
 
 const COLUMNS =
   "id,company,title,url,source,description,location,remote,country,company_id,posted_at,fetched_at";
+/** Rows per request: Supabase's default PostgREST max-rows, so a page is never cut short. */
 const DEFAULT_LIMIT = 1000;
+/** Pages read at most, a guard against a runaway loop (the feed holds ~10k live postings). */
+const MAX_PAGES = 100;
 
 /**
  * Reads the shared feed from Supabase's PostgREST endpoint over the public `postings` table, sending
@@ -55,24 +58,41 @@ const DEFAULT_LIMIT = 1000;
  */
 export class HttpPostingFeed implements PostingFeed {
   constructor(
-    private readonly opts: { fetcher: Fetcher; baseUrl: string; apiKey: string; limit?: number },
+    private readonly opts: {
+      fetcher: Fetcher;
+      baseUrl: string;
+      apiKey: string;
+      /** Rows per page. */
+      limit?: number;
+      maxPages?: number;
+    },
   ) {}
 
+  /**
+   * Every live posting, a page at a time (newest first, ties broken by id so pages don't overlap).
+   * A page that fails fails the whole read: a partial feed would look like the missing postings
+   * were gone.
+   */
   async fetch(): Promise<PostingFeedResult> {
     const base = this.opts.baseUrl.replace(/\/+$/, "");
     const limit = this.opts.limit ?? DEFAULT_LIMIT;
-    const url =
-      `${base}/rest/v1/postings?select=${COLUMNS}` +
-      `&expired_at=is.null&order=fetched_at.desc&limit=${limit}`;
-
-    const result = await fetchFeed(this.opts.fetcher, url, FeedRows, {
-      headers: { apikey: this.opts.apiKey, Authorization: `Bearer ${this.opts.apiKey}` },
-    });
-    if (!result.ok) {
-      return { postings: [], warnings: [{ source: SOURCE, message: result.warning }] };
+    const maxPages = this.opts.maxPages ?? MAX_PAGES;
+    const rows: z.infer<typeof FeedRows> = [];
+    for (let page = 0; page < maxPages; page += 1) {
+      const url =
+        `${base}/rest/v1/postings?select=${COLUMNS}` +
+        `&expired_at=is.null&order=fetched_at.desc,id.asc&limit=${limit}&offset=${page * limit}`;
+      const result = await fetchFeed(this.opts.fetcher, url, FeedRows, {
+        headers: { apikey: this.opts.apiKey, Authorization: `Bearer ${this.opts.apiKey}` },
+      });
+      if (!result.ok) {
+        return { postings: [], warnings: [{ source: SOURCE, message: result.warning }] };
+      }
+      rows.push(...result.data);
+      if (result.data.length < limit) break;
     }
 
-    const postings = result.data.map((r) =>
+    const postings = rows.map((r) =>
       rowToPosting({
         id: r.id,
         company: r.company,

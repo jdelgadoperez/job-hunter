@@ -1,7 +1,4 @@
-import { isPackActive, type PackModes, parsePackModes } from "@app/domain/field-packs";
 import type { JobPosting } from "@app/domain/types";
-import type { SettingsReader } from "@app/matching/resolve-settings";
-import { FIELD_PACKS_SETTING } from "@app/matching/settings-keys";
 import type { Fetcher } from "@app/net/fetcher";
 import feeds from "../sources/data/field-pack-feeds.json";
 import { JobicyFeed, type JobicyQuery } from "./jobicy";
@@ -47,9 +44,11 @@ export function usaJobsCredentials(
 }
 
 export type PackFeedOptions = {
-  /** `"active"`: packs active in the user's config (local scans). `"all"`: every pack (hosted). */
-  scope: "active" | "all";
-  settings: SettingsReader;
+  /**
+   * Which packs' feeds to read: the user's areas for a local scan (packs they included or whose
+   * skills their profile has, see `packStatuses`), or `"all"` for the hosted scanner.
+   */
+  packs: ReadonlySet<string> | "all";
   fetcher: Fetcher;
   /**
    * Hybrid scans already get Jobicy's postings for every pack from the shared feed, so they skip
@@ -64,12 +63,13 @@ export type PackFeedOptions = {
  * Multi-company job sources per field pack (`data/field-pack-feeds.json`): Jobicy's free remote-jobs
  * API by industry or keyword, and USAJobs by occupational series when a key is configured. Each feed
  * stamps `<provider>:<pack>` as the posting source so hybrid scans can filter the shared feed by the
- * user's packs (`isInactivePackFeedPosting`).
+ * user's packs (`isOtherPackFeedPosting`). Local scans read only the user's areas, not every active
+ * pack: a broad feed for a field they don't work in would only add roles that score low.
  */
 export function resolvePackFeeds(opts: PackFeedOptions): PostingFeed[] {
   const list = opts.list ?? PACK_FEEDS;
-  const modes = parsePackModes(opts.settings.getSetting(FIELD_PACKS_SETTING));
-  const wanted = (packId: string) => opts.scope === "all" || isPackActive(packId, modes);
+  const { packs } = opts;
+  const wanted = (packId: string) => packs === "all" || packs.has(packId);
   const result: PostingFeed[] = [];
   if (!opts.hybrid) {
     for (const [packId, query] of Object.entries(list.jobicy)) {
@@ -90,8 +90,8 @@ export function resolvePackFeeds(opts: PackFeedOptions): PostingFeed[] {
   return result;
 }
 
-/** Whether a shared-feed posting came from a pack feed for a pack the user hasn't turned on. */
-export function isInactivePackFeedPosting(posting: JobPosting, modes: PackModes): boolean {
+/** Whether a shared-feed posting came from a pack feed for a pack outside `packs`. */
+export function isOtherPackFeedPosting(posting: JobPosting, packs: ReadonlySet<string>): boolean {
   const packId = packOfFeedSource(posting.source);
-  return packId !== undefined && !isPackActive(packId, modes);
+  return packId !== undefined && !packs.has(packId);
 }

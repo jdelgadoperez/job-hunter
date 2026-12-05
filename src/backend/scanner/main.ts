@@ -79,8 +79,7 @@ async function main(): Promise<void> {
       store,
       // Every field pack's multi-company feeds; each user's scan keeps only their own packs.
       packFeeds: resolvePackFeeds({
-        scope: "all",
-        settings: envSettings,
+        packs: "all",
         fetcher,
         ...(usaJobs ? { usaJobs } : {}),
       }),

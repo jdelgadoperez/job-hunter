@@ -58,11 +58,11 @@ describe("UsaJobsFeed", () => {
     const { postings, warnings } = await feed.fetch();
 
     expect(warnings).toEqual([]);
+    expect(fetcher.calls).toHaveLength(1);
     expect(fetcher.calls[0]?.url).toBe(
-      "https://data.usajobs.gov/api/search?JobCategoryCode=0701%3B0704&ResultsPerPage=500",
+      "https://data.usajobs.gov/api/search?JobCategoryCode=0701%3B0704&ResultsPerPage=500&Page=1",
     );
     expect(fetcher.calls[0]?.init?.headers).toEqual({
-      Host: "data.usajobs.gov",
       "User-Agent": "dev@example.com",
       "Authorization-Key": "test-key",
     });
@@ -88,5 +88,53 @@ describe("UsaJobsFeed", () => {
       postings: [],
       warnings: [{ source: "usajobs:legal", message: "USAJobs: unexpected status 401" }],
     });
+  });
+
+  it("pages through large series up to the cap, keeping pages read before a failure", async () => {
+    const item = (n: number) => ({
+      MatchedObjectDescriptor: { PositionTitle: `Role ${n}`, PositionURI: `https://x.test/${n}` },
+    });
+    const full = Array.from({ length: 500 }, (_, i) => item(i));
+    const pages: Array<{ status: number; body: unknown }> = [
+      {
+        status: 200,
+        body: { SearchResult: { SearchResultItems: full, SearchResultCountAll: "1600" } },
+      },
+      {
+        status: 200,
+        body: { SearchResult: { SearchResultItems: full, SearchResultCountAll: 1600 } },
+      },
+      { status: 503, body: {} },
+    ];
+    const calls: string[] = [];
+    const fetcher: Fetcher = {
+      fetch: async (url) => {
+        calls.push(url);
+        const next = pages.shift() ?? { status: 404, body: {} };
+        return { statusCode: next.status, finalUrl: url, bodyText: JSON.stringify(next.body) };
+      },
+    };
+    const { postings, warnings } = await new UsaJobsFeed(
+      "usajobs:engineering",
+      ["2210"],
+      credentials,
+      fetcher,
+    ).fetch();
+    expect(calls.map((u) => new URL(u).searchParams.get("Page"))).toEqual(["1", "2", "3"]);
+    expect(postings).toHaveLength(1000);
+    expect(warnings).toEqual([
+      { source: "usajobs:engineering", message: "USAJobs: unexpected status 503" },
+    ]);
+
+    const capped: string[] = [];
+    const always: Fetcher = {
+      fetch: async (url) => {
+        capped.push(url);
+        const body = { SearchResult: { SearchResultItems: full, SearchResultCountAll: 9000 } };
+        return { statusCode: 200, finalUrl: url, bodyText: JSON.stringify(body) };
+      },
+    };
+    await new UsaJobsFeed("usajobs:engineering", ["2210"], credentials, always, 2).fetch();
+    expect(capped).toHaveLength(2);
   });
 });

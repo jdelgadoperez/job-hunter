@@ -94,19 +94,22 @@ export function resolveBoardFeeds(
 
 /**
  * Every posting feed a local scan reads: the user's own job-board feeds plus the multi-company
- * feeds of their active field packs (`resolvePackFeeds`).
+ * feeds of their field-pack areas (`resolvePackFeeds`).
  */
 export function resolveScanFeeds(
   settings: Pick<SettingsStore, "getSetting">,
   fetcher: Fetcher,
-  opts: { hybrid: boolean; env?: Record<string, string | undefined> },
+  opts: {
+    packAreas: ReadonlySet<string>;
+    hybrid: boolean;
+    env?: Record<string, string | undefined>;
+  },
 ): PostingFeed[] {
   const usaJobs = usaJobsCredentials(opts.env);
   return [
     ...resolveBoardFeeds(settings, fetcher),
     ...resolvePackFeeds({
-      scope: "active",
-      settings,
+      packs: opts.packAreas,
       fetcher,
       hybrid: opts.hybrid,
       ...(usaJobs ? { usaJobs } : {}),
