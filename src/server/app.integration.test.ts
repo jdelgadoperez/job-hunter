@@ -391,6 +391,49 @@ describe("companies", () => {
   });
 });
 
+describe("job-board feeds", () => {
+  const post = (body: unknown) =>
+    makeApp().request("/api/job-board-feeds", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("starts empty", async () => {
+    expect(await json(await makeApp().request("/api/job-board-feeds"))).toEqual([]);
+  });
+
+  it("adds a feed (201) and lists it", async () => {
+    const res = await post({ url: " https://board.example/jobs.rss ", name: "Example board" });
+    expect(res.status).toBe(201);
+    expect(await json(res)).toEqual([
+      { url: "https://board.example/jobs.rss", name: "Example board" },
+    ]);
+    expect(await json(await makeApp().request("/api/job-board-feeds"))).toHaveLength(1);
+  });
+
+  it("rejects a missing or non-http URL with 400", async () => {
+    expect((await post({})).status).toBe(400);
+    const res = await post({ url: "ftp://board.example/jobs.rss" });
+    expect(res.status).toBe(400);
+    expect(await json<{ error: string }>(res)).toEqual({
+      error: expect.stringContaining("http"),
+    });
+  });
+
+  it("removes a feed by URL", async () => {
+    await post({ url: "https://board.example/jobs.rss" });
+    const del = (url: string) =>
+      makeApp().request(`/api/job-board-feeds?url=${encodeURIComponent(url)}`, {
+        method: "DELETE",
+      });
+    expect(await json(await del("https://board.example/jobs.rss"))).toEqual({ removed: true });
+    expect(await json(await del("https://board.example/jobs.rss"))).toEqual({ removed: false });
+    const missing = await makeApp().request("/api/job-board-feeds", { method: "DELETE" });
+    expect(missing.status).toBe(400);
+  });
+});
+
 describe("GET /api/companies/needs-attention", () => {
   it("returns the needs-attention list", async () => {
     // listNeedsAttention's default threshold is 5 consecutive failures, so record 5 scans' worth
@@ -681,6 +724,110 @@ describe("PUT /api/profile/skills", () => {
       body: JSON.stringify({ skills: "nope" }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("licenses", () => {
+  const putCredentials = (app: ReturnType<typeof makeApp>, credentials: unknown) =>
+    app.request("/api/profile/credentials", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credentials }),
+    });
+
+  it("saves normalized credentials and drops confirmed suggestions", async () => {
+    repo.saveProfile({
+      skills: ["go"],
+      roleKeywords: [],
+      categories: [],
+      suggestedCredentials: [
+        { name: "CVT", jurisdictions: ["Ohio"] },
+        { name: "RN", jurisdictions: [] },
+      ],
+    });
+    const res = await putCredentials(makeApp(), [{ name: "CVT", jurisdictions: ["oh"] }]);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({
+      skills: ["go"],
+      credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
+      suggestedCredentials: [{ name: "RN", jurisdictions: [] }],
+    });
+  });
+
+  it("rejects an unknown jurisdiction, and a call before any profile exists", async () => {
+    const early = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Texas"] }]);
+    expect(early.status).toBe(400);
+    repo.saveProfile({ skills: [], roleKeywords: [], categories: [] });
+    const res = await putCredentials(makeApp(), [{ name: "RN", jurisdictions: ["Atlantis"] }]);
+    expect(res.status).toBe(400);
+    expect(await json(res)).toEqual({ error: "unknown jurisdiction: Atlantis" });
+  });
+
+  it("flags matches the user isn't licensed for, and hides them on request", async () => {
+    repo.saveProfile({
+      skills: ["go"],
+      roleKeywords: [],
+      categories: [],
+      credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
+    });
+    for (const [id, state] of [
+      ["ca", "California"],
+      ["oh", "Ohio"],
+    ] as const) {
+      repo.savePosting({
+        id,
+        company: "acme",
+        title: "Virtual Care Technician",
+        url: `https://example.test/${id}`,
+        source: "test",
+        description: `Must be licensed in ${state}.`,
+        fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      });
+      repo.saveMatchResult(id, { score: 80, matchedSkills: [], missingSkills: [] });
+    }
+    const app = makeApp();
+    type Item = { posting: { id: string }; license?: { status: string; description: string } };
+    const all = await json<Item[]>(await app.request("/api/matches"));
+    expect(Object.fromEntries(all.map((m) => [m.posting.id, m.license?.status]))).toEqual({
+      ca: "unmet",
+      oh: "met",
+    });
+    const shown = await json<Item[]>(await app.request("/api/matches?hideUnlicensed=true"));
+    expect(shown.map((m) => m.posting.id)).toEqual(["oh"]);
+  });
+});
+
+describe("field packs", () => {
+  const put = (app: ReturnType<typeof makeApp>, id: string, body: unknown) =>
+    app.request(`/api/field-packs/${id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("lists packs and sets a mode", async () => {
+    repo.seedSkills([
+      { name: "typescript", category: "engineering" },
+      { name: "venipuncture", category: "veterinary" },
+    ]);
+    const app = makeApp();
+    type Status = { id: string; mode: string; reason: string };
+    const list = await json<Status[]>(await app.request("/api/field-packs"));
+    expect(list.find((s) => s.id === "veterinary")).toMatchObject({ mode: "auto", reason: "off" });
+
+    const res = await put(app, "veterinary", { mode: "include" });
+    expect(res.status).toBe(200);
+    expect((await json<Status[]>(res)).find((s) => s.id === "veterinary")).toMatchObject({
+      mode: "include",
+      reason: "included",
+    });
+  });
+
+  it("rejects a bad mode (400) and an unknown pack (404)", async () => {
+    const app = makeApp();
+    expect((await put(app, "engineering", { mode: "on" })).status).toBe(400);
+    expect((await put(app, "engineering", null)).status).toBe(400);
+    expect((await put(app, "nope", { mode: "include" })).status).toBe(404);
   });
 });
 

@@ -41,6 +41,9 @@ export interface ScanStore {
    * these. Returns `[]` for a zero/negative window (skipping disabled → behaves like full). */
   listFreshCompanyUrls(freshnessHours: number): string[] | Promise<string[]>;
   markPostingExpired(postingId: string): boolean | Promise<boolean>;
+  /** Optional: count a source's open postings as seen this scan (it failed to load). Only local
+   *  stores need it: the hosted worker never reads user-added job-board feeds. */
+  markSourceSeen?(source: string, scanId: number): number | Promise<number>;
   expireStalePostings(scanId: number, staleAfter?: number): number | Promise<number>;
   finishScan(
     scanId: number,

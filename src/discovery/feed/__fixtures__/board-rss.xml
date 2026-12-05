@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:job="https://example.org/job">
+  <channel>
+    <title>Example Association Career Center</title>
+    <link>https://jobs.example.org/</link>
+    <item>
+      <title>Virtual Care Technician (Remote)</title>
+      <link>https://jobs.example.org/job/virtual-care-technician/123/</link>
+      <guid>https://jobs.example.org/job/virtual-care-technician/123/</guid>
+      <pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate>
+      <job:company>Example Pet Health</job:company>
+      <job:location>Remote, US</job:location>
+      <description><![CDATA[<p>Help pet owners by phone &amp; video.</p><ul><li>Triage</li><li>Client education</li></ul>]]></description>
+    </item>
+    <item>
+      <title>Claims Specialist &amp; Reviewer</title>
+      <link>/job/claims-specialist/456/</link>
+      <dc:creator>Example Insurance Co</dc:creator>
+      <description>&lt;p&gt;Review claims.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>No link, skipped</title>
+      <description>Missing a link.</description>
+    </item>
+    <item>
+      <title>Unsafe link, skipped</title>
+      <link>javascript:alert(1)</link>
+    </item>
+  </channel>
+</rss>

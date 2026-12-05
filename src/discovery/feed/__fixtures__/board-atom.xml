@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Board</title>
+  <entry>
+    <title type="html">Staff Accountant</title>
+    <link rel="self" href="https://board.example.com/api/jobs/9"/>
+    <link rel="alternate" href="https://board.example.com/jobs/9"/>
+    <updated>2026-11-30T12:00:00Z</updated>
+    <author><name>Example Firm LLP</name></author>
+    <summary>CPA preferred. Hybrid in Austin, Texas.</summary>
+  </entry>
+</feed>

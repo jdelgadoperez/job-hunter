@@ -19,6 +19,7 @@ function mockApi(roleKeywords: string[], suggestedRoleKeywords?: string[]) {
     vi.fn((url: string, init?: RequestInit) => {
       let body: unknown = profile;
       if (url.endsWith("/api/skills")) body = [];
+      if (url.endsWith("/api/field-packs")) body = [];
       if (url.endsWith("/api/profile/role-keywords") && init?.method === "PUT") {
         const sent = JSON.parse(String(init.body)) as { roleKeywords: string[] };
         puts.push(sent);
@@ -45,6 +46,107 @@ function renderSkills() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+const pack = (overrides: { id: string; label: string } & Record<string, unknown>) => ({
+  optIn: false,
+  mode: "auto",
+  active: true,
+  area: false,
+  reason: "available",
+  skillCount: 10,
+  profileSkillCount: 0,
+  ...overrides,
+});
+
+/** Serves field packs + a profile with a pack suggestion, and records each pack PUT. */
+function mockFieldPacks() {
+  const puts: { url: string; body: unknown }[] = [];
+  let packs = [
+    pack({
+      id: "engineering",
+      label: "Software engineering",
+      area: true,
+      reason: "inferred",
+      profileSkillCount: 4,
+    }),
+    pack({
+      id: "veterinary",
+      label: "Veterinary medicine",
+      optIn: true,
+      active: false,
+      reason: "off",
+    }),
+    pack({ id: "legal", label: "Legal", skillCount: 0 }),
+  ];
+  const profile = {
+    skills: ["typescript"],
+    roleKeywords: [],
+    categories: [],
+    fieldPackSuggestions: [{ pack: "veterinary", skills: ["venipuncture", "vtne"] }],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      let body: unknown = profile;
+      if (url.endsWith("/api/skills") || url.endsWith("/api/skills/aliases")) body = [];
+      if (url.endsWith("/api/field-packs")) body = packs;
+      if (url.includes("/api/field-packs/") && init?.method === "PUT") {
+        const sent = JSON.parse(String(init.body)) as { mode: string };
+        puts.push({ url, body: sent });
+        const id = url.split("/").at(-1);
+        packs = packs.map((p) => (p.id === id ? { ...p, mode: sent.mode } : p));
+        body = packs;
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        json: () => Promise.resolve(body),
+      });
+    }),
+  );
+  return puts;
+}
+
+describe("Skills fields", () => {
+  it("lists fields with skills and why each counts", async () => {
+    mockFieldPacks();
+    renderSkills();
+    expect(await screen.findByText("Software engineering")).toBeInTheDocument();
+    expect(screen.getByText(/One of your areas \(4 of your skills\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Off until you include it/)).toBeInTheDocument();
+    // An empty field the user hasn't touched isn't listed.
+    expect(screen.queryByText("Legal")).not.toBeInTheDocument();
+  });
+
+  it("changes a field's mode", async () => {
+    const puts = mockFieldPacks();
+    renderSkills();
+    await userEvent.selectOptions(
+      await screen.findByLabelText("Software engineering field"),
+      "exclude",
+    );
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({
+        url: "/api/field-packs/engineering",
+        body: { mode: "exclude" },
+      }),
+    );
+  });
+
+  it("offers to include a field the resume suggests", async () => {
+    const puts = mockFieldPacks();
+    renderSkills();
+    expect(await screen.findByText(/venipuncture, vtne/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Include Veterinary medicine" }));
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({
+        url: "/api/field-packs/veterinary",
+        body: { mode: "include" },
+      }),
+    );
+  });
 });
 
 describe("Skills role keywords", () => {
@@ -205,5 +307,60 @@ describe("Skills resume parser features", () => {
     await userEvent.type(screen.getByLabelText("Means skill"), "kubernetes");
     await userEvent.click(screen.getAllByRole("button", { name: "Add" }).at(-1) as HTMLElement);
     expect(await screen.findByText(/is not in the skill dictionary/)).toBeInTheDocument();
+  });
+});
+
+describe("Skills licenses", () => {
+  function mockLicenses() {
+    const puts: unknown[] = [];
+    let profile: Record<string, unknown> = {
+      skills: [],
+      roleKeywords: [],
+      categories: [],
+      suggestedCredentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        let body: unknown = profile;
+        if (url.endsWith("/api/skills") || url.endsWith("/api/skills/aliases")) body = [];
+        if (url.endsWith("/api/profile/credentials") && init?.method === "PUT") {
+          const sent = JSON.parse(String(init.body)) as { credentials: unknown };
+          puts.push(sent);
+          profile = { ...profile, credentials: sent.credentials, suggestedCredentials: undefined };
+          body = profile;
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () => Promise.resolve(body),
+        });
+      }),
+    );
+    return puts;
+  }
+
+  it("adds a suggested license from the resume", async () => {
+    const puts = mockLicenses();
+    renderSkills();
+    await userEvent.click(await screen.findByRole("button", { name: "Add license CVT (Ohio)" }));
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({ credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }] }),
+    );
+  });
+
+  it("adds a license with comma-separated places", async () => {
+    const puts = mockLicenses();
+    renderSkills();
+    await userEvent.type(await screen.findByLabelText("License name"), "RN");
+    await userEvent.type(screen.getByLabelText("Where the license is valid"), "Texas, compact");
+    const addButtons = screen.getAllByRole("button", { name: "Add" });
+    await userEvent.click(addButtons[2] as HTMLElement);
+    await waitFor(() =>
+      expect(puts.at(-1)).toEqual({
+        credentials: [{ name: "RN", jurisdictions: ["Texas", "compact"] }],
+      }),
+    );
   });
 });

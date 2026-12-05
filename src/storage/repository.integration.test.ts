@@ -510,6 +510,21 @@ describe("incremental scans — posting expiry", () => {
     expect(repo.expireStalePostings(laterFull)).toBe(1);
     repo.close();
   });
+
+  it("markSourceSeen holds off expiry for one source's open postings only", () => {
+    const repo = newRepo();
+    const s1 = repo.startScan();
+    repo.savePosting({ ...postingWith("board"), source: "job-board-feed" }, s1);
+    repo.savePosting(postingWith("other"), s1);
+    repo.savePosting({ ...postingWith("legacy"), source: "job-board-feed" }); // no scan id
+
+    finishedScan(repo);
+    const s3 = finishedScan(repo);
+    expect(repo.markSourceSeen("job-board-feed", s3)).toBe(1);
+    expect(repo.expireStalePostings(s3)).toBe(1); // only "other"
+    expect(repo.listLivePostingsNotSeen(s3).map((p) => p.id)).toEqual(["legacy"]);
+    repo.close();
+  });
 });
 
 describe("match actions — save / dismiss", () => {
@@ -642,6 +657,15 @@ describe("scorer tagging + listPostingsForScoring", () => {
 
     drop();
     repo.saveProfile({ skills: ["go", "rust"], roleKeywords: ["platform"], categories: [] });
+    expect(tag()).toBe("heuristic");
+
+    drop();
+    repo.saveProfile({
+      skills: ["go", "rust"],
+      roleKeywords: ["platform"],
+      categories: [],
+      credentials: [{ name: "PE", jurisdictions: ["Ohio"] }],
+    });
     expect(tag()).toBe("heuristic");
     repo.close();
   });

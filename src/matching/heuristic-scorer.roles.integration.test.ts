@@ -1,5 +1,6 @@
 import skillAdditions from "@app/domain/data/skill-additions.json";
 import skillSeed from "@app/domain/data/skill-seed.json";
+import { activeSkills, includedPacks, type PackModes, suggestPacks } from "@app/domain/field-packs";
 import { normalizeSkill } from "@app/domain/normalize";
 import type { JobPosting, SkillProfile } from "@app/domain/types";
 import { buildProfile } from "@app/profile/build-profile";
@@ -13,10 +14,17 @@ import { HeuristicScorer } from "./heuristic-scorer";
  * field's roles sensibly without moving another field's scores.
  */
 
-/** The shipped dictionary (seed + curated additions up to `version`), as the repository holds it. */
-function catalogUpTo(version: number) {
-  const skills = [...skillSeed.skills, ...skillAdditions.skills.filter((s) => s.since <= version)];
+/**
+ * The shipped dictionary (seed + curated additions up to `version`), as the repository holds it,
+ * limited to the field packs `modes` leaves on (opt-in packs are off by default).
+ */
+function catalogUpTo(version: number, modes: PackModes = {}) {
+  const all = [...skillSeed.skills, ...skillAdditions.skills.filter((s) => s.since <= version)];
+  const skills = activeSkills(all, modes);
   return {
+    modes,
+    allCategories: new Map(all.map((s) => [normalizeSkill(s.name), s.category])),
+    allNames: all.map((s) => s.name),
     dictionary: skills.map((s) => s.name),
     categories: new Map(skills.map((s) => [normalizeSkill(s.name), s.category])),
     aliases: new Map(
@@ -28,7 +36,12 @@ function catalogUpTo(version: number) {
 }
 
 function scorerFor(catalog: ReturnType<typeof catalogUpTo>): HeuristicScorer {
-  return new HeuristicScorer(catalog.dictionary, catalog.categories, catalog.aliases);
+  return new HeuristicScorer(
+    catalog.dictionary,
+    catalog.categories,
+    catalog.aliases,
+    includedPacks(catalog.modes),
+  );
 }
 
 function profileFrom(
@@ -165,6 +178,16 @@ describe("step 1 scoring for an engineer", () => {
 
   // ENG_RESUME deliberately uses words PMs use too (roadmap, prioritization, experiments, OKRs):
   // version 3 must not turn those into product skills for an engineer.
+  it("is unchanged by the veterinary pack (version 4) while it's off", () => {
+    const v3 = catalogUpTo(3);
+    const oldProfile = profileFrom(ENG_RESUME, keywords, v3);
+    const newProfile = profileFrom(ENG_RESUME, keywords, after);
+    expect(newProfile.skills).toEqual(oldProfile.skills);
+    const oldScores = ENG_POSTINGS.map((p) => scorerFor(v3).score(oldProfile, p).score);
+    const newScores = ENG_POSTINGS.map((p) => scorerFor(after).score(newProfile, p).score);
+    expect(newScores).toEqual(oldScores);
+  });
+
   it("is unchanged by the product-management dictionary additions (version 3)", () => {
     const oldProfile = profileFrom(ENG_RESUME, keywords, before);
     const newProfile = profileFrom(ENG_RESUME, keywords, after);
@@ -181,5 +204,104 @@ describe("step 1 scoring for an engineer", () => {
     expect(Math.min(backend ?? 0, platform ?? 0, fullStack ?? 0)).toBeGreaterThan(
       Math.max(pm ?? 0, sales ?? 0),
     );
+  });
+});
+
+describe("step 1 scoring with the veterinary pack off by default", () => {
+  it("leaves a product manager's profile and scores unchanged (version 3 → 4)", () => {
+    const v3 = catalogUpTo(3);
+    const v4 = catalogUpTo(4);
+    const keywords = suggestRoleKeywords(PM_RESUME);
+    const oldProfile = profileFrom(PM_RESUME, keywords, v3);
+    const newProfile = profileFrom(PM_RESUME, keywords, v4);
+    expect(newProfile.skills).toEqual(oldProfile.skills);
+    const postings = Object.values(PM_POSTINGS);
+    expect(postings.map((p) => scorerFor(v4).score(newProfile, p).score)).toEqual(
+      postings.map((p) => scorerFor(v3).score(oldProfile, p).score),
+    );
+  });
+});
+
+const VET_RESUME = `Riley Example, CVT
+## Experience
+### Credentialed Veterinary Technician — Example Animal Hospital (2016–present)
+- Anesthetic monitoring for surgical and dental procedures; dental prophylaxis
+- Venipuncture, IV catheter placement and fluid therapy; in-house diagnostics including hematology, cytology and urinalysis
+- Veterinary triage for walk-in emergencies; discharge instructions and medication counseling
+- Fear Free certified; low-stress handling and animal restraint for small animal and exotics patients
+- Kept patient records in ezyVet
+## Licenses and certifications
+Certified Veterinary Technician, passed the VTNE; RECOVER certified`;
+
+const VET_POSTINGS = {
+  virtualCare: posting(
+    "Virtual Care Veterinary Technician (Remote)",
+    "Credentialed veterinary technician (CVT, RVT or LVT) for veterinary telemedicine: veterinary triage and client education for pet owners, Fear Free handling advice, and follow-up on anesthesia and dentistry recovery.",
+  ),
+  claims: posting(
+    "Pet Insurance Claims Specialist",
+    "Review pet insurance claims against veterinary medical records. Veterinary technician background (LVT/RVT) preferred; knowledge of veterinary pharmacology, hematology, cytology and small animal medicine.",
+  ),
+  backend: posting(
+    "Senior Software Engineer, Backend",
+    "TypeScript and Node.js on AWS. Triage incoming bugs, keep medical records systems HIPAA-compliant. Perks: pet insurance, virtual care benefits.",
+  ),
+  sales: PM_POSTINGS.sales,
+  customerSuccess: posting(
+    "Customer Success Manager",
+    "Own onboarding and customer retention for SaaS accounts. Zendesk, churn reduction, escalation management.",
+  ),
+};
+
+describe("step 1 scoring for a veterinary technician", () => {
+  const keywords = ["veterinary technician", "claims"];
+
+  it("suggests turning the veterinary pack on from the resume", () => {
+    const off = catalogUpTo(4);
+    const found = suggestPacks(
+      [...new Set(profileFrom(VET_RESUME, [], { ...off, dictionary: off.allNames }).skills)],
+      off.allCategories,
+      off.modes,
+    );
+    expect(found.map((s) => s.pack)).toEqual(["veterinary"]);
+    expect(found[0]?.skills).toEqual(
+      expect.arrayContaining(["credentialed veterinary technician", "venipuncture", "vtne"]),
+    );
+  });
+
+  it("recognizes the resume's credentials and clinical skills once the pack is on", () => {
+    const on = catalogUpTo(4, { veterinary: "include" });
+    expect(profileFrom(VET_RESUME, keywords, on).skills).toEqual(
+      expect.arrayContaining([
+        "credentialed veterinary technician",
+        "vtne",
+        "veterinary anesthesia",
+        "veterinary dentistry",
+        "venipuncture",
+        "iv catheter placement",
+        "veterinary triage",
+        "fear free",
+        "recover cpr",
+        "ezyvet",
+      ]),
+    );
+  });
+
+  it("ranks veterinary roles above other fields", () => {
+    const on = catalogUpTo(4, { veterinary: "include" });
+    const profile = profileFrom(VET_RESUME, keywords, on);
+    const scores = Object.fromEntries(
+      Object.entries(VET_POSTINGS).map(([key, p]) => [key, scorerFor(on).score(profile, p).score]),
+    ) as Record<keyof typeof VET_POSTINGS, number>;
+    expect(Math.min(scores.virtualCare, scores.claims)).toBeGreaterThan(
+      Math.max(scores.backend, scores.sales, scores.customerSuccess),
+    );
+    expect(scores.virtualCare).toBeGreaterThanOrEqual(60);
+  });
+
+  it("doesn't match everyday phrases (bug triage, pet insurance perks) as veterinary skills", () => {
+    const on = catalogUpTo(4, { veterinary: "include" });
+    const profile = profileFrom(VET_RESUME, keywords, on);
+    expect(scorerFor(on).score(profile, VET_POSTINGS.backend).matchedSkills).toEqual([]);
   });
 });

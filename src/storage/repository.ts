@@ -7,6 +7,7 @@ import {
   DESCRIPTION_CACHE_PRUNE_DAYS,
 } from "@app/discovery/description-cache";
 import type { ScanScope } from "@app/discovery/scan-store";
+import { formatCredentials } from "@app/domain/licenses";
 import { normalizeCareersUrl, normalizeSkill } from "@app/domain/normalize";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
 import { parseCountry } from "@app/matching/location-filter";
@@ -269,19 +270,28 @@ export class Repository {
     const changed =
       previous === undefined ||
       !sameSet(previous.skills, profile.skills) ||
-      !sameSet(previous.roleKeywords, profile.roleKeywords);
+      !sameSet(previous.roleKeywords, profile.roleKeywords) ||
+      formatCredentials(previous.credentials ?? []) !==
+        formatCredentials(profile.credentials ?? []);
     const insert = this.db.transaction(() => {
       const info = this.db
         .prepare("INSERT INTO profiles (data) VALUES (?)")
         .run(JSON.stringify(profile));
-      if (changed) {
-        this.db
-          .prepare("UPDATE match_results SET scorer = 'heuristic' WHERE scorer = 'triage-dropped'")
-          .run();
-      }
+      if (changed) this.clearTriageDropped();
       return Number(info.lastInsertRowid);
     });
     return insert();
+  }
+
+  /**
+   * Forget earlier triage rejections so the next score run triages those postings again. Called
+   * when what the triage was judged against changes: the profile's skills or role keywords, or the
+   * field packs. Claude scores are left alone (use Re-score for those).
+   */
+  clearTriageDropped(): void {
+    this.db
+      .prepare("UPDATE match_results SET scorer = 'heuristic' WHERE scorer = 'triage-dropped'")
+      .run();
   }
 
   /** The most recently saved profile, or undefined if none has been built yet. */
@@ -1044,6 +1054,20 @@ export class Repository {
       ...(row.posted_at ? { postedAt: new Date(row.posted_at) } : {}),
       fetchedAt: new Date(row.fetched_at),
     }));
+  }
+
+  /**
+   * Count every open posting from `source` as seen in `scanId`, so this scan neither re-checks nor
+   * advances the expiry clock on them. Used when a source failed to load this scan (a job-board feed
+   * that was down): its roles weren't seen, but that's no evidence they're gone.
+   */
+  markSourceSeen(source: string, scanId: number): number {
+    return this.db
+      .prepare(
+        `UPDATE postings SET last_seen_scan = ?
+         WHERE source = ? AND expired_at IS NULL AND last_seen_scan IS NOT NULL`,
+      )
+      .run(scanId, source).changes;
   }
 
   /** Mark a single posting expired (idempotent); returns whether it newly expired. */

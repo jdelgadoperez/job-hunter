@@ -21,6 +21,9 @@ export type Command =
   | { kind: "track-add"; url: string; name?: string }
   | { kind: "track-list" }
   | { kind: "track-remove"; url: string }
+  | { kind: "feeds-add"; url: string; name?: string }
+  | { kind: "feeds-list" }
+  | { kind: "feeds-remove"; url: string }
   | { kind: "profile"; resumePath: string }
   | {
       kind: "list";
@@ -219,6 +222,29 @@ export function parseCli(argv: string[]): Command {
         return { kind: "track-remove", url };
       }
       return { kind: "help", error: `unknown track subcommand: ${sub ?? "(none)"}` };
+    }
+
+    case "feeds": {
+      const [sub, ...feedRest] = rest;
+      if (sub === "list") return { kind: "feeds-list" };
+      if (sub === "add") {
+        const parsed = safeParse({
+          args: feedRest,
+          options: { name: { type: "string", short: "n" } },
+          allowPositionals: true,
+        });
+        if (!parsed.ok) return { kind: "help", error: parsed.error };
+        const { positionals, values } = parsed.value;
+        const url = positionals[0];
+        if (!url) return { kind: "help", error: "feeds add requires a feed URL" };
+        return { kind: "feeds-add", url, ...(values.name ? { name: values.name } : {}) };
+      }
+      if (sub === "remove") {
+        const url = feedRest[0];
+        if (!url) return { kind: "help", error: "feeds remove requires a feed URL" };
+        return { kind: "feeds-remove", url };
+      }
+      return { kind: "help", error: `unknown feeds subcommand: ${sub ?? "(none)"}` };
     }
 
     case "score": {

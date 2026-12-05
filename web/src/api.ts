@@ -32,11 +32,25 @@ export type MatchResult = z.infer<typeof MatchResultSchema>;
 const UserActionSchema = z.enum(["saved", "dismissed", "applied"]);
 export type UserAction = z.infer<typeof UserActionSchema>;
 
+// Mirrors `LicenseCheck` in src/matching/license-check.ts.
+const LicenseCheckSchema = z.object({
+  requirement: z.object({
+    jurisdictions: z.array(z.string()),
+    anyJurisdiction: z.boolean(),
+    compact: z.boolean(),
+  }),
+  status: z.enum(["met", "unmet", "unknown"]),
+  description: z.string(),
+});
+export type LicenseCheck = z.infer<typeof LicenseCheckSchema>;
+
 const ScoredPostingSchema = z.object({
   posting: JobPostingSchema,
   result: MatchResultSchema,
   action: UserActionSchema.nullable(),
   expired: z.boolean(),
+  /** The license the posting asks for, when it states one. */
+  license: LicenseCheckSchema.optional(),
 });
 export type ScoredPosting = z.infer<typeof ScoredPostingSchema>;
 
@@ -48,9 +62,14 @@ export type MatchFilters = {
   includeApplied?: boolean;
   onlyApplied?: boolean;
   search?: string;
+  /** Hide postings that need a license the user doesn't hold. */
+  hideUnlicensed?: boolean;
 };
 
 const TrackedCompanySchema = z.object({ careersUrl: z.string(), name: z.string().optional() });
+
+const JobBoardFeedSchema = z.object({ url: z.string(), name: z.string().optional() });
+export type JobBoardFeed = z.infer<typeof JobBoardFeedSchema>;
 export type TrackedCompany = z.infer<typeof TrackedCompanySchema>;
 
 const SkillSchema = z.object({ name: z.string(), category: z.string() });
@@ -96,6 +115,9 @@ const ScanRecordSchema = z.object({
 });
 export type ScanRecord = z.infer<typeof ScanRecordSchema>;
 
+const CredentialSchema = z.object({ name: z.string(), jurisdictions: z.array(z.string()) });
+export type Credential = z.infer<typeof CredentialSchema>;
+
 const SkillProfileSchema = z.object({
   skills: z.array(z.string()),
   roleKeywords: z.array(z.string()),
@@ -108,8 +130,33 @@ const SkillProfileSchema = z.object({
     .optional(),
   /** Which resume parser built the profile. */
   parsedWith: z.enum(["keywords", "ai", "ai-fallback"]).optional(),
+  /** Licenses the user holds, and where. */
+  credentials: z.array(CredentialSchema).optional(),
+  /** Licenses found on the last resume, for the user to confirm. */
+  suggestedCredentials: z.array(CredentialSchema).optional(),
+  /** Opt-in field packs the last resume has enough skills for (offered as "turn on"). */
+  fieldPackSuggestions: z
+    .array(z.object({ pack: z.string(), skills: z.array(z.string()) }))
+    .optional(),
 });
 export type SkillProfile = z.infer<typeof SkillProfileSchema>;
+
+const PackModeSchema = z.enum(["auto", "include", "exclude"]);
+export type PackMode = z.infer<typeof PackModeSchema>;
+
+// Mirrors `PackStatus` in src/domain/field-packs.ts.
+const FieldPackSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  optIn: z.boolean(),
+  mode: PackModeSchema,
+  active: z.boolean(),
+  area: z.boolean(),
+  reason: z.enum(["included", "excluded", "inferred", "available", "off"]),
+  skillCount: z.number(),
+  profileSkillCount: z.number(),
+});
+export type FieldPack = z.infer<typeof FieldPackSchema>;
 
 // Mirrors the server's `readSettings` (src/server/app.ts): secret keys are reported by presence
 // only, the feed URL is echoed back (not secret).
@@ -336,6 +383,7 @@ export const api = {
     if (filters.includeApplied) params.set("includeApplied", "true");
     if (filters.onlyApplied) params.set("onlyApplied", "true");
     if (filters.search) params.set("search", filters.search);
+    if (filters.hideUnlicensed) params.set("hideUnlicensed", "true");
     return request(`/api/matches?${params}`, z.array(ScoredPostingSchema));
   },
   setMatchAction: (id: string, action: UserAction) =>
@@ -346,6 +394,17 @@ export const api = {
     }),
   clearMatchAction: (id: string) =>
     request(`/api/matches/${encodeURIComponent(id)}/action`, RemovedSchema, {
+      method: "DELETE",
+    }),
+  getJobBoardFeeds: () => request("/api/job-board-feeds", z.array(JobBoardFeedSchema)),
+  addJobBoardFeed: (url: string, name?: string) =>
+    request("/api/job-board-feeds", z.array(JobBoardFeedSchema), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url, name }),
+    }),
+  removeJobBoardFeed: (url: string) =>
+    request(`/api/job-board-feeds?url=${encodeURIComponent(url)}`, RemovedSchema, {
       method: "DELETE",
     }),
   getCompanies: () => request("/api/companies", z.array(TrackedCompanySchema)),
@@ -383,11 +442,24 @@ export const api = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ skills }),
     }),
+  updateCredentials: (credentials: Credential[]) =>
+    request("/api/profile/credentials", SkillProfileSchema, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credentials }),
+    }),
   updateRoleKeywords: (roleKeywords: string[]) =>
     request("/api/profile/role-keywords", SkillProfileSchema, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ roleKeywords }),
+    }),
+  getFieldPacks: () => request("/api/field-packs", z.array(FieldPackSchema)),
+  setFieldPackMode: (id: string, mode: PackMode) =>
+    request(`/api/field-packs/${encodeURIComponent(id)}`, z.array(FieldPackSchema), {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode }),
     }),
   getSkills: () => request("/api/skills", z.array(SkillSchema)),
   addSkill: (name: string, category?: string) =>

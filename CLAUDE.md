@@ -59,16 +59,24 @@ real browser, no live network.
   (`resolve-ats.ts`) or falls back to rendering the page in a browser (`connectors/browser.ts`).
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
+- **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed
+  and user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
+  setting; local scans only, see `docs/job-board-feeds.md`).
 - **`src/discovery/connectors/`** — per-ATS adapters (Greenhouse, Lever, Ashby via public feeds;
   Workday via a careers URL). Shared singleton instances live in `registry.ts`; add a new connector
   there. Each connector is stateless and used by both URL resolution and liveness re-checks.
 - **`src/matching/`** — scoring. `resolve-scorer.ts` picks an `LlmScorer` (when an API key is
   configured) or the free `HeuristicScorer`. The `LlmScorer` wraps the heuristic as a fallback, so
   a failed LLM call degrades to keyword scoring + a warning rather than crashing. Provider/model
-  config in `resolve-settings.ts` + `llm-providers.ts`.
+  config in `resolve-settings.ts` + `llm-providers.ts`. The dictionary is grouped into field packs (`src/domain/field-packs.ts`):
+  per-user include/exclude modes and opt-in specialist packs filter what the parser and scorer see
+  (`docs/field-packs.md`).
 - **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
   and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
   consecutive-miss heuristic (`repo.expireStalePostings`).
+- **Licenses** — `src/domain/licenses.ts` reads license requirements from postings and compares
+  them with the profile's `credentials`; `/api/matches` tags and can hide unmet ones
+  (`docs/licenses.md`).
 - **`src/profile/`** — resume → skill profile. `read-resume.ts` parses `.pdf`/`.docx`/`.md`/`.txt`;
   `build-profile.ts` extracts skills against the skill dictionary (`src/domain/`).
 - **`src/applications/`** — application tracking (the former standalone `jt` tracker).

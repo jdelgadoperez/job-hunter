@@ -203,6 +203,23 @@ export const COMMANDS: CommandHelp[] = [
       "job-hunter track list",
     ],
   },
+  {
+    name: "feeds",
+    invocation: "feeds <add|list|remove> …",
+    summary: "Add RSS/Atom feeds from niche job boards",
+    details:
+      "Manage job-board feeds read on your own scans, such as a saved search on a professional association's career center. Only add feeds a board publishes, and follow its terms.",
+    optionsLabel: "SUBCOMMANDS",
+    options: [
+      ["add <url> [-n, --name <name>]", "Add an RSS or Atom feed URL."],
+      ["list", "List your feeds."],
+      ["remove <url>", "Remove a feed."],
+    ],
+    examples: [
+      "job-hunter feeds add https://jobs.example.org/jobs/rss --name 'Example Association'",
+      "job-hunter feeds list",
+    ],
+  },
 ];
 
 /** Command words recognized as `--help` topics (also accepted as `job-hunter help <topic>`). */
