@@ -50,6 +50,13 @@
       "packs": ["veterinary"],
       "countries": ["United States"],
       "url": "https://careers.navta.net/jobs/"
+    },
+    {
+      "id": "aaha",
+      "name": "AAHA Career Center",
+      "packs": ["veterinary"],
+      "countries": ["United States"],
+      "url": "https://careers.aaha.org/jobs/"
     }
   ]
 }
