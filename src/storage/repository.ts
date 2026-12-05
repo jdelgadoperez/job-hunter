@@ -7,6 +7,7 @@ import {
   DESCRIPTION_CACHE_PRUNE_DAYS,
 } from "@app/discovery/description-cache";
 import type { ScanScope } from "@app/discovery/scan-store";
+import { formatCredentials } from "@app/domain/licenses";
 import { normalizeCareersUrl, normalizeSkill } from "@app/domain/normalize";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
 import { parseCountry } from "@app/matching/location-filter";
@@ -269,7 +270,9 @@ export class Repository {
     const changed =
       previous === undefined ||
       !sameSet(previous.skills, profile.skills) ||
-      !sameSet(previous.roleKeywords, profile.roleKeywords);
+      !sameSet(previous.roleKeywords, profile.roleKeywords) ||
+      formatCredentials(previous.credentials ?? []) !==
+        formatCredentials(profile.credentials ?? []);
     const insert = this.db.transaction(() => {
       const info = this.db
         .prepare("INSERT INTO profiles (data) VALUES (?)")

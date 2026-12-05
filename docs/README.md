@@ -12,6 +12,8 @@ How the app behaves today.
 - [api.md](api.md): the local HTTP API the dashboard reads from.
 - [resume-parsing.md](resume-parsing.md): how a resume becomes a skill profile (dictionary,
   aliases, the Skills-section harvest, and the optional Claude pass).
+- [licenses.md](licenses.md): the user's professional licenses, reading license requirements from
+  postings, and flagging roles the user isn't licensed for.
 - [field-packs.md](field-packs.md): the dictionary grouped by field; include, exclude and opt-in
   specialist packs, and how to add one.
 - [re-scan-behavior.md](re-scan-behavior.md): what a re-scan does to companies and postings

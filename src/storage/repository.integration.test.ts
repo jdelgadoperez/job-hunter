@@ -658,6 +658,15 @@ describe("scorer tagging + listPostingsForScoring", () => {
     drop();
     repo.saveProfile({ skills: ["go", "rust"], roleKeywords: ["platform"], categories: [] });
     expect(tag()).toBe("heuristic");
+
+    drop();
+    repo.saveProfile({
+      skills: ["go", "rust"],
+      roleKeywords: ["platform"],
+      categories: [],
+      credentials: [{ name: "PE", jurisdictions: ["Ohio"] }],
+    });
+    expect(tag()).toBe("heuristic");
     repo.close();
   });
 
