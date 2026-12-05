@@ -8,8 +8,14 @@ import {
 import { ApplicationError } from "@app/applications/store";
 import { scanMethod } from "@app/discovery/scan-method";
 import { isUnscrapableHost } from "@app/discovery/unscrapable";
+import { isPackMode } from "@app/domain/field-packs";
 import { normalizeSkill } from "@app/domain/normalize";
 import type { SkillProfile } from "@app/domain/types";
+import {
+  fieldPackStatuses,
+  setFieldPackMode,
+  UnknownFieldPackError,
+} from "@app/matching/field-pack-settings";
 import {
   resolveHomeCountry,
   resolveProvider,
@@ -348,6 +354,22 @@ export function createApp(deps: ServerDeps): Hono {
       typeof body.category === "string" && body.category.trim() ? body.category.trim() : "other";
     repo.addSkill(name, category);
     return c.json(repo.listSkills(), 201);
+  });
+
+  // Field packs: the dictionary grouped by field, each auto / include / exclude.
+  app.get("/api/field-packs", (c) => c.json(fieldPackStatuses(repo)));
+
+  app.put("/api/field-packs/:id", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { mode?: unknown } | null;
+    if (!body || !isPackMode(body.mode)) {
+      return c.json({ error: 'expected { "mode": "auto" | "include" | "exclude" }' }, 400);
+    }
+    try {
+      return c.json(setFieldPackMode(repo, c.req.param("id"), body.mode));
+    } catch (error) {
+      if (error instanceof UnknownFieldPackError) return c.json({ error: error.message }, 404);
+      throw error;
+    }
   });
 
   // Aliases: other spellings that map to a dictionary skill ("k8s" → "kubernetes").

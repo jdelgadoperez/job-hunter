@@ -19,6 +19,9 @@ function serializeProfile(profile: SkillProfile): string {
     `Role keywords: ${profile.roleKeywords.join(", ") || "(none listed)"}`,
     `Categories: ${profile.categories.join(", ") || "(none listed)"}`,
   ];
+  if (profile.excludedFields && profile.excludedFields.length > 0) {
+    lines.push(`Fields to ignore: ${profile.excludedFields.join(", ")}`);
+  }
   if (profile.yearsExperience !== undefined) {
     lines.push(`Years of experience: ${profile.yearsExperience}`);
   }

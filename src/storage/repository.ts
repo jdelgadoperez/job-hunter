@@ -274,14 +274,21 @@ export class Repository {
       const info = this.db
         .prepare("INSERT INTO profiles (data) VALUES (?)")
         .run(JSON.stringify(profile));
-      if (changed) {
-        this.db
-          .prepare("UPDATE match_results SET scorer = 'heuristic' WHERE scorer = 'triage-dropped'")
-          .run();
-      }
+      if (changed) this.clearTriageDropped();
       return Number(info.lastInsertRowid);
     });
     return insert();
+  }
+
+  /**
+   * Forget earlier triage rejections so the next score run triages those postings again. Called
+   * when what the triage was judged against changes: the profile's skills or role keywords, or the
+   * field packs. Claude scores are left alone (use Re-score for those).
+   */
+  clearTriageDropped(): void {
+    this.db
+      .prepare("UPDATE match_results SET scorer = 'heuristic' WHERE scorer = 'triage-dropped'")
+      .run();
   }
 
   /** The most recently saved profile, or undefined if none has been built yet. */

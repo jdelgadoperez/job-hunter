@@ -172,6 +172,51 @@ describe("HeuristicScorer", () => {
     ]);
   });
 
+  describe("field packs", () => {
+    const skills = [
+      { name: "typescript", category: "engineering" },
+      { name: "react", category: "engineering" },
+      { name: "sql", category: "data" },
+      { name: "venipuncture", category: "veterinary" },
+      { name: "veterinary anesthesia", category: "veterinary" },
+    ];
+    const catalog = (fieldPacks?: string) =>
+      HeuristicScorer.fromCatalog({
+        listSkills: () => skills,
+        getSetting: (key) => (key === "fieldPacks" ? fieldPacks : undefined),
+      });
+    const eng: SkillProfile = { skills: ["typescript", "react"], roleKeywords: [], categories: [] };
+    const job = posting({ description: "TypeScript, React, SQL, venipuncture" });
+
+    it("leaves opt-in packs out of the dictionary by default", () => {
+      expect(catalog().score(eng, job).missingSkills).toEqual([]);
+      expect(catalog(undefined).score(eng, job)).toEqual(catalog("{}").score(eng, job));
+    });
+
+    it("counts an included pack as one of your areas", () => {
+      const result = catalog('{"data":"include"}').score(eng, job);
+      expect(result.missingSkills).toEqual(["sql"]);
+    });
+
+    it("ignores an excluded pack's skills, even ones you have", () => {
+      const result = catalog('{"engineering":"exclude"}').score(eng, job);
+      expect(result.matchedSkills).toEqual([]);
+      expect(result.score).toBe(0);
+    });
+
+    it("matches an opt-in pack once it's included", () => {
+      const vet: SkillProfile = {
+        skills: ["venipuncture", "veterinary anesthesia"],
+        roleKeywords: [],
+        categories: [],
+      };
+      expect(catalog().score(vet, job).matchedSkills).toEqual([]);
+      expect(catalog('{"veterinary":"include"}').score(vet, job).matchedSkills).toEqual([
+        "venipuncture",
+      ]);
+    });
+  });
+
   it("rewards a role-keyword match in the title", () => {
     const withTitle = scorer.score(
       profile,

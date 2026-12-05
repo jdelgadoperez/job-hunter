@@ -15,6 +15,10 @@ A search has two steps. **Step 1 — Scan (free):** discover open roles and rank
 offline scorer. **Step 2 — Deep-score (optional, paid):** Claude re-scores your strongest matches
 against the full job description and adds a short rationale. Skip step 2 and you stay entirely free.
 
+It isn't only for engineers. The skill dictionary is grouped into fields (engineering, product,
+design, sales, customer success, healthcare, and more), and on the Skills page you can include or
+exclude whole fields. Specialist fields, such as veterinary medicine, stay off until you turn them on.
+
 You drive it from a local **web dashboard** (light and dark themes), where you upload your resume,
 run scans, deep-score with Claude, browse ranked matches, and track the jobs you've applied to. A
 full **command-line tool** does the same against the same database, for scripting and automation.
