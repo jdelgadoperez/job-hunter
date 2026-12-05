@@ -3,7 +3,7 @@ import { ANTHROPIC_KEY_SETTING } from "@app/matching/settings-keys";
 import { buildProfile } from "@app/profile/build-profile";
 import { Repository } from "@app/storage/repository";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp, isLoopbackHost } from "./app";
+import { createApp, isCrossSiteWrite, isLoopbackHost } from "./app";
 import { ScanJobManager } from "./scan-job";
 import { ScoreJobManager, type ScoreResult } from "./score-job";
 
@@ -116,6 +116,85 @@ describe("host allowlist middleware", () => {
     const res = await makeApp().fetch(req);
     expect(res.status).toBe(403);
     expect(await json<{ error: string }>(res)).toEqual({ error: "forbidden host" });
+  });
+});
+
+describe("isCrossSiteWrite (CSRF guard)", () => {
+  const write = (origin?: string, fetchSite?: string, host?: string) =>
+    isCrossSiteWrite({ method: "POST", origin, fetchSite, host });
+
+  it.each([
+    ["no Origin (CLI, curl)", undefined, undefined, "127.0.0.1:48373"],
+    ["the dashboard (same origin)", "http://127.0.0.1:48373", "same-origin", "127.0.0.1:48373"],
+    [
+      "the Vite dev proxy (keeps the browser's Host)",
+      "http://localhost:5173",
+      "same-origin",
+      "localhost:5173",
+    ],
+    ["IPv6 loopback", "http://[::1]:48373", undefined, "[::1]:48373"],
+    ["a loopback Origin with no Host header", "http://localhost:48373", undefined, undefined],
+  ])("allows %s", (_label, origin, fetchSite, host) => {
+    expect(write(origin, fetchSite, host)).toBe(false);
+  });
+
+  it.each([
+    ["another site's Origin", "https://evil.example", undefined],
+    ["another local app on a different port", "http://localhost:3000", "same-site"],
+    ["a null Origin (sandboxed frame, file://)", "null", undefined],
+    ["a non-http Origin", "chrome-extension://abc", undefined],
+    ["Sec-Fetch-Site: cross-site", undefined, "cross-site"],
+  ])("refuses %s", (_label, origin, fetchSite) => {
+    expect(write(origin, fetchSite, "127.0.0.1:48373")).toBe(true);
+  });
+
+  it("never blocks reads", () => {
+    expect(
+      isCrossSiteWrite({
+        method: "GET",
+        origin: "https://evil.example",
+        fetchSite: "cross-site",
+        host: "127.0.0.1:48373",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("cross-site write middleware", () => {
+  const addCompany = (headers: Record<string, string>) =>
+    makeApp().request("/api/companies", {
+      method: "POST",
+      headers: { "content-type": "text/plain", ...headers },
+      body: JSON.stringify({ careersUrl: "https://acme.com/careers", name: "Acme" }),
+    });
+
+  it("refuses a simple cross-site POST without writing", async () => {
+    const res = await addCompany({ origin: "https://evil.example" });
+    expect(res.status).toBe(403);
+    expect(await json<{ error: string }>(res)).toEqual({ error: "cross-site request refused" });
+    expect(repo.listTrackedCompanies()).toEqual([]);
+  });
+
+  it("refuses a cross-site DELETE by Sec-Fetch-Site", async () => {
+    repo.addTrackedCompany("https://acme.com/careers", "Acme");
+    const res = await makeApp().request(
+      `/api/companies?url=${encodeURIComponent("https://acme.com/careers")}`,
+      { method: "DELETE", headers: { "sec-fetch-site": "cross-site" } },
+    );
+    expect(res.status).toBe(403);
+    expect(repo.listTrackedCompanies()).toHaveLength(1);
+  });
+
+  it("lets the dashboard and the CLI write", async () => {
+    expect((await addCompany({ origin: "http://localhost:48373" })).status).toBe(201);
+    expect((await addCompany({})).status).toBe(201);
+  });
+
+  it("still serves cross-site reads (the browser hides the response)", async () => {
+    const res = await makeApp().request("/api/health", {
+      headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+    });
+    expect(res.status).toBe(200);
   });
 });
 
