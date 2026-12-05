@@ -8,6 +8,7 @@ import {
 import { JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
+import { inactivePackCompanyIds } from "@app/discovery/sources/field-pack-employers";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
 import { normalizeCareersUrl } from "@app/domain/normalize";
@@ -390,11 +391,14 @@ async function sourceFromFeedAndTracked(
   needsAttention?: CompanyRef[],
 ): Promise<SourceResult> {
   const feedResult = await feed.fetch();
-  const feedPostings = companyIdFilter
-    ? feedResult.postings.filter(
-        (p) => p.companyId !== undefined && companyIdFilter.has(p.companyId),
-      )
-    : feedResult.postings;
+  // The shared feed carries every field pack's employers; drop those from packs the user hasn't
+  // turned on, as a local crawl would.
+  const offPacks = inactivePackCompanyIds(discoverDeps.settings);
+  const feedPostings = feedResult.postings.filter((p) =>
+    companyIdFilter
+      ? p.companyId !== undefined && companyIdFilter.has(p.companyId)
+      : p.companyId === undefined || !offPacks.has(p.companyId),
+  );
   const sources = personalOnly(discoverDeps.sources ?? LEAD_SOURCES);
   const local = await discover({ ...discoverDeps, sources, onProgress });
   const byId = new Map<string, JobPosting>();

@@ -1,8 +1,10 @@
+import { makeCompanyId } from "@app/discovery/company-id";
 import type { PageRenderer } from "@app/discovery/connectors/browser";
 import { FakePostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanStore } from "@app/discovery/scan-store";
 import { FakeSharedViewReader } from "@app/discovery/sources/airtable";
 import { AirtableSource } from "@app/discovery/sources/airtable-source";
+import { PACK_EMPLOYERS } from "@app/discovery/sources/field-pack-employers";
 import type { LeadSource } from "@app/discovery/sources/types";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting } from "@app/domain/types";
@@ -216,6 +218,42 @@ describe("runSourcing", () => {
     // ...and the fake store — which has NO saveMatchResult — is a complete dependency, proving
     // sourcing never scores. (If it scored, this would not typecheck / would throw.)
     expect(outcome.expired).toBe(0);
+  });
+
+  it("hybrid remote mode drops feed postings from field packs the user hasn't turned on", async () => {
+    const vetUrl = PACK_EMPLOYERS.packs.veterinary?.[0]?.careersUrl ?? "";
+    const posting = (id: string, careersUrl?: string): JobPosting => ({
+      id,
+      company: "Co",
+      title: "Role",
+      url: `https://example.test/${id}`,
+      source: "greenhouse",
+      description: "",
+      fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      ...(careersUrl ? { companyId: makeCompanyId(careersUrl) } : {}),
+    });
+    const run = async (fieldPacks?: string) => {
+      const { store } = fakeStore();
+      const outcome = await runSourcing({
+        repo: store,
+        feed: new FakePostingFeed({
+          postings: [
+            posting("vet", vetUrl),
+            posting("other", "https://jobs.lever.co/x"),
+            posting("bare"),
+          ],
+          warnings: [],
+        }),
+        discoverDeps: {
+          ...discoverDeps({}, []),
+          settings: { getSetting: (key) => (key === "fieldPacks" ? fieldPacks : undefined) },
+          sources: [],
+        },
+      });
+      return outcome.postings.map((p) => p.id).sort();
+    };
+    expect(await run()).toEqual(["bare", "other"]);
+    expect(await run(JSON.stringify({ veterinary: "include" }))).toEqual(["bare", "other", "vet"]);
   });
 
   it("hybrid remote mode merges the feed with a local crawl of tracked companies only", async () => {

@@ -88,6 +88,10 @@ lots of direct ATS board links the resolver picks up automatically. The pattern 
 source emits a careers URL and lets `resolve-ats` + `detect-ats-fingerprint` classify it — the source
 stays dumb.
 
+**Field-pack employers:** each field pack can ship a list of employers that hire for that field
+(see [field-packs.md](field-packs.md#employers-per-pack)), which fills in fields the directory
+barely covers.
+
 **Niche job boards** (association career centers and the like) are covered differently: users add
 the board's own RSS/Atom feed, and each local scan reads it. See
 [job-board-feeds.md](job-board-feeds.md).

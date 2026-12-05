@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "packs": {
+    "veterinary": [
+      { "company": "Bond Vet", "careersUrl": "https://job-boards.greenhouse.io/bondvet" },
+      {
+        "company": "Burlington Emergency & Veterinary Specialists",
+        "careersUrl": "https://job-boards.greenhouse.io/burlington-emergency-veterinary-specialists-bevs"
+      },
+      { "company": "Dutch", "careersUrl": "https://jobs.lever.co/dutch" },
+      {
+        "company": "East Greenbush Animal Hospital",
+        "careersUrl": "https://job-boards.greenhouse.io/egahvets"
+      },
+      { "company": "Fetch Pet Insurance", "careersUrl": "https://job-boards.greenhouse.io/fetch" },
+      {
+        "company": "Hospital for Veterinary Surgery",
+        "careersUrl": "https://job-boards.greenhouse.io/hvsny"
+      },
+      {
+        "company": "Lancaster Veterinary Specialties",
+        "careersUrl": "https://job-boards.greenhouse.io/lancasterveterinaryspecialties"
+      },
+      {
+        "company": "Northside Veterinary Clinic",
+        "careersUrl": "https://job-boards.greenhouse.io/northside"
+      },
+      {
+        "company": "Pepperell Veterinary Hospital",
+        "careersUrl": "https://job-boards.greenhouse.io/pepperell-veterinary-hospital"
+      },
+      { "company": "Petfolk", "careersUrl": "https://ats.rippling.com/petfolk" },
+      { "company": "Trupanion", "careersUrl": "https://careers.smartrecruiters.com/Trupanion1" },
+      {
+        "company": "Veritas Veterinary Partners",
+        "careersUrl": "https://job-boards.greenhouse.io/veritasvetpartners"
+      },
+      { "company": "Vetcove", "careersUrl": "https://jobs.ashbyhq.com/vetcove" },
+      {
+        "company": "Veterinary Eye Center of Greenwich",
+        "careersUrl": "https://job-boards.greenhouse.io/vecgreenwich"
+      },
+      { "company": "Vetster", "careersUrl": "https://vetster.breezy.hr" }
+    ]
+  }
+}

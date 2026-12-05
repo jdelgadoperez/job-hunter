@@ -70,7 +70,9 @@ real browser, no live network.
   a failed LLM call degrades to keyword scoring + a warning rather than crashing. Provider/model
   config in `resolve-settings.ts` + `llm-providers.ts`. The dictionary is grouped into field packs (`src/domain/field-packs.ts`):
   per-user include/exclude modes and opt-in specialist packs filter what the parser and scorer see
-  (`docs/field-packs.md`).
+  (`docs/field-packs.md`). Packs can also list employers that hire for the field
+  (`sources/data/field-pack-employers.json`): the hosted scanner crawls all of them, local scans
+  only active packs, and hybrid scans filter the shared feed the same way.
 - **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
   and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
   consecutive-miss heuristic (`repo.expireStalePostings`).

@@ -1,7 +1,7 @@
 import { runSourcing, type SourcingOutcome } from "@app/cli/commands";
 import type { DiscoverDeps } from "@app/discovery/discover";
 import type { ScanStore } from "@app/discovery/scan-store";
-import { LEAD_SOURCES, sharedOnly } from "@app/discovery/sources/registry";
+import { hostedLeadSources, LEAD_SOURCES } from "@app/discovery/sources/registry";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 
 /**
@@ -23,7 +23,7 @@ export function runScannerOnce(deps: {
     repo: deps.store,
     discoverDeps: {
       ...deps.discoverDeps,
-      sources: sharedOnly(deps.discoverDeps.sources ?? LEAD_SOURCES),
+      sources: hostedLeadSources(deps.discoverDeps.sources ?? LEAD_SOURCES),
     },
     ...(deps.onProgress ? { onProgress: deps.onProgress } : {}),
   });

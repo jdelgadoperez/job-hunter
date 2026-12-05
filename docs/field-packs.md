@@ -56,6 +56,26 @@ count even if they're already on your profile.
 API: `GET /api/field-packs` and `PUT /api/field-packs/:id` with `{ "mode": "auto" | "include" |
 "exclude" }` (see [api.md](api.md)). Dashboard: the Fields card on the Skills page.
 
+## Employers per pack
+
+The company directory is mostly tech, so a field like veterinary medicine would get few roles from
+it alone. Each pack can list employers that hire for that field in
+`src/discovery/sources/data/field-pack-employers.json` (pack id → `{ company, careersUrl }`). The
+`field-pack-employers` lead source turns them into company leads:
+
+- **Hosted scanner:** crawls every pack's employers (`hostedLeadSources`), so the shared feed
+  carries every field.
+- **Local full scan:** crawls only packs active in the user's config: core packs unless
+  excluded, opt-in packs (veterinary) only once included.
+- **Hybrid scan:** drops shared-feed postings from employers listed only under inactive packs
+  (`inactivePackCompanyIds`), so the feed is filtered the same way.
+
+To add an employer, add it to its pack's list (kept sorted by company) with a careers URL on a
+supported ATS (Greenhouse, Lever, Ashby, Breezy, Rippling, SmartRecruiters, Workable, Recruitee,
+BambooHR, Workday, UKG). Tests reject URLs that would fall back to the browser connector, unknown
+pack ids and duplicates. Check the board actually lists roles before adding it. Employers should be
+ones that hire for the field broadly, not picked for any one person.
+
 ## Adding a pack
 
 1. Add the pack to `FIELD_PACKS`. Make it `optIn: true` unless most users should have it.
