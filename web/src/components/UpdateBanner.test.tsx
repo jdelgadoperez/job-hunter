@@ -15,6 +15,7 @@ function jobStatus(overrides: Partial<UpdateJobStatus> = {}): UpdateJobStatus {
     message: null,
     log: [],
     error: null,
+    filesChanged: false,
     restart: "automatic",
     manualCommand: "./update.sh",
     startedAt: null,
@@ -146,6 +147,19 @@ describe("UpdateBanner", () => {
     expect(screen.getByText(/Your local changes would be overwritten/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByRole("button", { name: "Update" })).toBeVisible();
+  });
+
+  it("error after the pull: says scans are paused until the update finishes", async () => {
+    stubServer([
+      jobStatus({
+        state: "error",
+        step: "install",
+        filesChanged: true,
+        error: "npm install failed. The log below shows why.",
+      }),
+    ]);
+    renderBanner(AVAILABLE);
+    expect(await screen.findByText(/scans are paused until the update finishes/)).toBeVisible();
   });
 
   it("done (foreground): asks for a restart and never reloads", async () => {

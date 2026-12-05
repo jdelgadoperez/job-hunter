@@ -278,6 +278,7 @@ const UpdateJobStatusSchema = z.object({
   message: z.string().nullable(),
   log: z.array(z.string()),
   error: z.string().nullable(),
+  filesChanged: z.boolean(),
   restart: z.enum(["automatic", "manual"]),
   manualCommand: z.string(),
   startedAt: z.string().nullable(),

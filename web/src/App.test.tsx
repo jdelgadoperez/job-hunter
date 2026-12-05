@@ -30,6 +30,7 @@ function bodyFor(url: string): unknown {
       message: null,
       log: [],
       error: null,
+      filesChanged: false,
       restart: "automatic",
       manualCommand: "./update.sh",
       startedAt: null,

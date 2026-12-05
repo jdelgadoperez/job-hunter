@@ -1421,6 +1421,25 @@ describe("self-update", () => {
     expect((await app.request("/api/scan", { method: "POST" })).status).toBe(202);
   });
 
+  it("keeps scans paused after an update fails past the pull, and lets the update be retried", async () => {
+    const updateJobs = new UpdateJobManager({
+      restartMode: "manual",
+      manualCommand: "./update.sh",
+      restart: () => {},
+    });
+    const failing = async (onLine: (line: string) => void) => {
+      onLine("Pulling the latest version…");
+      onLine("Refreshing dependencies…");
+      return { exitCode: 1 };
+    };
+    const app = makeApp({ updateJobs, createUpdateRun: () => failing });
+    await app.request("/api/update", { method: "POST" });
+    expect(await pollUntilSettled(app)).toMatchObject({ state: "error", step: "install" });
+
+    expect((await app.request("/api/scan", { method: "POST" })).status).toBe(503);
+    expect((await app.request("/api/update", { method: "POST" })).status).toBe(202);
+  });
+
   it("refuses a cross-site update request without running anything", async () => {
     const runner = vi.fn();
     const res = await makeApp({ createUpdateRun: () => runner }).request(

@@ -30,6 +30,12 @@ export type UpdateJobStatus = {
   log: string[];
   /** Plain-language failure summary when `state` is "error". */
   error: string | null;
+  /**
+   * True when the update failed after `git pull` had already replaced the code on disk (the
+   * install or setup step). The process still runs the old code, but scans and scores stay paused
+   * until a retry finishes the update.
+   */
+  filesChanged: boolean;
   /** Whether the server restarts itself after a successful update, or the user has to. */
   restart: "automatic" | "manual";
   /** The command that runs the same update by hand, shown as the fallback. */
@@ -143,6 +149,7 @@ function idleStatus(restart: UpdateJobStatus["restart"], manualCommand: string):
     message: null,
     log: [],
     error: null,
+    filesChanged: false,
     restart,
     manualCommand,
     startedAt: null,
@@ -172,17 +179,23 @@ export class UpdateJobManager {
 
   /**
    * True from the moment an update starts until this process is replaced: while it runs, while the
-   * server restarts onto it, and after a manual-restart update has finished ("done"), since the
-   * code and `node_modules` on disk no longer match what this process loaded. Scans, scores and
-   * further updates are refused while busy.
+   * server restarts onto it, after a manual-restart update has finished ("done"), and after a
+   * failure past the pull step. In each case the code or `node_modules` on disk no longer match
+   * what this process loaded, so scans and scores are refused (a lazily loaded module would come
+   * from the new tree).
    */
   isBusy(): boolean {
-    return this.status.state !== "idle" && this.status.state !== "error";
+    if (this.status.state === "error") return this.status.filesChanged;
+    return this.status.state !== "idle";
   }
 
-  /** Start an update in the background. Returns false (and changes nothing) while busy. */
+  /**
+   * Start an update in the background. Returns false (and changes nothing) while one is running,
+   * restarting, or finished and waiting for a manual restart. A failed update can be retried.
+   */
   start(runner: UpdateRunner): boolean {
-    if (this.isBusy()) return false;
+    const state = this.status.state;
+    if (state === "running" || state === "restarting" || state === "done") return false;
     this.status = {
       ...idleStatus(this.status.restart, this.status.manualCommand),
       state: "running",
@@ -236,6 +249,7 @@ export class UpdateJobManager {
       ...this.status,
       state: "error",
       error: classifyUpdateFailure(this.status.step, this.status.log),
+      filesChanged: this.status.step === "install" || this.status.step === "setup",
       finishedAt: new Date().toISOString(),
     };
   }

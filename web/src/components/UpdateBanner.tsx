@@ -94,13 +94,16 @@ export function UpdateBanner({
     body = (
       <div className="space-y-1.5">
         <p>
-          The update didn't finish. {job?.error} The dashboard is still running the previous
-          version. To update by hand, run <Code>{manualCommand}</Code> in the job-hunter folder.
+          The update didn't finish. {job?.error}{" "}
+          {job?.filesChanged
+            ? "The new code is downloaded but not fully installed, so scans are paused until the update finishes."
+            : "The dashboard is still running the previous version."}{" "}
+          Try again, or run <Code>{manualCommand}</Code> in the job-hunter folder.
         </p>
         {job && job.log.length > 0 ? (
           <details className="mx-auto max-w-3xl text-left">
             <summary className="cursor-pointer text-center">Show the update log</summary>
-            <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-black/25 p-2 font-mono text-xs whitespace-pre-wrap">
+            <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-surface p-2 text-fg font-mono text-xs whitespace-pre-wrap">
               {job.log.join("\n")}
             </pre>
           </details>

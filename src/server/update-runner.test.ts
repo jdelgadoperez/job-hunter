@@ -1,8 +1,16 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { canSelfUpdate, createScriptUpdateRunner, updateScriptCommand } from "./update-runner";
+import { delimiter, join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => vi.unstubAllEnvs());
+
+import {
+  canSelfUpdate,
+  createScriptUpdateRunner,
+  updateScriptCommand,
+  withNodeOnPath,
+} from "./update-runner";
 
 describe("updateScriptCommand", () => {
   it("runs update.sh through bash off Windows", () => {
@@ -19,6 +27,18 @@ describe("updateScriptCommand", () => {
     expect(cmd.script).toBe(join("/repo", "update.ps1"));
     expect(cmd.args.at(-1)).toBe(cmd.script);
     expect(cmd.args).toContain("-NonInteractive");
+  });
+});
+
+describe("withNodeOnPath", () => {
+  it("puts the running node's directory first", () => {
+    expect(withNodeOnPath("/usr/bin:/bin", "/opt/homebrew/bin/node")).toBe(
+      `/opt/homebrew/bin${delimiter}/usr/bin:/bin`,
+    );
+  });
+
+  it("copes with no PATH at all", () => {
+    expect(withNodeOnPath(undefined, "/usr/local/bin/node")).toBe("/usr/local/bin");
   });
 });
 
@@ -43,6 +63,7 @@ describe("createScriptUpdateRunner", () => {
         'echo "Pulling the latest version…"',
         'echo "warn" >&2',
         'echo "flag=$JOB_HUNTER_UPDATE_NO_RESTART cwd=$(basename "$PWD")"',
+        'command -v node >/dev/null && echo "node found"',
         "printf 'no newline'",
         "exit 3",
       ].join("\n"),
@@ -58,6 +79,7 @@ describe("createScriptUpdateRunner", () => {
         "Pulling the latest version…",
         "warn",
         `flag=1 cwd=${dir.split("/").at(-1)}`,
+        "node found",
         "no newline",
       ]),
     );

@@ -9,8 +9,9 @@
 # (src/server/update-job.ts), so keep them in step with update.sh.
 $ErrorActionPreference = "Stop"
 
-# $ErrorActionPreference doesn't stop on a failing native command (git, npm) in Windows
-# PowerShell, so check each exit code and stop on the first failure.
+# git and npm write progress to stderr. When the dashboard runs this script with its output
+# piped, Windows PowerShell 5.1 turns that stderr into error records, which "Stop" would treat as
+# fatal even on success. So native steps run under "Continue" and each exit code is checked instead.
 function Assert-LastExit([string]$Step) {
     if ($LASTEXITCODE -ne 0) {
         Write-Error "$Step failed (exit code $LASTEXITCODE)."
@@ -25,6 +26,8 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
+$ErrorActionPreference = "Continue"
+
 Write-Host "Pulling the latest version..."
 git pull --ff-only
 Assert-LastExit "git pull"
@@ -36,6 +39,8 @@ Assert-LastExit "npm install"
 Write-Host "Re-running setup..."
 npm run setup -- --yes
 Assert-LastExit "Setup"
+
+$ErrorActionPreference = "Stop"
 
 if ($env:JOB_HUNTER_UPDATE_NO_RESTART -eq "1") {
     Write-Host "Update complete."

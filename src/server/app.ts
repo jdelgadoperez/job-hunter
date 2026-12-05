@@ -569,7 +569,6 @@ export function createApp(deps: ServerDeps): Hono {
         409,
       );
     }
-    if (updateJobs.isBusy()) return c.json(updateJobs.getStatus(), 409);
     const runner = createUpdateRun();
     if (!runner) {
       return c.json(

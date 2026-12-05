@@ -227,7 +227,7 @@ describe("UpdateJobManager", () => {
       ),
     );
     const status = await settle(jobs);
-    expect(status).toMatchObject({ state: "error", step: "pull" });
+    expect(status).toMatchObject({ state: "error", step: "pull", filesChanged: false });
     expect(status.error).toContain("Changes in your job-hunter folder");
     expect(status.log.at(-1)).toBe("\tpackage.json");
     expect(onUpdated).not.toHaveBeenCalled();
@@ -236,6 +236,19 @@ describe("UpdateJobManager", () => {
     expect(jobs.isBusy()).toBe(false);
     expect(jobs.start(scripted(SUCCESS_LINES, 0))).toBe(true);
     expect(jobs.getStatus()).toMatchObject({ state: "running", error: null });
+  });
+
+  it("stays busy after a failure past the pull, but still allows a retry", async () => {
+    const { jobs } = manager();
+    jobs.start(
+      scripted(["Pulling the latest version…", "Refreshing dependencies…", "npm error"], 1),
+    );
+    const status = await settle(jobs);
+    expect(status).toMatchObject({ state: "error", step: "install", filesChanged: true });
+    expect(jobs.isBusy()).toBe(true);
+    expect(jobs.start(scripted(SUCCESS_LINES, 0))).toBe(true);
+    expect(jobs.getStatus().filesChanged).toBe(false);
+    expect(await settle(jobs)).toMatchObject({ state: "done" });
   });
 
   it("treats a killed script (no exit code) as a failure", async () => {
