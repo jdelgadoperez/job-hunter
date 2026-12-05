@@ -12,12 +12,18 @@ How the app behaves today.
 - [api.md](api.md): the local HTTP API the dashboard reads from.
 - [resume-parsing.md](resume-parsing.md): how a resume becomes a skill profile (dictionary,
   aliases, the Skills-section harvest, and the optional Claude pass).
+- [licenses.md](licenses.md): the user's professional licenses, reading license requirements from
+  postings, and flagging roles the user isn't licensed for.
+- [field-packs.md](field-packs.md): the dictionary grouped by field; include, exclude and opt-in
+  specialist packs, and how to add one.
 - [re-scan-behavior.md](re-scan-behavior.md): what a re-scan does to companies and postings
   (incremental scans, expiry, revival, directory diffing).
 - [prompt-caching.md](prompt-caching.md): how the `score` step's Anthropic calls are cached, and the
   cache stats it prints.
 - [career-page-resources.md](career-page-resources.md): lead sources and ATS connectors, what's
   wired up, and how to add a new one.
+- [job-board-feeds.md](job-board-feeds.md): RSS/Atom feeds from niche job boards that users add
+  themselves, and the research behind them.
 
 ## Hosted backend (optional, experimental)
 

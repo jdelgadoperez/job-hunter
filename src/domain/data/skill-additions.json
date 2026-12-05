@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "note": "Curated additions on top of skill-seed.json, applied to existing databases at startup (see topUpSkillDictionary). Bump version when adding entries; tag new entries with since = that version.",
   "skills": [
     {
@@ -566,6 +566,191 @@
       "name": "aha!",
       "category": "product",
       "since": 3
+    },
+    {
+      "name": "credentialed veterinary technician",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary technician specialist",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "vtne",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary nursing",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary anesthesia",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary dentistry",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary triage",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary emergency and critical care",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary surgical assisting",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary radiography",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary pharmacology",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary telehealth",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "venipuncture",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "iv catheter placement",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "fluid therapy",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "in-house diagnostics",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "hematology",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "cytology",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "urinalysis",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "parasitology",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "animal restraint",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "fear free",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "low-stress handling",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "small animal medicine",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "exotic animal medicine",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "large animal medicine",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary client education",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary medical records",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary toxicology",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "recover cpr",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "pet insurance claims",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "veterinary practice management",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "ezyvet",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "avimark",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "idexx cornerstone",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "vetspire",
+      "category": "veterinary",
+      "since": 4
+    },
+    {
+      "name": "digitail",
+      "category": "veterinary",
+      "since": 4
     }
   ],
   "aliases": [
@@ -918,6 +1103,161 @@
       "alias": "product requirements",
       "skill": "prd",
       "since": 3
+    },
+    {
+      "alias": "cvt",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "rvt",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "lvt",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "lvmt",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "certified veterinary technician",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "registered veterinary technician",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "licensed veterinary technician",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "licensed veterinary medical technologist",
+      "skill": "credentialed veterinary technician",
+      "since": 4
+    },
+    {
+      "alias": "veterinary nurse",
+      "skill": "veterinary nursing",
+      "since": 4
+    },
+    {
+      "alias": "vts",
+      "skill": "veterinary technician specialist",
+      "since": 4
+    },
+    {
+      "alias": "veterinary technician national examination",
+      "skill": "vtne",
+      "since": 4
+    },
+    {
+      "alias": "veterinary technician national exam",
+      "skill": "vtne",
+      "since": 4
+    },
+    {
+      "alias": "anesthetic monitoring",
+      "skill": "veterinary anesthesia",
+      "since": 4
+    },
+    {
+      "alias": "anesthesia monitoring",
+      "skill": "veterinary anesthesia",
+      "since": 4
+    },
+    {
+      "alias": "dental prophylaxis",
+      "skill": "veterinary dentistry",
+      "since": 4
+    },
+    {
+      "alias": "iv catheters",
+      "skill": "iv catheter placement",
+      "since": 4
+    },
+    {
+      "alias": "fear free certified",
+      "skill": "fear free",
+      "since": 4
+    },
+    {
+      "alias": "fear free certification",
+      "skill": "fear free",
+      "since": 4
+    },
+    {
+      "alias": "low stress handling",
+      "skill": "low-stress handling",
+      "since": 4
+    },
+    {
+      "alias": "companion animal",
+      "skill": "small animal medicine",
+      "since": 4
+    },
+    {
+      "alias": "exotics",
+      "skill": "exotic animal medicine",
+      "since": 4
+    },
+    {
+      "alias": "animal poison control",
+      "skill": "veterinary toxicology",
+      "since": 4
+    },
+    {
+      "alias": "recover certified",
+      "skill": "recover cpr",
+      "since": 4
+    },
+    {
+      "alias": "cornerstone software",
+      "skill": "idexx cornerstone",
+      "since": 4
+    },
+    {
+      "alias": "avimark software",
+      "skill": "avimark",
+      "since": 4
+    },
+    {
+      "alias": "veterinary radiographs",
+      "skill": "veterinary radiography",
+      "since": 4
+    },
+    {
+      "alias": "veterinary radiology",
+      "skill": "veterinary radiography",
+      "since": 4
+    },
+    {
+      "alias": "veterinary telemedicine",
+      "skill": "veterinary telehealth",
+      "since": 4
+    },
+    {
+      "alias": "veterinary virtual care",
+      "skill": "veterinary telehealth",
+      "since": 4
+    },
+    {
+      "alias": "veterinary emergency",
+      "skill": "veterinary emergency and critical care",
+      "since": 4
+    },
+    {
+      "alias": "pet insurance claim",
+      "skill": "pet insurance claims",
+      "since": 4
     }
   ]
 }

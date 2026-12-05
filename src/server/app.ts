@@ -6,10 +6,23 @@ import {
   type NewApplication,
 } from "@app/applications/model";
 import { ApplicationError } from "@app/applications/store";
+import {
+  addBoardFeed,
+  listBoardFeeds,
+  removeBoardFeed,
+} from "@app/discovery/feed/board-feed-settings";
 import { scanMethod } from "@app/discovery/scan-method";
 import { isUnscrapableHost } from "@app/discovery/unscrapable";
+import { isPackMode } from "@app/domain/field-packs";
+import { type Credential, normalizeCredentials } from "@app/domain/licenses";
 import { normalizeSkill } from "@app/domain/normalize";
 import type { SkillProfile } from "@app/domain/types";
+import {
+  fieldPackStatuses,
+  setFieldPackMode,
+  UnknownFieldPackError,
+} from "@app/matching/field-pack-settings";
+import { withLicenseChecks } from "@app/matching/license-check";
 import {
   resolveHomeCountry,
   resolveProvider,
@@ -175,16 +188,19 @@ export function createApp(deps: ServerDeps): Hono {
     const minScore = Number.isFinite(parsed) ? parsed : 0;
     const country = c.req.query("country") || undefined;
     const search = c.req.query("search") || undefined;
+    const matches = repo.listScoredPostings(minScore, {
+      includeExpired: c.req.query("includeExpired") === "true",
+      includeDismissed: c.req.query("includeDismissed") === "true",
+      remoteOnly: c.req.query("remoteOnly") === "true",
+      country,
+      includeApplied: c.req.query("includeApplied") === "true",
+      onlyApplied: c.req.query("onlyApplied") === "true",
+      search,
+    });
+    // Each match carries the license its posting asks for (if any) and whether the user holds it.
+    const credentials = repo.getLatestProfile()?.credentials ?? [];
     return c.json(
-      repo.listScoredPostings(minScore, {
-        includeExpired: c.req.query("includeExpired") === "true",
-        includeDismissed: c.req.query("includeDismissed") === "true",
-        remoteOnly: c.req.query("remoteOnly") === "true",
-        country,
-        includeApplied: c.req.query("includeApplied") === "true",
-        onlyApplied: c.req.query("onlyApplied") === "true",
-        search,
-      }),
+      withLicenseChecks(matches, credentials, c.req.query("hideUnlicensed") === "true"),
     );
   });
 
@@ -203,6 +219,31 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   registerApplicationRoutes(app, repo);
+
+  // Job-board RSS/Atom feeds the user added (read on local scans only).
+  app.get("/api/job-board-feeds", (c) => c.json(listBoardFeeds(repo)));
+
+  app.post("/api/job-board-feeds", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { url?: unknown; name?: unknown } | null;
+    if (typeof body?.url !== "string") {
+      return c.json({ error: 'expected { "url": string, "name"?: string }' }, 400);
+    }
+    try {
+      const feeds = addBoardFeed(repo, {
+        url: body.url,
+        ...(typeof body.name === "string" ? { name: body.name } : {}),
+      });
+      return c.json(feeds, 201);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+
+  app.delete("/api/job-board-feeds", (c) => {
+    const url = c.req.query("url");
+    if (!url) return c.json({ error: "expected ?url=" }, 400);
+    return c.json({ removed: removeBoardFeed(repo, url) });
+  });
 
   app.get("/api/companies", (c) => c.json(repo.listTrackedCompanies()));
 
@@ -324,6 +365,7 @@ export function createApp(deps: ServerDeps): Hono {
       ...built,
       roleKeywords: current?.roleKeywords.length ? current.roleKeywords : built.roleKeywords,
       categories: current?.categories.length ? current.categories : built.categories,
+      ...(current?.credentials ? { credentials: current.credentials } : {}),
     };
     repo.saveProfile(profile);
     const detected = detectHomeCountry(resumeText, resolveHomeCountry(repo));
@@ -374,6 +416,29 @@ export function createApp(deps: ServerDeps): Hono {
     return c.json(profile);
   });
 
+  // Replace the profile's licenses: [{ name, jurisdictions }], jurisdictions as names or codes.
+  app.put("/api/profile/credentials", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { credentials?: unknown } | null;
+    let credentials: Credential[];
+    try {
+      credentials = normalizeCredentials(body?.credentials);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+    const current = repo.getLatestProfile();
+    if (!current) return c.json({ error: "No profile yet. Upload a resume first." }, 400);
+    const held = new Set(credentials.map((cred) => cred.name));
+    const suggested = (current?.suggestedCredentials ?? []).filter((s) => !held.has(s.name));
+    const { credentials: _old, suggestedCredentials: _oldSuggested, ...rest } = current;
+    const profile: SkillProfile = {
+      ...rest,
+      ...(credentials.length > 0 ? { credentials } : {}),
+      ...(suggested.length > 0 ? { suggestedCredentials: suggested } : {}),
+    };
+    repo.saveProfile(profile);
+    return c.json(profile);
+  });
+
   // The skill dictionary the resume parser recognizes (seeded taxonomy + user additions).
   app.get("/api/skills", (c) => c.json(repo.listSkills()));
 
@@ -391,6 +456,22 @@ export function createApp(deps: ServerDeps): Hono {
       typeof body.category === "string" && body.category.trim() ? body.category.trim() : "other";
     repo.addSkill(name, category);
     return c.json(repo.listSkills(), 201);
+  });
+
+  // Field packs: the dictionary grouped by field, each auto / include / exclude.
+  app.get("/api/field-packs", (c) => c.json(fieldPackStatuses(repo)));
+
+  app.put("/api/field-packs/:id", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { mode?: unknown } | null;
+    if (!body || !isPackMode(body.mode)) {
+      return c.json({ error: 'expected { "mode": "auto" | "include" | "exclude" }' }, 400);
+    }
+    try {
+      return c.json(setFieldPackMode(repo, c.req.param("id"), body.mode));
+    } catch (error) {
+      if (error instanceof UnknownFieldPackError) return c.json({ error: error.message }, 404);
+      throw error;
+    }
   });
 
   // Aliases: other spellings that map to a dictionary skill ("k8s" → "kubernetes").

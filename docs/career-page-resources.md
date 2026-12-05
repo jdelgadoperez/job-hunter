@@ -88,6 +88,10 @@ lots of direct ATS board links the resolver picks up automatically. The pattern 
 source emits a careers URL and lets `resolve-ats` + `detect-ats-fingerprint` classify it — the source
 stays dumb.
 
+**Niche job boards** (association career centers and the like) are covered differently: users add
+the board's own RSS/Atom feed, and each local scan reads it. See
+[job-board-feeds.md](job-board-feeds.md).
+
 ### Worked example: an optional-key, personal source (The Muse)
 
 > **Now implemented** in `src/discovery/sources/themuse.ts` along these lines. For a source whose

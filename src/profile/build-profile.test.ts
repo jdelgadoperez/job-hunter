@@ -4,6 +4,19 @@ import { describe, expect, it } from "vitest";
 import { buildProfile } from "./build-profile";
 
 describe("buildProfile", () => {
+  it("suggests credentials from the resume, skipping ones the user already confirmed", () => {
+    const resumeText = "Registered Nurse (RN), Texas\nCertified Public Accountant, Ohio";
+    expect(buildProfile({ resumeText }).suggestedCredentials).toEqual([
+      { name: "RN", jurisdictions: ["Texas"] },
+      { name: "CPA", jurisdictions: ["Ohio"] },
+    ]);
+    const held = [{ name: "RN", jurisdictions: ["Texas"] }];
+    const profile = buildProfile({ resumeText, credentials: held });
+    expect(profile.credentials).toEqual(held);
+    expect(profile.suggestedCredentials).toEqual([{ name: "CPA", jurisdictions: ["Ohio"] }]);
+    expect(buildProfile({ resumeText: "TypeScript" }).suggestedCredentials).toBeUndefined();
+  });
+
   it("merges resume-extracted skills with manual skills, normalized and deduped", () => {
     const resumeText = "Engineer with TypeScript and React.";
     const profile = buildProfile({

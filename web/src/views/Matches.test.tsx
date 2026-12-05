@@ -504,3 +504,62 @@ describe("Matches country filter count", () => {
     expect(screen.queryByText(/unknown location/i)).not.toBeInTheDocument();
   });
 });
+
+describe("Matches licenses", () => {
+  const unlicensed = {
+    ...scored({ id: "ca", title: "Virtual Care Technician", company: "Acme" }),
+    license: {
+      requirement: { jurisdictions: ["California"], anyJurisdiction: false, compact: false },
+      status: "unmet",
+      description: "a license in California",
+    },
+  };
+
+  /** Serves a profile with credentials and records each matches request URL. */
+  function mockLicensed() {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        urls.push(url);
+        const body = url.startsWith("/api/profile")
+          ? {
+              skills: [],
+              roleKeywords: [],
+              categories: [],
+              credentials: [{ name: "CVT", jurisdictions: ["Ohio"] }],
+            }
+          : new URL(url, "http://localhost").searchParams.get("hideUnlicensed")
+            ? []
+            : [unlicensed];
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () => Promise.resolve(body),
+        });
+      }),
+    );
+    return urls;
+  }
+
+  it("tags a match that needs a license the user doesn't hold", async () => {
+    mockLicensed();
+    renderMatches();
+    expect(await screen.findByText("Needs a license in California")).toBeInTheDocument();
+  });
+
+  it("hides unlicensed matches when the filter is on", async () => {
+    const urls = mockLicensed();
+    renderMatches();
+    fireEvent.click(await screen.findByLabelText("Hide roles I'm not licensed for"));
+    await waitFor(() => expect(urls.some((u) => u.includes("hideUnlicensed=true"))).toBe(true));
+  });
+
+  it("doesn't offer the filter to a user without licenses", async () => {
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+    expect(await screen.findByText("Engineer")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Hide roles I'm not licensed for")).not.toBeInTheDocument();
+  });
+});

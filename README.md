@@ -5,8 +5,9 @@
 # job-hunter
 
 A local-first job-search engine. It discovers open roles from the
-[stillhiring.today](https://stillhiring.today) company directory, free remote-job feeds, and any
-companies you choose to track; ranks every posting against your resume with a **free offline scorer**
+[stillhiring.today](https://stillhiring.today) company directory, free remote-job feeds, any
+companies you choose to track, and RSS/Atom feeds from any job boards you add (handy for fields
+that hire through association career centers); ranks every posting against your resume with a **free offline scorer**
 (keyword matching — no API key, no cost); and can then **deep-score** the best matches with **Claude
 scoring** for a semantic read of the full job description. Ranked matches save to a local database —
 all on your own machine.
@@ -14,6 +15,13 @@ all on your own machine.
 A search has two steps. **Step 1 — Scan (free):** discover open roles and rank them with the free
 offline scorer. **Step 2 — Deep-score (optional, paid):** Claude re-scores your strongest matches
 against the full job description and adds a short rationale. Skip step 2 and you stay entirely free.
+
+In a licensed field? List your licenses on the Skills page, and roles that ask for a license in a
+state or province you haven't listed are tagged, with an option to hide them.
+
+It isn't only for engineers. The skill dictionary is grouped into fields (engineering, product,
+design, sales, customer success, healthcare, and more), and on the Skills page you can include or
+exclude whole fields. Specialist fields, such as veterinary medicine, stay off until you turn them on.
 
 You drive it from a local **web dashboard** (light and dark themes), where you upload your resume,
 run scans, deep-score with Claude, browse ranked matches, and track the jobs you've applied to. A
