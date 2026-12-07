@@ -1044,6 +1044,43 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
     repo.close();
   });
 
+  it("tells apart two feeds on the same board", async () => {
+    const repo = newRepo();
+    const q1 = "https://a.example.org/rss?q=1";
+    const q2 = "https://a.example.org/rss?q=2";
+    await scan(repo, {
+      [q1]: rss("https://a.example.org/1", "https://a.example.org/2"),
+      [q2]: rss("https://a.example.org/3"),
+    });
+    for (let i = 0; i < 3; i += 1) {
+      await scan(repo, { [q1]: rss("https://a.example.org/1"), [q2]: undefined });
+    }
+    expect(openUrls(repo)).toEqual(["https://a.example.org/1", "https://a.example.org/3"]);
+    repo.close();
+  });
+
+  it("still holds postings saved under the old shared source while a feed is down", async () => {
+    const repo = newRepo();
+    const s1 = repo.startScan();
+    repo.savePosting(
+      {
+        ...makePosting({ id: "old-board-row", url: "https://b.example.net/1" }),
+        source: "job-board-feed",
+        fetchedAt: new Date(),
+      },
+      s1,
+    );
+    repo.finishScan(s1, {
+      postingsSeen: 1,
+      companiesSeen: 0,
+      newCompanies: [],
+      removedCompanies: [],
+    });
+    for (let i = 0; i < 3; i += 1) await scan(repo, { [B]: undefined });
+    expect(openUrls(repo)).toEqual(["https://b.example.net/1"]);
+    repo.close();
+  });
+
   it("stops holding a broken feed's roles once they are older than the grace window", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const start = new Date("2026-06-01T00:00:00Z");

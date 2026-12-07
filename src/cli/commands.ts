@@ -377,7 +377,12 @@ async function withBoardFeeds(
     // A feed that warned failed to load, at least in part (a paged feed can fail after page 1),
     // so it may have missed some of its roles. An empty feed has no warning.
     if (result.warnings.length > 0) {
-      failedFeedSources.add(boardFeeds[i]?.source ?? JOB_BOARD_FEED_SOURCE);
+      const source = boardFeeds[i]?.source ?? JOB_BOARD_FEED_SOURCE;
+      failedFeedSources.add(source);
+      // Board-feed postings saved before sources were per feed carry the bare prefix until their
+      // feed is next read. Hold those too: they can't be told apart, and the grace window bounds it.
+      if (source.startsWith(`${JOB_BOARD_FEED_SOURCE}:`))
+        failedFeedSources.add(JOB_BOARD_FEED_SOURCE);
     }
   });
   return { postings: [...byId.values()], warnings, failedFeedSources };

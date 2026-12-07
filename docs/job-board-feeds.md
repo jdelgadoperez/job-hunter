@@ -28,8 +28,9 @@ fetches the feed URL the user gave it and nothing else on that site.
   `city`, `region`). With no company field it falls back to `author`/`dc:creator`, then the feed's
   name, then its title, then its host. An RSS `<guid>` stands in for a missing link only when it is
   already an absolute URL. Items without a title or a usable http(s) link are dropped. At most `MAX_FEED_ITEMS` (500) items are read per feed.
-- **Postings:** `source` is `job-board-feed:<host>`, the feed URL's host (`boardFeedSource`), so
-  each feed's postings can be told apart without storing the full URL. `remote` is set only from a stated location or
+- **Postings:** `source` is `job-board-feed:<host>:<hash>`: the feed URL's host plus a short hash
+  of the full URL (`boardFeedSource`), so each feed's postings can be told apart without storing
+  the URL, which may carry a private token. `remote` is set only from a stated location or
   "remote" in the title; a missing location never counts as remote. Ids come from `makePostingId`
   over the item's own company (else the feed URL), title and link, never the feed's display name,
   so renaming a feed keeps every posting's row, actions and scores.
@@ -42,13 +43,13 @@ fetches the feed URL the user gave it and nothing else on that site.
 - **Liveness:** a role that drops out of its feed gets the usual HTTP re-check of its URL, then
   falls to the consecutive-miss expiry (see [re-scan-behavior.md](re-scan-behavior.md)). When a
   board feed fails to load in a scan, its open postings count as seen for that scan
-  (`Repository.markSourceSeen`), so a short outage doesn't expire its roles. The hold is per feed
-  host: another feed's closed roles still expire. It is also bounded: postings last fetched more
-  than `FEED_OUTAGE_GRACE_DAYS` (7) days ago aren't held, so a feed that stays broken (a removed
-  saved search, a board that dropped RSS) stops keeping its old roles. Two feeds on the same host
-  share a source, so one of them failing holds both, still only for the grace window. Postings
-  saved before per-feed sources were added carry the bare `job-board-feed` source until their feed
-  is next read.
+  (`Repository.markSourceSeen`), so a short outage doesn't expire its roles. The hold is per feed:
+  another feed's closed roles still expire. It is also bounded: postings last fetched more than
+  `FEED_OUTAGE_GRACE_DAYS` (7) days ago aren't held, so a feed that stays broken (a removed saved
+  search, a board that dropped RSS) stops keeping its old roles. Postings saved before sources were
+  per feed carry the bare `job-board-feed` source until their feed is next read; any failing board
+  feed holds those too, within the same window. Warnings keep the bare `job-board-feed` source and
+  name the feed in the message.
 
 ## Research notes (issue #207)
 

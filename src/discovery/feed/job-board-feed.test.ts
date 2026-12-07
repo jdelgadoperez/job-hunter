@@ -88,11 +88,19 @@ describe("parseJobFeed", () => {
 });
 
 describe("boardFeedSource", () => {
-  it("keys a feed's source on its host, never its path or query", () => {
-    expect(boardFeedSource("https://www.jobs.example.org/rss?token=secret")).toBe(
-      `${JOB_BOARD_FEED_SOURCE}:jobs.example.org`,
+  it("keys a feed's source on its host plus a hash of its URL, never the URL itself", () => {
+    const source = boardFeedSource("https://www.jobs.example.org/rss?token=secret");
+    expect(source).toMatch(/^job-board-feed:jobs\.example\.org:[0-9a-f]{8}$/);
+    expect(source).not.toContain("secret");
+    // Two saved searches on the same board are still two sources.
+    expect(boardFeedSource("https://jobs.example.org/rss?q=a")).not.toBe(
+      boardFeedSource("https://jobs.example.org/rss?q=b"),
     );
-    expect(boardFeedSource(RSS_URL)).not.toBe(boardFeedSource(ATOM_URL));
+    expect(boardFeedSource(RSS_URL)).toBe(boardFeedSource(RSS_URL));
+  });
+
+  it("falls back to the hash alone for a URL it can't parse", () => {
+    expect(boardFeedSource("not a url?token=secret")).toMatch(/^job-board-feed:[0-9a-f]{8}$/);
   });
 });
 
@@ -105,8 +113,8 @@ describe("JobBoardFeed", () => {
     const { postings, warnings } = await feed.fetch();
     expect(warnings).toEqual([]);
     expect(postings.map((p) => [p.company, p.source, p.remote])).toEqual([
-      ["Example Pet Health", "job-board-feed:jobs.example.org", true],
-      ["Example Insurance Co", "job-board-feed:jobs.example.org", false],
+      ["Example Pet Health", boardFeedSource(RSS_URL), true],
+      ["Example Insurance Co", boardFeedSource(RSS_URL), false],
     ]);
     expect(new Set(postings.map((p) => p.id)).size).toBe(2);
 
@@ -136,9 +144,7 @@ describe("JobBoardFeed", () => {
     const notFound = await new JobBoardFeed({ url: RSS_URL }, new FakeFetcher({})).fetch();
     expect(notFound).toEqual({
       postings: [],
-      warnings: [
-        { source: "job-board-feed:jobs.example.org", message: "jobs.example.org: HTTP 404" },
-      ],
+      warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: "jobs.example.org: HTTP 404" }],
     });
 
     const html = await new JobBoardFeed(

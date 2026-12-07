@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JobPosting, Warning } from "@app/domain/types";
 import { isRemote } from "@app/matching/remote-filter";
 import { errorMessage } from "@app/net/error-message";
@@ -169,14 +170,21 @@ function hostOf(url: string): string {
 }
 
 /**
- * The `source` stamped on one feed's postings: the prefix plus the feed's host, e.g.
- * `job-board-feed:jobs.example.org`. Keyed per feed so that when one feed fails to load, a scan holds
- * off expiry for that feed's postings only (`runSourcing`), not for every board feed's. Two feeds on
- * the same host share a source, which errs toward keeping roles. The host, not the whole URL: a
+ * The `source` stamped on one feed's postings: the prefix, the feed's host and a short hash of its
+ * full URL, e.g. `job-board-feed:jobs.example.org:1a2b3c4d`. Keyed per feed so that when one feed
+ * fails to load, a scan holds off expiry for that feed's postings only (`runSourcing`), not for every
+ * board feed's, even two saved searches on the same board. The URL itself is never included: a
  * saved-search URL can carry a private token, and the source is shown in the dashboard.
  */
 export function boardFeedSource(feedUrl: string): string {
-  return `${JOB_BOARD_FEED_SOURCE}:${hostOf(feedUrl)}`;
+  const hash = createHash("sha256").update(feedUrl).digest("hex").slice(0, 8);
+  let host: string | undefined;
+  try {
+    host = new URL(feedUrl).hostname.replace(/^www\./, "") || undefined;
+  } catch {
+    host = undefined;
+  }
+  return host ? `${JOB_BOARD_FEED_SOURCE}:${host}:${hash}` : `${JOB_BOARD_FEED_SOURCE}:${hash}`;
 }
 
 /**
@@ -198,7 +206,8 @@ export class JobBoardFeed implements PostingFeed {
     const label = this.config.name ?? hostOf(this.config.url);
     const warn = (message: string): PostingFeedResult => ({
       postings: [],
-      warnings: [{ source: this.source, message: `${label}: ${message}` } as Warning],
+      // The bare prefix, not the per-feed source: the message already names the feed.
+      warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: `${label}: ${message}` } as Warning],
     });
     let bodyText: string;
     try {
