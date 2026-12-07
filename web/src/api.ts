@@ -271,6 +271,35 @@ const VersionSchema = z.object({
 });
 export type VersionInfo = z.infer<typeof VersionSchema>;
 
+// Mirrors `UpdateJobStatus` in src/server/update-job.ts.
+const UpdateJobStatusSchema = z.object({
+  state: z.enum(["idle", "running", "restarting", "done", "error"]),
+  step: z.enum(["pull", "install", "setup", "restart"]).nullable(),
+  message: z.string().nullable(),
+  log: z.array(z.string()),
+  error: z.string().nullable(),
+  filesChanged: z.boolean(),
+  restart: z.enum(["automatic", "manual"]),
+  manualCommand: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type UpdateJobStatus = z.infer<typeof UpdateJobStatusSchema>;
+
+/** The `{ error }` message from a failed response body, or the status line when there isn't one. */
+function messageError(res: Response, detail: unknown): Error {
+  return new Error(
+    detail && typeof detail === "object" && "error" in detail
+      ? String((detail as { error: unknown }).error)
+      : `${res.status} ${res.statusText}`,
+  );
+}
+
+/** Read a failed response's body and turn it into an Error (see `messageError`). */
+async function errorFrom(res: Response): Promise<Error> {
+  return messageError(res, await res.json().catch(() => null));
+}
+
 export const APPLICATION_STATUSES = [
   "applied",
   "screened",
@@ -493,7 +522,8 @@ export const api = {
     if (res.status === 202 || res.status === 409 || res.ok) {
       return ScanJobStatusSchema.parse(await res.json());
     }
-    throw new Error(`${res.status} ${res.statusText}`);
+    // e.g. 503 while job-hunter is updating itself, with an { error } message.
+    throw await errorFrom(res);
   },
   // Same 202/409-both-ok semantics as startScan — either way the body is the current job status.
   retryFailedScan: async (): Promise<ScanJobStatus> => {
@@ -501,11 +531,23 @@ export const api = {
     if (res.status === 202 || res.status === 409 || res.ok) {
       return ScanJobStatusSchema.parse(await res.json());
     }
-    throw new Error(`${res.status} ${res.statusText}`);
+    // e.g. 503 while job-hunter is updating itself, with an { error } message.
+    throw await errorFrom(res);
   },
   getScanStatus: () => request("/api/scan/status", ScanJobStatusSchema),
   getLatestScan: () => request("/api/scans/latest", ScanRecordSchema.nullable()),
   getVersion: () => request("/api/version", VersionSchema),
+  getUpdateJobStatus: () => request("/api/update/status", UpdateJobStatusSchema),
+  // Start updating job-hunter in place. 202 (started) and a 409 for "already updating" both carry
+  // the job status; any other refusal (a scan is running, not a self-updatable install) throws its
+  // { error } message.
+  startUpdate: async (): Promise<UpdateJobStatus> => {
+    const res = await fetch("/api/update", { method: "POST" });
+    const body: unknown = await res.json().catch(() => null);
+    const status = UpdateJobStatusSchema.safeParse(body);
+    if ((res.status === 202 || res.status === 409) && status.success) return status.data;
+    throw messageError(res, body);
+  },
   // Deep-score with the LLM. `previewScore` is a synchronous dry-run (plan + cost, no LLM calls);
   // `startDeepScore` starts the single-flight background job (202/409 both carry the status).
   previewScore: (options: ScoreOptions) =>
@@ -523,13 +565,8 @@ export const api = {
     if (res.status === 202 || res.status === 409) {
       return ScoreJobStatusSchema.parse(await res.json());
     }
-    // A 400 (no key configured) or other error carries an { error } message.
-    const detail = await res.json().catch(() => null);
-    const message =
-      detail && typeof detail === "object" && "error" in detail
-        ? String((detail as { error: unknown }).error)
-        : `${res.status} ${res.statusText}`;
-    throw new Error(message);
+    // A 400 (no key configured), a 503 (updating) or other error carries an { error } message.
+    throw await errorFrom(res);
   },
   getScoreStatus: () => request("/api/score/status", ScoreJobStatusSchema),
   getApplications: (filters: ApplicationFilters = {}) => {
