@@ -381,7 +381,9 @@ export class PhenomConnector implements AtsConnector {
         };
       }
     }
-    return { ok: true, jobs, pages: page, partial: stoppedEarly(page, undefined) };
+    const stopped = stoppedEarly(page, undefined);
+    const partial = failures.length ? `${stopped}; ${skippedPages(failures)}` : stopped;
+    return { ok: true, jobs, pages: page, partial };
   }
 }
 
