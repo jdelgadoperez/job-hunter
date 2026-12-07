@@ -7,7 +7,7 @@ this: code review first, then the other two in parallel subagents. By hand:
 1. **staff-eng-pre-flight**: the `staff-eng-pre-flight` skill (or `anthropic-skills:staff-eng-pre-flight`).
 2. **code-review**: the `two-axis-code-review` skill (or `/mattpocock-skills:code-review`) against the
    merge-base with the default branch.
-3. **security-review**: `/security-review`.
+3. **security-review**: the `pr-security-review` skill (or `/security-review`) against the same merge-base.
 
 Fix blocking findings or get the user to accept them, then record each review from the repo root:
 

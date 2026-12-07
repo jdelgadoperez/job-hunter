@@ -10,7 +10,7 @@
 # (the commit is the PR's named head branch tip when given, else HEAD):
 #   staff-eng-pre-flight   the staff-eng-pre-flight skill (Definition of Done)
 #   code-review            two-axis-code-review skill or /mattpocock-skills:code-review
-#   security-review        /security-review
+#   security-review        pr-security-review skill or /security-review
 #
 # Markers: <git-common-dir>/review-gate/<review>/<sha>. Inside .git, so they are
 # never committed and are shared by every worktree of the repo. A new commit is
@@ -280,7 +280,7 @@ for r in $MISSING; do
 - code-review: run the two-axis-code-review skill (or /mattpocock-skills:code-review) against the merge-base with the default branch, then: .claude/hooks/record-review.sh code-review \"<verdict>\"" ;;
     security-review)
       steps="$steps
-- security-review: run /security-review, then: .claude/hooks/record-review.sh security-review \"<verdict>\"" ;;
+- security-review: run the pr-security-review skill (or /security-review), then: .claude/hooks/record-review.sh security-review \"<verdict>\"" ;;
   esac
 done
 

@@ -42,11 +42,12 @@ Start both subagents in the same message so they run at the same time. Give each
 merge-base, the diff command (`git diff <merge-base>...HEAD`), and a few lines on what the change is for and
 any constraints the user stated: the subagent doesn't have this conversation.
 
-- **Staff-eng subagent:** "Run the `staff-eng-pre-flight` skill on this diff and return its verdict block
+- **Staff-eng subagent:** "Run the `staff-eng-pre-flight` skill on this diff (read
+  `.claude/skills/staff-eng-pre-flight/SKILL.md` and follow it if you can't invoke skills) and return its verdict block
   (READY or FIX-FIRST with must-fix items). Do not record anything."
-- **Security subagent:** "Run a `/security-review` of this diff: follow the built-in security-review
-  instructions. If you can't start sub-tasks, do its filtering steps yourself. Return the markdown report, or
-  'No high-confidence findings'. Do not record anything."
+- **Security subagent:** "Run the `pr-security-review` skill against base <merge-base> (read
+  `.claude/skills/pr-security-review/SKILL.md` and follow it if you can't invoke skills). Return its markdown
+  report, or 'No high-confidence findings'. Do not record anything."
 
 Subagents never record reviews. Wait for both, then in this session:
 
