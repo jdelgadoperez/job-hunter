@@ -112,47 +112,36 @@ const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommerci
  * Licensing as a business, product or legal activity ("software licensing", "SaaS license",
  * "license management", "licensing revenue"), not a credential. Only the noun forms (license,
  * licenses, licensing) are read: "licensed" and "licensure" describe a person, so "vet tech
- * licensed in Ohio" stays a requirement. Modifiers that also name a licensed person or trade
- * ("tech", "commercial", as in "commercial pilot license") are deliberately left out.
+ * licensed in Ohio" stays a requirement. Both lists stick to words that don't also name a
+ * licensed trade or a person's own license: "technology" (radiologic technology license),
+ * "commercial" (commercial pilot license), "compliance", "fees" and "sales" (a producer license
+ * sales role) are left out on purpose.
  */
 const COMMERCIAL_MODIFIERS = [
   "software",
   "saas",
-  "product",
-  "technology",
   String.raw`open[\s-]?source`,
   "oss",
   "ip",
   "patent",
   "trademark",
-  "brand",
-  "content",
-  "music",
-  "media",
-  "data",
   "cloud",
   "enterprise",
   "vendor",
   "subscription",
   "seat",
-  "user",
   String.raw`end[\s-]?user`,
   "volume",
   String.raw`third[\s-]?party`,
 ];
 const COMMERCIAL_NOUNS = [
   "management",
-  "compliance",
   "revenues?",
   "agreements?",
   "deals?",
-  "fees?",
   "models?",
   "keys?",
-  "costs?",
-  "audits?",
   "terms",
-  "sales",
   "strategy",
   "optimization",
   "portfolios?",

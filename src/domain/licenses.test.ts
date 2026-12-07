@@ -29,6 +29,10 @@ describe("extractLicenseRequirement", () => {
     ["Insurance producer license in Texas required", ["Texas"]],
     ["Professional engineer license in Texas", ["Texas"]],
     ["Real estate license in Florida", ["Florida"]],
+    ["Radiologic technology license in California required", ["California"]],
+    ["Must maintain license compliance in the state of Ohio", ["Ohio"]],
+    ["Life and health license sales role in Texas", ["Texas"]],
+    ["Employer covers license fees in Ohio", ["Ohio"]],
   ])("reads %j", (text, jurisdictions) => {
     expect(extractLicenseRequirement(text)).toEqual({
       jurisdictions,
