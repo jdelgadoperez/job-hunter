@@ -110,51 +110,57 @@ const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommerci
 
 /**
  * Licensing as a business, product or legal activity ("software licensing", "SaaS license",
- * "license management", "licensing revenue"), not a credential. Only the noun forms (license,
+ * "licensing agreements", "license keys"), not a credential. Only the noun forms (license,
  * licenses, licensing) are read: "licensed" and "licensure" describe a person, so "vet tech
- * licensed in Ohio" stays a requirement. Both lists stick to words that don't also name a
- * licensed trade or a person's own license: "technology" (radiologic technology license),
- * "commercial" (commercial pilot license), "compliance", "fees" and "sales" (a producer license
- * sales role) are left out on purpose.
+ * licensed in Ohio" stays a requirement.
+ *
+ * Every word here was checked against personal-license phrasing and kept out where it collides:
+ * "technology" (radiologic technology license), "commercial" (commercial pilot license), "vendor"
+ * (a vendor license the worker holds), "compliance", "management", "contract" and "fees" (a nurse's
+ * "compact license contract", "maintain license compliance"), "sales" (a producer license sales
+ * role). Business nouns only follow "licensing", except a few that only fit software ("license
+ * keys"), because "license <noun>" after a state is usually the candidate's own license.
  */
+const JOIN = String.raw`[\s\u2010-\u2015-]+`;
 const COMMERCIAL_MODIFIERS = [
   "software",
   "saas",
-  String.raw`open[\s-]?source`,
+  `open(?:${JOIN})?source`,
   "oss",
   "ip",
   "patent",
   "trademark",
   "cloud",
   "enterprise",
-  "vendor",
   "subscription",
-  "seat",
-  String.raw`end[\s-]?user`,
-  "volume",
-  String.raw`third[\s-]?party`,
-];
-const COMMERCIAL_NOUNS = [
-  "management",
+  `end(?:${JOIN})?user`,
+  `third(?:${JOIN})?party`,
+].join("|");
+const AFTER_LICENSING = [
   "revenues?",
   "agreements?",
   "deals?",
   "models?",
-  "keys?",
-  "terms",
   "strategy",
-  "optimization",
-  "portfolios?",
-  "servers?",
-  "tracking",
-  "spend",
+  "terms",
   "negotiations?",
-  "contracts?",
+  "portfolios?",
+  "partnerships?",
   "royalt(?:y|ies)",
-];
-const LICENSE_NOUN = "licen[sc](?:es?|ing)";
+].join("|");
+const AFTER_LICENSE = ["keys?", "servers?", "spend", "tracking", "optimization"].join("|");
+const AND_OR = String.raw`\s+(?:and|or|&)\s+`;
 const COMMERCIAL_LICENSE = new RegExp(
-  String.raw`\b(?:${COMMERCIAL_MODIFIERS.join("|")})[\s-]+${LICENSE_NOUN}\b|\b${LICENSE_NOUN}\s+(?:${COMMERCIAL_NOUNS.join("|")})\b`,
+  [
+    // "software licensing", "SaaS license", "open-source licenses"
+    String.raw`\b(?:${COMMERCIAL_MODIFIERS})${JOIN}licen[sc](?:es?|ing)\b`,
+    // "licensing revenue", "licensing and royalty agreements"
+    String.raw`\blicen[sc]ing(?:${AND_OR}[\w-]+)?\s+(?:${AFTER_LICENSING})\b`,
+    // "license keys", "license servers"
+    String.raw`\blicen[sc]es?\s+(?:${AFTER_LICENSE})\b`,
+    // "licenses and software licensing": the bare noun coordinated with a commercial phrase
+    String.raw`\blicen[sc](?:es?|ing)${AND_OR}(?=(?:${COMMERCIAL_MODIFIERS})${JOIN}licen)`,
+  ].join("|"),
   "gi",
 );
 
