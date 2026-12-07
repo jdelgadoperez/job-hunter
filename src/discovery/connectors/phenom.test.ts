@@ -1,0 +1,268 @@
+import { MemoryDescriptionCache } from "@app/discovery/description-cache";
+import type { Fetcher, FetchResponse } from "@app/net/fetcher";
+import { describe, expect, it } from "vitest";
+import {
+  detectPhenomSite,
+  PhenomConnector,
+  phenomJobUrl,
+  phenomSlug,
+  probePhenomSite,
+} from "./phenom";
+
+const BASE = "https://careers.example.com/us/en/";
+
+/** A Phenom page as served: one script holding the config and the ddo (shapes from real sites). */
+function page(ddo: unknown, config: Record<string, unknown> = { baseUrl: BASE }): string {
+  return `<html><head><script type="text/javascript">/*&lt;!--*/ var phApp = phApp || ${JSON.stringify(
+    { widgetApiEndpoint: "https://careers.example.com/widgets", locale: "en_us", ...config },
+  )}; phApp.ddo = ${JSON.stringify(ddo)}; phApp.experimentData = {}; phApp.inlinePreview = false; /*--&gt;*/</script></head><body></body></html>`;
+}
+
+function job(id: string, title: string, extra: Record<string, unknown> = {}) {
+  return {
+    jobId: id,
+    reqId: id,
+    title,
+    location: "Belton, MO",
+    cityStateCountry: "Belton, Missouri, United States of America",
+    postedDate: "2026-11-09T00:00:00.000+0000",
+    descriptionTeaser: `Teaser for ${title} with {braces} and "quotes"`,
+    ml_skills: ["patient care", "radiography"],
+    applyUrl: `https://wd5.myworkdaysite.com/recruiting/example/External/job/${id}/apply`,
+    ...extra,
+  };
+}
+
+function searchPage(jobs: unknown[], totalHits: number): string {
+  return page({
+    siteConfig: { status: "success", data: { note: "a } in a string" } },
+    eagerLoadRefineSearch: { status: 200, hits: jobs.length, totalHits, data: { jobs } },
+  });
+}
+
+function detailPage(description: string | undefined): string {
+  return page({
+    jobDetail: {
+      status: 200,
+      hits: description === undefined ? 0 : 1,
+      data: description === undefined ? {} : { job: { description, postingStatus: "" } },
+    },
+  });
+}
+
+const ok = (bodyText: string, url = ""): FetchResponse => ({
+  statusCode: 200,
+  finalUrl: url,
+  bodyText,
+});
+
+class RouteFetcher implements Fetcher {
+  readonly calls: string[] = [];
+  constructor(private readonly routes: Record<string, FetchResponse>) {}
+  async fetch(url: string): Promise<FetchResponse> {
+    this.calls.push(url);
+    return this.routes[url] ?? { statusCode: 410, finalUrl: url, bodyText: detailPage(undefined) };
+  }
+}
+
+const search = (from: number) => `${BASE}search-results?from=${from}&s=1`;
+
+describe("detectPhenomSite", () => {
+  it("reads the base URL from the page config, on the page's own host only", () => {
+    expect(detectPhenomSite(page({}), "https://careers.example.com/us/en/home")).toBe(BASE);
+    expect(
+      detectPhenomSite(
+        page({}, { baseUrl: "https://careers.example.com/us/en" }),
+        "https://careers.example.com/",
+      ),
+    ).toBe(BASE);
+    expect(detectPhenomSite(page({}), "https://other.example/us/en/")).toBeNull();
+    expect(detectPhenomSite(page({}, { baseUrl: "http://careers.example.com/" }), BASE)).toBeNull();
+    expect(detectPhenomSite(page({}, { baseUrl: "not a url" }), BASE)).toBeNull();
+    expect(detectPhenomSite("<html>no phenom here</html>", BASE)).toBeNull();
+    expect(detectPhenomSite("var phApp = phApp || {broken", BASE)).toBeNull();
+  });
+});
+
+describe("phenomJobUrl", () => {
+  it("builds the job page from id and title, never with 'apply' in the path", () => {
+    expect(phenomSlug("Associate Veterinarian - Roanoke, VA")).toBe(
+      "Associate-Veterinarian-Roanoke-VA",
+    );
+    expect(phenomSlug("!!!")).toBe("job");
+    expect(phenomJobUrl(BASE, { jobId: "R-1", title: "Area Manager" })).toBe(
+      `${BASE}job/R-1/Area-Manager`,
+    );
+    expect(phenomJobUrl(BASE, { jobId: "R-2", title: "apply today: tech" })).toBe(
+      `${BASE}job/R-2/job`,
+    );
+    expect(phenomJobUrl(BASE, { jobId: "R-3", title: "Apply Now" })).toBe(`${BASE}job/R-3/job`);
+  });
+});
+
+describe("PhenomConnector", () => {
+  const connector = new PhenomConnector();
+  const now = () => new Date("2026-12-06T00:00:00Z");
+
+  it("pages through search results and reads each job's description", async () => {
+    const fetcher = new RouteFetcher({
+      [search(0)]: ok(
+        searchPage(
+          [
+            ...Array.from({ length: 9 }, (_, i) => job(`R-${i}`, `Role ${i}`)),
+            { title: "missing id" },
+          ],
+          12,
+        ),
+      ),
+      [search(10)]: ok(searchPage([job("R-10", "Vet Tech"), job("R-0", "Role 0")], 12)),
+      [`${BASE}job/R-10/Vet-Tech`]: ok(detailPage("<p>Full description</p>")),
+    });
+    const result = await connector.fetchPostings(BASE, fetcher, { now });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // 9 + 1 new (the duplicate R-0 and the job without an id are dropped); stopped at totalHits.
+    expect(result.postings).toHaveLength(10);
+    expect(fetcher.calls).not.toContain(search(20));
+    const tech = result.postings.find((p) => p.title === "Vet Tech");
+    expect(tech).toMatchObject({
+      company: "careers.example.com",
+      source: "phenom",
+      url: `${BASE}job/R-10/Vet-Tech`,
+      description: "<p>Full description</p>",
+      location: "Belton, Missouri, United States of America",
+      postedAt: new Date("2026-11-09T00:00:00Z"),
+    });
+    // A job page that can't be read falls back to the list's teaser and skills.
+    const other = result.postings.find((p) => p.title === "Role 1");
+    expect(other?.description).toContain("Teaser for Role 1");
+    expect(other?.description).toContain("Skills: patient care, radiography");
+  });
+
+  it("stops on an empty page, and treats a later failed page as the end of the list", async () => {
+    const empty = new RouteFetcher({
+      [search(0)]: ok(searchPage([job("A", "A role", { postedDate: "garbage" })], 50)),
+      [search(10)]: ok(searchPage([], 50)),
+    });
+    const a = await connector.fetchPostings(BASE, empty, { now });
+    expect(a.ok && a.postings.map((p) => p.title)).toEqual(["A role"]);
+    expect(a.ok && a.postings[0]?.postedAt).toBeUndefined();
+
+    const failing = new RouteFetcher({
+      [search(0)]: ok(
+        searchPage(
+          Array.from({ length: 10 }, (_, i) =>
+            job(`J${i}`, `Job ${i}`, { cityStateCountry: undefined }),
+          ),
+          30,
+        ),
+      ),
+      [search(10)]: { statusCode: 500, finalUrl: "", bodyText: "" },
+    });
+    const b = await connector.fetchPostings(BASE, failing, { now });
+    expect(b.ok && b.postings).toHaveLength(10);
+    expect(b.ok && b.postings[0]?.location).toBe("Belton, MO");
+  });
+
+  it("stops when a page adds no new jobs (a site that ignores `from`)", async () => {
+    const same = ok(searchPage([job("R-1", "Vet Tech")], 999));
+    const fetcher: RouteFetcher = new RouteFetcher({});
+    fetcher.fetch = async (url: string) => {
+      fetcher.calls.push(url);
+      return url.includes("search-results") ? same : ok(detailPage("<p>x</p>"));
+    };
+    const result = await connector.fetchPostings(BASE, fetcher, { now });
+    expect(result.ok && result.postings).toHaveLength(1);
+    expect(fetcher.calls.filter((u) => u.includes("search-results"))).toHaveLength(2);
+  });
+
+  it("names postings after the lead's company and caps job-page fetches per scan", async () => {
+    const all = Array.from({ length: 205 }, (_, i) => job(`R-${i}`, `Role ${i}`));
+    const fetcher = new RouteFetcher({});
+    fetcher.fetch = async (url: string) => {
+      fetcher.calls.push(url);
+      const from = Number(new URL(url).searchParams.get("from") ?? "-1");
+      if (from >= 0) return ok(searchPage(all.slice(from, from + 10), all.length));
+      return ok(detailPage("<p>Full</p>"));
+    };
+    const result = await connector.fetchPostings(BASE, fetcher, {
+      now,
+      companyName: " Acme Vets ",
+    });
+    expect(result.ok && result.postings).toHaveLength(205);
+    expect(fetcher.calls.filter((u) => u.includes("/job/"))).toHaveLength(200);
+    if (!result.ok) return;
+    expect(result.postings[0]?.company).toBe("Acme Vets");
+    expect(result.postings.filter((p) => p.description === "<p>Full</p>")).toHaveLength(200);
+  });
+
+  it("warns when the first page can't be read", async () => {
+    const down = new RouteFetcher({ [search(0)]: { statusCode: 503, finalUrl: "", bodyText: "" } });
+    expect(await connector.fetchPostings(BASE, down)).toEqual({
+      ok: false,
+      warning: "unexpected status 503",
+    });
+    const notPhenom = new RouteFetcher({ [search(0)]: ok("<html></html>") });
+    expect(await connector.fetchPostings(BASE, notPhenom)).toEqual({
+      ok: false,
+      warning: "page had no Phenom job data (phApp.ddo)",
+    });
+    const throwing: Fetcher = {
+      fetch: () => Promise.reject(new Error("boom")),
+    };
+    expect(await connector.fetchPostings(BASE, throwing)).toEqual({
+      ok: false,
+      warning: "request failed: boom",
+    });
+    expect(await connector.fetchPostings("not a url", throwing)).toMatchObject({ ok: false });
+  });
+
+  it("reuses cached descriptions for unchanged jobs", async () => {
+    const routes = {
+      [search(0)]: ok(searchPage([job("R-1", "Vet Tech")], 1)),
+      [`${BASE}job/R-1/Vet-Tech`]: ok(detailPage("<p>Fresh</p>")),
+    };
+    const cache = new MemoryDescriptionCache();
+    const first = new RouteFetcher(routes);
+    await connector.fetchPostings(BASE, first, { now, descriptionCache: cache });
+    expect(first.calls).toContain(`${BASE}job/R-1/Vet-Tech`);
+
+    const second = new RouteFetcher(routes);
+    const again = await connector.fetchPostings(BASE, second, { now, descriptionCache: cache });
+    expect(second.calls).toEqual([search(0)]);
+    expect(again.ok && again.postings[0]?.description).toBe("<p>Fresh</p>");
+  });
+
+  it("degrades when the description cache errors", async () => {
+    const broken = {
+      getDescriptions: () => Promise.reject(new Error("db down")),
+      putDescriptions: () => Promise.reject(new Error("db down")),
+    };
+    const fetcher = new RouteFetcher({
+      [search(0)]: ok(searchPage([job("R-1", "Vet Tech")], 1)),
+      [`${BASE}job/R-1/Vet-Tech`]: ok(detailPage("<p>Fresh</p>")),
+    });
+    const result = await connector.fetchPostings(BASE, fetcher, {
+      now,
+      descriptionCache: broken,
+    });
+    expect(result.ok && result.postings[0]?.description).toBe("<p>Fresh</p>");
+  });
+});
+
+describe("probePhenomSite", () => {
+  it("returns the site base for a Phenom page, else null", async () => {
+    const fetcher = new RouteFetcher({
+      "https://jobs.example.org/": ok(
+        page({}, { baseUrl: "https://careers.example.com/us/en/" }),
+        BASE,
+      ),
+      "https://plain.example.org/": ok("<html></html>"),
+    });
+    expect(await probePhenomSite("https://jobs.example.org/", fetcher)).toBe(BASE);
+    expect(await probePhenomSite("https://plain.example.org/", fetcher)).toBeNull();
+    expect(await probePhenomSite("https://gone.example.org/", fetcher)).toBeNull();
+    const throwing: Fetcher = { fetch: () => Promise.reject(new Error("dns")) };
+    expect(await probePhenomSite("https://x.example.org/", throwing)).toBeNull();
+  });
+});

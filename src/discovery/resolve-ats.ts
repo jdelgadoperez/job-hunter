@@ -1,9 +1,11 @@
+import phenomSites from "./connectors/data/phenom-sites.json";
 import {
   ashbyConnector,
   bambooHrConnector,
   breezyConnector,
   greenhouseConnector,
   leverConnector,
+  phenomConnector,
   recruiteeConnector,
   ripplingConnector,
   smartRecruitersConnector,
@@ -12,6 +14,9 @@ import {
   workdayConnector,
 } from "./connectors/registry";
 import type { AtsConnector } from "./connectors/types";
+
+/** Known Phenom site bases (they run on employers' own domains, so no host rule finds them). */
+const PHENOM_SITES: readonly string[] = phenomSites.sites;
 
 /** A plain ATS board slug: letters, digits, `_` and `-` only. */
 const BOARD_SLUG = /^[A-Za-z0-9_-]+$/;
@@ -48,6 +53,10 @@ export function resolveAts(careersUrl: string): ResolvedAts | null {
   }
 
   const host = parsed.hostname.toLowerCase();
+
+  const href = parsed.href.endsWith("/") ? parsed.href : `${parsed.href}/`;
+  const phenomBase = PHENOM_SITES.find((base) => href.startsWith(base));
+  if (phenomBase) return { connector: phenomConnector, boardToken: phenomBase };
 
   // Workday and UKG encode the tenant (and more) across the host and path, so each takes the whole
   // careers URL as its "board token" rather than a single path segment.

@@ -1,5 +1,5 @@
 import { errorMessage } from "@app/net/error-message";
-import type { Fetcher, FetchInit } from "@app/net/fetcher";
+import type { Fetcher, FetchInit, FetchResponse } from "@app/net/fetcher";
 import type { ZodType } from "zod";
 
 export type FeedResult<T> = { ok: true; data: T } | { ok: false; warning: string };
@@ -25,6 +25,32 @@ export function formatIssuePath(path: readonly PropertyKey[]): string {
 }
 
 /**
+ * Fetch a URL, retrying throttled (429) responses with backoff. ATS hosts like Workday rate-limit by
+ * client IP across every tenant, so a burst of companies on one host trips it. Never throws: a
+ * network error resolves to `{ ok: false }`.
+ */
+export async function fetchWithRetry(
+  fetcher: Fetcher,
+  url: string,
+  init?: FetchInit,
+  retry: FeedRetryOptions = {},
+): Promise<{ ok: true; res: FetchResponse } | { ok: false; warning: string }> {
+  const delays = retry.delaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+  const sleep = retry.sleep ?? defaultSleep;
+  for (let attempt = 0; ; attempt += 1) {
+    let res: FetchResponse;
+    try {
+      res = await fetcher.fetch(url, init);
+    } catch (error) {
+      return { ok: false, warning: `request failed: ${errorMessage(error)}` };
+    }
+    const delay = delays[attempt];
+    if (!RETRYABLE_STATUSES.has(res.statusCode) || delay === undefined) return { ok: true, res };
+    await sleep(delay);
+  }
+}
+
+/**
  * The shared network boundary for every JSON feed (ATS connectors + the company
  * directory source): fetch, guard the status, parse JSON, and validate with zod —
  * returning a discriminated result instead of throwing. Centralizing it here means the
@@ -39,21 +65,9 @@ export async function fetchFeed<T>(
   init?: FetchInit,
   retry: FeedRetryOptions = {},
 ): Promise<FeedResult<T>> {
-  const delays = retry.delaysMs ?? DEFAULT_RETRY_DELAYS_MS;
-  const sleep = retry.sleep ?? defaultSleep;
-  let res: Awaited<ReturnType<Fetcher["fetch"]>>;
-  // Throttled responses (429) are retried with backoff: ATS hosts like Workday rate-limit by
-  // client IP across every tenant, so a burst of companies on one host trips it.
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      res = await fetcher.fetch(url, init);
-    } catch (error) {
-      return { ok: false, warning: `request failed: ${errorMessage(error)}` };
-    }
-    const delay = delays[attempt];
-    if (!RETRYABLE_STATUSES.has(res.statusCode) || delay === undefined) break;
-    await sleep(delay);
-  }
+  const fetched = await fetchWithRetry(fetcher, url, init, retry);
+  if (!fetched.ok) return fetched;
+  const { res } = fetched;
 
   if (res.statusCode < 200 || res.statusCode >= 300) {
     return { ok: false, warning: `unexpected status ${res.statusCode}` };

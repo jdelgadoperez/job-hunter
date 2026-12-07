@@ -32,4 +32,6 @@ export type ConnectorContext = {
   descriptionCache?: DescriptionCache;
   /** Clock for cache ages; defaults to `new Date()`. */
   now?: () => Date;
+  /** The lead's company name, for connectors whose board token isn't one (Phenom's is a URL). */
+  companyName?: string;
 };

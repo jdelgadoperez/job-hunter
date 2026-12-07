@@ -3,7 +3,7 @@
  *
  *   npm run smoke
  *
- * Hits real ATS boards and a JSON-LD careers page with the production `HttpFetcher`
+ * Hits real ATS boards, a Phenom career site and a JSON-LD careers page with the production `HttpFetcher`
  * and a Playwright-backed renderer, printing the normalized postings and any
  * warnings. It is polite by default (the orchestrator's concurrency cap + delay) and
  * verifies the connectors still match real-world feeds when run intentionally.
@@ -16,6 +16,7 @@ import type { PageRenderer } from "../src/discovery/connectors/browser";
 import { GreenhouseConnector } from "../src/discovery/connectors/greenhouse";
 import { extractJsonLdPostings } from "../src/discovery/connectors/jsonld";
 import { LeverConnector } from "../src/discovery/connectors/lever";
+import { PhenomConnector, probePhenomSite } from "../src/discovery/connectors/phenom";
 import { HttpFetcher } from "../src/net/fetcher";
 
 class PlaywrightRenderer implements PageRenderer {
@@ -55,6 +56,30 @@ async function main(): Promise<void> {
     } catch (error) {
       console.error(`[${connector.source}:${token}] failed:`, error);
     }
+  }
+
+  // Phenom: probe a careers page for its site base, then read the whole site (one search page per
+  // 10 jobs plus one page per job, so pick a small site). PHENOM_URL overrides the default.
+  const phenomUrl = process.env.PHENOM_URL ?? "https://careers.chewy.com/us/en/";
+  try {
+    const base = await probePhenomSite(phenomUrl, fetcher);
+    if (!base) {
+      console.error(`[phenom:${phenomUrl}] not detected as a Phenom site`);
+    } else {
+      const result = await new PhenomConnector().fetchPostings(base, fetcher);
+      if (!result.ok) console.error(`[phenom:${base}] ${result.warning}`);
+      else {
+        const full = result.postings.filter((p) => p.description.includes("<")).length;
+        console.log(
+          `\n[phenom:${base}] ${result.postings.length} postings, ${full} with full text`,
+        );
+        for (const posting of result.postings.slice(0, 3)) {
+          console.log(`  - ${posting.title} (${posting.url})`);
+        }
+      }
+    }
+  } catch (error) {
+    console.error(`[phenom:${phenomUrl}] failed:`, error);
   }
 
   const careersUrl = "https://www.anthropic.com/jobs";

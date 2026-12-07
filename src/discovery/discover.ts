@@ -8,6 +8,8 @@ import { withTimeout } from "@app/net/with-timeout";
 import pLimit from "p-limit";
 import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
+import { probePhenomSite } from "./connectors/phenom";
+import { phenomConnector } from "./connectors/registry";
 import type { ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { resolveAts } from "./resolve-ats";
@@ -221,6 +223,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     const resolved = resolveAts(lead.careersUrl);
     if (resolved) {
       return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
+        companyName: lead.company,
         ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
       });
     }
@@ -228,6 +231,15 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     // nothing — skip the render; they're surfaced for manual review via `skipped`.
     if (isUnscrapableHost(lead.careersUrl)) {
       return { ok: true, postings: [] };
+    }
+    // Career sites on platforms without a recognizable host (Phenom runs on employers' own
+    // domains) are found by one plain GET before the much heavier render.
+    const phenomBase = await probePhenomSite(lead.careersUrl, fetcher);
+    if (phenomBase) {
+      return phenomConnector.fetchPostings(phenomBase, fetcher, {
+        companyName: lead.company,
+        ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+      });
     }
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
     return { ok: true, postings };

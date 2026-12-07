@@ -24,6 +24,8 @@ How the app behaves today.
   wired up, and how to add a new one.
 - [job-board-feeds.md](job-board-feeds.md): RSS/Atom feeds from niche job boards that users add
   themselves, and the research behind them.
+- [phenom.md](phenom.md): reading Phenom career sites (employer-domain sites with no jobs API) from
+  the JSON their pages embed.
 
 ## Hosted backend (optional, experimental)
 

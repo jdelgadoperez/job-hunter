@@ -1,0 +1,44 @@
+# Phenom career sites
+
+Phenom runs career sites on employers' own domains (`careers.example.com/us/en/`), so no host rule
+recognizes them, and it has no public jobs API. Its pages do server-render their data: one script
+holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are plain JSON.
+`connectors/phenom.ts` reads them.
+
+## How a site is found
+
+- **Known sites:** base URLs in `connectors/data/phenom-sites.json` resolve straight to the Phenom
+  connector in `resolve-ats.ts` (any careers URL under a base counts). Field-pack employers on
+  Phenom must be listed there.
+- **Any other careers page** that no host rule recognizes gets one plain GET before the browser
+  fallback renders it. If the page's config has a `baseUrl` on the same host, the Phenom connector
+  reads the site instead of rendering. These leads stay in the browser crawl lane, and the
+  dashboard's scan method still says "browser" for them; list a site in `phenom-sites.json` to give
+  it its own lane.
+
+## What it reads
+
+- **Jobs:** `<base>search-results?from=N&s=1`, `ddo.eagerLoadRefineSearch.data.jobs`, 10 per page,
+  until `totalHits`, an empty page or a page with no new jobs (at most 300 pages). Each job has `jobId`, `title`,
+  `location`/`cityStateCountry`, `postedDate`, `descriptionTeaser` and `ml_skills`; no description
+  or job-page URL. Keys vary a little between sites, so only those fields are read.
+- **Descriptions:** the job page, `<base>job/<jobId>/<slug>` (the slug is cosmetic; the id selects
+  the job), `ddo.jobDetail.data.job.description` (HTML). Cached by URL like Workday's
+  (`description-cache.ts`), so only new or changed jobs cost a request, and at most 200 job pages
+  are fetched per site per scan (a first scan of a large site fills in over several scans). Until
+  then, or when a page can't be read, the description is title, location, teaser and skills.
+- **Company:** postings carry the lead's company name; their ids hash the site's host.
+- **Dates:** use the ddo `postedDate`. The job page's JSON-LD `datePosted` is stamped at render
+  time.
+- **Liveness:** a closed or unknown job page answers HTTP 410, which the generic liveness re-check
+  already treats as expired. `postingStatus` is not reliable (some sites leave it empty for open
+  jobs).
+
+## Limits
+
+- Robots rules on Phenom sites allow job and search-results pages and disallow apply, sign-in,
+  chatbot and tracking paths. Job-page URLs never contain "apply" (such a slug is swapped).
+- Some Phenom sites sit behind a Cloudflare bot challenge. They answer 403 and fall back to the
+  browser connector as before; job-hunter does not try to get past a challenge.
+- Postings usually apply through the ATS behind Phenom (often Workday). job-hunter links the Phenom
+  job page, not the apply URL.

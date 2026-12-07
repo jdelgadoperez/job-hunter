@@ -196,6 +196,56 @@ describe("discover", () => {
     expect(laneKey("https://www.linkedin.com/company/acme/jobs")).toBe("unscrapable");
   });
 
+  it("routes a Phenom careers page to the Phenom connector instead of rendering it", async () => {
+    const base = "https://careers.acme.example/us/en/";
+    const html = (ddo: unknown) =>
+      `<script>var phApp = phApp || ${JSON.stringify({ baseUrl: base })}; phApp.ddo = ${JSON.stringify(ddo)}; phApp.x = {};</script>`;
+    const pages: Record<string, string> = {
+      "https://careers.acme.example/": html({}),
+      [`${base}search-results?from=0&s=1`]: html({
+        eagerLoadRefineSearch: {
+          totalHits: 1,
+          data: { jobs: [{ jobId: "R1", title: "Vet Tech", location: "Remote" }] },
+        },
+      }),
+      [`${base}job/R1/Vet-Tech`]: html({ jobDetail: { data: { job: { description: "Full" } } } }),
+    };
+    const fetcher: Fetcher = {
+      fetch: async (url: string): Promise<FetchResponse> => {
+        const bodyText = pages[url];
+        return bodyText === undefined
+          ? { statusCode: 404, finalUrl: url, bodyText: "" }
+          : { statusCode: 200, finalUrl: url, bodyText };
+      },
+    };
+    let rendered = 0;
+    const { postings, warnings } = await discover({
+      fetcher,
+      renderer: {
+        render: async () => {
+          rendered += 1;
+          return "";
+        },
+      },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Acme", url: "https://careers.acme.example/" },
+          { name: "Plain", url: "https://plain.example/careers" },
+        ]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    expect(warnings).toHaveLength(0);
+    expect(postings.map((p) => [p.source, p.title, p.description])).toEqual([
+      ["phenom", "Vet Tech", "Full"],
+    ]);
+    // Only the page that isn't Phenom was rendered.
+    expect(rendered).toBe(1);
+  });
+
   it("stamps each posting with its company's companyId", async () => {
     const reader = new FakeSharedViewReader(
       airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
