@@ -3,6 +3,7 @@ import { FakeFetcher } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import {
   boardFeedSource,
+  isBoardFeedSource,
   JOB_BOARD_FEED_SOURCE,
   JobBoardFeed,
   MAX_FEED_ITEMS,
@@ -97,6 +98,12 @@ describe("boardFeedSource", () => {
       boardFeedSource("https://jobs.example.org/rss?q=b"),
     );
     expect(boardFeedSource(RSS_URL)).toBe(boardFeedSource(RSS_URL));
+  });
+
+  it("is recognised by isBoardFeedSource, unlike the bare prefix or other sources", () => {
+    expect(isBoardFeedSource(boardFeedSource(RSS_URL))).toBe(true);
+    expect(isBoardFeedSource(JOB_BOARD_FEED_SOURCE)).toBe(false);
+    expect(isBoardFeedSource("jobicy:data")).toBe(false);
   });
 
   it("falls back to the hash alone for a URL it can't parse", () => {

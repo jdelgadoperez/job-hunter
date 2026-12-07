@@ -187,6 +187,11 @@ export function boardFeedSource(feedUrl: string): string {
   return host ? `${JOB_BOARD_FEED_SOURCE}:${host}:${hash}` : `${JOB_BOARD_FEED_SOURCE}:${hash}`;
 }
 
+/** Whether `source` is a per-feed job-board source made by `boardFeedSource`. */
+export function isBoardFeedSource(source: string): boolean {
+  return source.startsWith(`${JOB_BOARD_FEED_SOURCE}:`);
+}
+
 /**
  * A user-added RSS/Atom feed from a job board (for example a saved search on a professional
  * association's career center). Read only on the user's own scans; never published to the hosted

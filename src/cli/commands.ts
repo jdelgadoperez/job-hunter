@@ -5,7 +5,7 @@ import {
   listBoardFeeds,
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
-import { JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
+import { isBoardFeedSource, JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
@@ -363,7 +363,14 @@ async function withBoardFeeds(
       boardFeed.fetch().catch((error: unknown) => ({
         postings: [] as JobPosting[],
         warnings: [
-          { source: boardFeed.source ?? JOB_BOARD_FEED_SOURCE, message: errorMessage(error) },
+          {
+            // A board feed warns under the bare prefix, as `JobBoardFeed` itself does.
+            source:
+              boardFeed.source && !isBoardFeedSource(boardFeed.source)
+                ? boardFeed.source
+                : JOB_BOARD_FEED_SOURCE,
+            message: errorMessage(error),
+          },
         ],
       })),
     ),
@@ -381,8 +388,7 @@ async function withBoardFeeds(
       failedFeedSources.add(source);
       // Board-feed postings saved before sources were per feed carry the bare prefix until their
       // feed is next read. Hold those too: they can't be told apart, and the grace window bounds it.
-      if (source.startsWith(`${JOB_BOARD_FEED_SOURCE}:`))
-        failedFeedSources.add(JOB_BOARD_FEED_SOURCE);
+      if (isBoardFeedSource(source)) failedFeedSources.add(JOB_BOARD_FEED_SOURCE);
     }
   });
   return { postings: [...byId.values()], warnings, failedFeedSources };
