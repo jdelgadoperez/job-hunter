@@ -7,6 +7,16 @@ describe("detectAtsFingerprint", () => {
     expect(detectAtsFingerprint("https://careers.acme.com", html)).toBeNull();
   });
 
+  it("reports a Phenom page as Phenom even though it links to the ATS behind it", () => {
+    const html =
+      '<img src="https://cdn.phenompeople.com/CareerConnectResources/x.png"><a href="https://acme.wd5.myworkdayjobs.com/x/apply">Apply</a>';
+    expect(detectAtsFingerprint("https://careers.acme.com/us/en", html)).toEqual({
+      platform: "phenom",
+      connectorSource: "phenom",
+      signal: "embed",
+    });
+  });
+
   describe("redirect / final URL signals", () => {
     it("detects Greenhouse when the page redirected to a boards.greenhouse.io URL", () => {
       const match = detectAtsFingerprint(

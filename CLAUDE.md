@@ -67,7 +67,7 @@ real browser, no live network.
   for boards job-hunter can't read (`sources/data/search-links.json`, `docs/boards-to-check.md`).
   The server never requests these boards; the user's browser opens the links.
 - **`src/discovery/connectors/`** — per-ATS adapters (Greenhouse, Lever, Ashby via public feeds;
-  Workday via a careers URL). Shared singleton instances live in `registry.ts`; add a new connector
+  Workday via a careers URL; Phenom by reading the JSON its pages embed, see `docs/phenom.md`). Shared singleton instances live in `registry.ts`; add a new connector
   there. Each connector is stateless and used by both URL resolution and liveness re-checks.
 - **`src/matching/`** — scoring. `resolve-scorer.ts` picks an `LlmScorer` (when an API key is
   configured) or the free `HeuristicScorer`. The `LlmScorer` wraps the heuristic as a fallback, so

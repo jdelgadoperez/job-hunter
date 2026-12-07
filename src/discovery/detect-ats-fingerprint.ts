@@ -33,6 +33,8 @@ type HostFingerprint = { platform: string; connectorSource: string | null; hosts
 
 const HOST_FINGERPRINTS: HostFingerprint[] = [
   // Connector-backed platforms — a hit here means an existing fast connector already covers it.
+  // Phenom first: its pages also carry the apply links of the ATS behind it (often Workday).
+  { platform: "phenom", connectorSource: "phenom", hosts: ["cdn.phenompeople.com"] },
   { platform: "greenhouse", connectorSource: "greenhouse", hosts: ["greenhouse.io"] },
   { platform: "lever", connectorSource: "lever", hosts: ["lever.co"] },
   { platform: "ashby", connectorSource: "ashby", hosts: ["ashbyhq.com"] },
