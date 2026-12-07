@@ -60,9 +60,37 @@ describe("HttpPostingFeed", () => {
     const call = calls[0];
     expect(call?.url).toContain("/rest/v1/postings");
     expect(call?.url).toContain("expired_at=is.null");
-    expect(call?.url).toContain("order=fetched_at.desc");
+    expect(call?.url).toContain("order=fetched_at.desc,id.asc");
+    expect(call?.url).toContain("limit=1000&offset=0");
     expect(call?.headers?.apikey).toBe("anon-key");
     expect(call?.headers?.Authorization).toBe("Bearer anon-key");
+  });
+
+  it("pages through the feed until a short page, and fails whole if a page fails", async () => {
+    const rows = JSON.parse(FIXTURE) as unknown[];
+    const pageOf = (n: number) => JSON.stringify(rows.slice(0, n));
+    const run = async (responses: FetchResponse[]) => {
+      const urls: string[] = [];
+      const fetcher: Fetcher = {
+        fetch: async (url) => {
+          urls.push(url);
+          return responses.shift() ?? ok("[]");
+        },
+      };
+      const result = await new HttpPostingFeed({ ...opts(fetcher), limit: 2 }).fetch();
+      return { result, offsets: urls.map((u) => new URL(u).searchParams.get("offset")) };
+    };
+
+    const full = await run([ok(pageOf(2)), ok(pageOf(1))]);
+    expect(full.offsets).toEqual(["0", "2"]);
+    expect(full.result.postings).toHaveLength(3);
+
+    const failed = await run([
+      ok(pageOf(2)),
+      { statusCode: 500, finalUrl: "https://x", bodyText: "" },
+    ]);
+    expect(failed.result.postings).toEqual([]);
+    expect(failed.result.warnings).toHaveLength(1);
   });
 
   it("degrades to a warning on a non-2xx response", async () => {

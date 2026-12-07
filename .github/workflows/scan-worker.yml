@@ -54,6 +54,9 @@ jobs:
           npm run scan:worker 2>&1 | tee scan.log
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Optional: both set to read USAJobs for the field packs (docs/field-packs.md).
+          JOB_HUNTER_USAJOBS_API_KEY: ${{ secrets.JOB_HUNTER_USAJOBS_API_KEY }}
+          JOB_HUNTER_USAJOBS_EMAIL: ${{ secrets.JOB_HUNTER_USAJOBS_EMAIL }}
 
       - name: Run summary
         # Render a quick, human-readable summary on the run's page (no log-digging). Runs even on

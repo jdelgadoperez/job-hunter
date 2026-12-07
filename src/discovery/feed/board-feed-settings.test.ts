@@ -7,6 +7,7 @@ import {
   normalizeBoardFeedUrl,
   removeBoardFeed,
   resolveBoardFeeds,
+  resolveScanFeeds,
 } from "./board-feed-settings";
 import { JobBoardFeed } from "./job-board-feed";
 
@@ -57,5 +58,32 @@ describe("board feed settings", () => {
     const feeds = resolveBoardFeeds(s, new FakeFetcher({}));
     expect(feeds).toHaveLength(2);
     expect(feeds[0]).toBeInstanceOf(JobBoardFeed);
+  });
+});
+
+describe("resolveScanFeeds", () => {
+  const feedStore = () => store(JSON.stringify([{ url: "https://jobs.example.org/rss" }]));
+  const sourcesOf = (feeds: { source?: string }[]) => feeds.map((f) => f.source);
+
+  it("joins the user's board feeds with their pack areas' feeds", () => {
+    const feeds = resolveScanFeeds(feedStore(), new FakeFetcher({}), {
+      packAreas: new Set(["engineering"]),
+      hybrid: false,
+      env: {},
+    });
+    expect(feeds[0]).toBeInstanceOf(JobBoardFeed);
+    expect(sourcesOf(feeds)).toContain("jobicy:engineering");
+    expect(sourcesOf(feeds)).not.toContain("jobicy:data");
+    expect(sourcesOf(feeds).some((s) => s?.startsWith("usajobs:"))).toBe(false);
+  });
+
+  it("skips Jobicy in hybrid scans and reads USAJobs with credentials", () => {
+    const feeds = resolveScanFeeds(feedStore(), new FakeFetcher({}), {
+      packAreas: new Set(["engineering"]),
+      hybrid: true,
+      env: { JOB_HUNTER_USAJOBS_API_KEY: "k", JOB_HUNTER_USAJOBS_EMAIL: "dev@example.com" },
+    });
+    expect(sourcesOf(feeds).some((s) => s?.startsWith("jobicy:"))).toBe(false);
+    expect(sourcesOf(feeds)).toContain("usajobs:engineering");
   });
 });

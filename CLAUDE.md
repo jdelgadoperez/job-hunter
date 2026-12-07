@@ -59,9 +59,10 @@ real browser, no live network.
   (`resolve-ats.ts`) or falls back to rendering the page in a browser (`connectors/browser.ts`).
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
-- **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed
-  and user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
-  setting; local scans only, see `docs/job-board-feeds.md`).
+- **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,
+  user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
+  setting; local scans only, see `docs/job-board-feeds.md`), and field packs' multi-company feeds
+  (`pack-feeds.ts`: Jobicy, and USAJobs with a key; the hosted scanner reads every pack's).
 - **`src/discovery/search-links.ts`** — "boards to check": search URLs, filled from the profile,
   for boards job-hunter can't read (`sources/data/search-links.json`, `docs/boards-to-check.md`).
   The server never requests these boards; the user's browser opens the links.
@@ -73,7 +74,9 @@ real browser, no live network.
   a failed LLM call degrades to keyword scoring + a warning rather than crashing. Provider/model
   config in `resolve-settings.ts` + `llm-providers.ts`. The dictionary is grouped into field packs (`src/domain/field-packs.ts`):
   per-user include/exclude modes and opt-in specialist packs filter what the parser and scorer see
-  (`docs/field-packs.md`).
+  (`docs/field-packs.md`). Packs can also list employers that hire for the field
+  (`sources/data/field-pack-employers.json`): the hosted scanner crawls all of them, local scans
+  only active packs; hybrid scans keep their postings (scoring ranks off-field roles low).
 - **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
   and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
   consecutive-miss heuristic (`repo.expireStalePostings`).

@@ -31,6 +31,17 @@ export function fieldPackStatuses(
   });
 }
 
+/** The user's field-pack areas: packs they included, or whose skills their profile has. */
+export function fieldPackAreas(
+  repo: Pick<FieldPackRepo, "listSkills" | "getSetting" | "getLatestProfile">,
+): Set<string> {
+  return new Set(
+    fieldPackStatuses(repo)
+      .filter((status) => status.area)
+      .map((status) => status.id),
+  );
+}
+
 /**
  * Set one pack's mode. Earlier triage rejections are cleared (they were judged with the old packs);
  * Claude scores are kept. Turning a pack on adds the skills the last resume had for it (saved as a

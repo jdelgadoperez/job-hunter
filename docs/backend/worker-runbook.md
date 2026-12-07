@@ -26,6 +26,7 @@ public feed; they run on each user's own local scans instead.
 | `DATABASE_URL` | yes | Service-role Postgres connection (writes bypass RLS). From Supabase → Project Settings → Database. **Secret.** |
 | `JOB_HUNTER_SCAN_BUDGET_MS` | no | Wall-clock budget for the crawl (default 75 min). When reached, the crawl stops and the worker persists a partial feed instead of overrunning the job timeout. Keep it below the scheduler's timeout. |
 | `JOB_HUNTER_POSTING_RETENTION_DAYS` | no | Days to keep an expired posting before the worker deletes it (default 30; `0` disables). Expired rows are never served by the feed but hold most of the database's size, so pruning keeps the hosted DB under its storage quota. A pruned posting that reappears is simply re-inserted. |
+| `JOB_HUNTER_USAJOBS_API_KEY`, `JOB_HUNTER_USAJOBS_EMAIL` | no | Both set: the worker reads USAJobs for every field pack (see `docs/field-packs.md`). The email must be the one the key was issued to. |
 | `PLAYWRIGHT_BROWSERS_PATH` | env-specific | Where Chromium is installed (set by the base image). |
 
 The worker never needs the anon key or any per-user data.
