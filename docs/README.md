@@ -26,6 +26,8 @@ How the app behaves today.
   themselves, and the research behind them.
 - [boards-to-check.md](boards-to-check.md): search links, with the user's filters filled in, for
   boards job-hunter can't read (LinkedIn, Indeed, association career centers).
+- [phenom.md](phenom.md): reading Phenom career sites (employer-domain sites with no jobs API) from
+  the JSON their pages embed.
 
 ## Hosted backend (optional, experimental)
 

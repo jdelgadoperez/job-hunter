@@ -1,3 +1,4 @@
+import { makeCompanyId } from "@app/discovery/company-id";
 import { LLM_PROVIDERS } from "@app/matching/llm-providers";
 import { ANTHROPIC_KEY_SETTING } from "@app/matching/settings-keys";
 import { buildProfile } from "@app/profile/build-profile";
@@ -418,6 +419,28 @@ describe("companies", () => {
       { name: "BigCo", method: "manual", tracked: false },
       { name: "Cobalt", method: "browser", tracked: false },
     ]);
+  });
+
+  it("names the connector a scan used for a careers page it found by probing", async () => {
+    repo.recordDirectory(repo.startScan(), [
+      { careersUrl: "https://careers.dune.example/us/en/", name: "Dune" },
+    ]);
+    repo.savePosting({
+      id: "dune-1",
+      company: "Dune",
+      title: "Vet Tech",
+      url: "https://careers.dune.example/us/en/job/1/vet-tech",
+      description: "",
+      fetchedAt: new Date("2026-06-17T00:00:00Z"),
+      source: "phenom",
+      companyId: makeCompanyId("https://careers.dune.example/us/en/"),
+    });
+    const res = await makeApp().request("/api/companies/all");
+    const body = await json<Record<string, unknown>[]>(res);
+    expect(body).toHaveLength(1);
+    expect(body[0]).toMatchObject({ name: "Dune", method: "phenom", openPostings: 1 });
+    // The raw posting source stays server-side; `method` is the contract.
+    expect(body[0]).not.toHaveProperty("postingSource");
   });
 
   it("adds a company (201) and returns the updated list", async () => {
