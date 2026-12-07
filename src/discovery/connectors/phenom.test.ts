@@ -101,7 +101,7 @@ describe("phenomJobUrl", () => {
 });
 
 describe("PhenomConnector", () => {
-  const connector = new PhenomConnector();
+  const connector = new PhenomConnector({ sleep: async () => {} });
   const now = () => new Date("2026-12-06T00:00:00Z");
 
   it("pages through search results and reads each job's description", async () => {
@@ -139,7 +139,7 @@ describe("PhenomConnector", () => {
     expect(other?.description).toContain("Skills: patient care, radiography");
   });
 
-  it("stops on an empty page, and treats a later failed page as the end of the list", async () => {
+  it("stops on an empty page, and skips a later page that fails", async () => {
     const empty = new RouteFetcher({
       [search(0)]: ok(searchPage([job("A", "A role", { postedDate: "garbage" })], 50)),
       [search(10)]: ok(searchPage([], 50)),
@@ -158,10 +158,12 @@ describe("PhenomConnector", () => {
         ),
       ),
       [search(10)]: { statusCode: 500, finalUrl: "", bodyText: "" },
+      [search(20)]: ok(searchPage([job("K", "Kept after the gap")], 21)),
     });
     const b = await connector.fetchPostings(BASE, failing, { now });
-    expect(b.ok && b.postings).toHaveLength(10);
-    expect(b.ok && b.partial).toBe("read 10 jobs, then unexpected status 500");
+    // The failed page is skipped, not the end of the list.
+    expect(b.ok && b.postings).toHaveLength(11);
+    expect(b.ok && b.partial).toBe("1 search page failed (unexpected status 500)");
     expect(a.ok && a.partial).toBeUndefined();
     expect(b.ok && b.postings[0]?.location).toBe("Belton, MO");
   });
@@ -278,6 +280,18 @@ describe("PhenomConnector", () => {
       expect(result.ok && result.partial).toBe("3 of the sitemap's 6 jobs weren't read this scan");
     });
 
+    it("counts what the sitemap says is missing when search pages fail", async () => {
+      const fetcher = new RouteFetcher({
+        [search(0)]: ok(searchPage([job("A", "Alpha")], 40)),
+        [`${BASE}sitemap.xml`]: ok(sitemap(["A", "Z"])),
+        [`${BASE}job/Z/job`]: { statusCode: 500, finalUrl: "", bodyText: "" },
+      });
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(result.ok && result.partial).toBe(
+        "1 of the sitemap's 2 jobs weren't read this scan (3 search pages failed (unexpected status 410))",
+      );
+    });
+
     it("tries the sitemap index when sitemap.xml lists no jobs", async () => {
       const fetcher = new RouteFetcher({
         [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
@@ -301,6 +315,23 @@ describe("PhenomConnector", () => {
       expect(result.ok && result.partial).toBeUndefined();
       expect(fetcher.calls).not.toContain(`${BASE}sitemap_index.xml`);
     });
+  });
+
+  it("retries a search page whose connection drops", async () => {
+    let drops = 1;
+    const fetcher = new RouteFetcher({
+      [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
+    });
+    const inner = fetcher.fetch.bind(fetcher);
+    fetcher.fetch = async (url: string) => {
+      if (url === search(0) && drops > 0) {
+        drops -= 1;
+        throw new Error("fetch failed");
+      }
+      return inner(url);
+    };
+    const result = await connector.fetchPostings(BASE, fetcher, { now });
+    expect(result.ok && result.postings.map((p) => p.title)).toEqual(["Alpha"]);
   });
 
   it("warns when the first page can't be read", async () => {

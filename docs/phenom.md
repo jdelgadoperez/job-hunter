@@ -31,6 +31,9 @@ holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are
   passes); the rest it fetches from their job pages, which hold the whole job. Job pages answering
   410 are closed jobs the sitemap still lists. Jobs it still couldn't read make the result partial,
   which the scan shows as a warning. Without a sitemap, one pass is all it can do.
+- **Dropped connections.** Large sites drop the odd connection partway through a pass. Search
+  pages retry network errors as well as 429s, then a page that still fails is skipped (its jobs
+  usually come back through the sitemap); three failed pages in a row end the pass.
   The search API behind the page's own sort control is a session-bound POST that needs the page's
   CSRF token; job-hunter doesn't use it.
 - **Descriptions:** the job page, `<base>job/<jobId>/<slug>` (the slug is cosmetic; the id selects

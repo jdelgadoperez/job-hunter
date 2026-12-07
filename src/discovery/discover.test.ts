@@ -238,9 +238,9 @@ describe("discover", () => {
       settings: { getSetting: () => undefined },
       sources: [new AirtableSource()],
     });
-    // The second search page failed, so the list is partial and the scan says so.
+    // Later search pages failed and there's no sitemap, so the list is partial and the scan says so.
     expect(warnings).toEqual([
-      { source: "Acme", message: "read 1 job, then unexpected status 404" },
+      { source: "Acme", message: "3 search pages failed (unexpected status 404)" },
     ]);
     expect(postings.map((p) => [p.source, p.title, p.company, p.description])).toEqual([
       ["phenom", "Vet Tech", "Acme", "Full"],

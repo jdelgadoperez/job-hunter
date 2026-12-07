@@ -13,6 +13,8 @@ export type FeedRetryOptions = {
   /** Backoff before each retry; its length is the retry budget. `[]` disables retries. */
   delaysMs?: readonly number[];
   sleep?: (ms: number) => Promise<void>;
+  /** Also retry a request that failed outright (connection reset, timeout), not just a 429. */
+  networkErrors?: boolean;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -42,7 +44,12 @@ export async function fetchWithRetry(
     try {
       res = await fetcher.fetch(url, init);
     } catch (error) {
-      return { ok: false, warning: `request failed: ${errorMessage(error)}` };
+      const delay = delays[attempt];
+      if (!retry.networkErrors || delay === undefined) {
+        return { ok: false, warning: `request failed: ${errorMessage(error)}` };
+      }
+      await sleep(delay);
+      continue;
     }
     const delay = delays[attempt];
     if (!RETRYABLE_STATUSES.has(res.statusCode) || delay === undefined) return { ok: true, res };

@@ -9,7 +9,7 @@ import {
   planDetailFetches,
 } from "../description-cache";
 import { makePostingId } from "../posting-id";
-import { fetchWithRetry } from "./fetch-feed";
+import { type FeedRetryOptions, fetchWithRetry } from "./fetch-feed";
 import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
 
 /**
@@ -29,6 +29,8 @@ const DETAIL_CONCURRENCY = 3;
 const MAX_PASSES = 3;
 /** Pages in a row with no new job before a pass gives up (the site ignores `from`). */
 const MAX_BARREN_PAGES = 3;
+/** Search pages in a row that fail (after retries) before a pass gives up. */
+const MAX_FAILED_PAGES = 3;
 /** Child sitemaps followed from a sitemap index. */
 const MAX_SITEMAP_FILES = 20;
 /**
@@ -168,6 +170,9 @@ type JobRef = PhenomJob & { url: string; fingerprint: string; place?: string };
 export class PhenomConnector implements AtsConnector {
   readonly source = "phenom";
 
+  /** `retry` tunes the backoff (tests pass a no-op sleep). */
+  constructor(private readonly retry: FeedRetryOptions = {}) {}
+
   async fetchPostings(
     baseUrl: string,
     fetcher: Fetcher,
@@ -183,14 +188,13 @@ export class PhenomConnector implements AtsConnector {
     const first = await this.listJobs(baseUrl, fetcher);
     if (!first.ok) return first;
     const listed = new Map(first.jobs.map((job) => [job.jobId, job]));
-    let partial = first.partial;
 
     // Search pages come back in a shifting order (jobs posted the same day swap places between
     // requests), so one pass repeats some jobs and never shows others. The sitemap lists every job
     // id: re-page while that's cheaper than fetching the missing jobs one by one, then fetch the rest.
     const wanted = await readSitemapJobIds(baseUrl, fetcher);
     let missing = wanted ? [...wanted].filter((id) => !listed.has(id)) : [];
-    for (let pass = 1; !partial && pass < MAX_PASSES && missing.length > first.pages; pass += 1) {
+    for (let pass = 1; pass < MAX_PASSES && missing.length > first.pages; pass += 1) {
       const again = await this.listJobs(baseUrl, fetcher);
       if (!again.ok) break;
       for (const job of again.jobs) if (!listed.has(job.jobId)) listed.set(job.jobId, job);
@@ -298,8 +302,12 @@ export class PhenomConnector implements AtsConnector {
         fetchedAt,
       } satisfies JobPosting;
     });
-    if (!partial && unlisted > 0) {
-      partial = `${unlisted} of the sitemap's ${wanted?.size ?? 0} jobs weren't read this scan`;
+    // With a sitemap, what's still missing is the measure of a partial list (a failed search page
+    // whose jobs were recovered lost nothing); without one, the first pass's own account.
+    let partial = wanted ? undefined : first.partial;
+    if (wanted && unlisted > 0) {
+      const gap = `${unlisted} of the sitemap's ${wanted.size} jobs weren't read this scan`;
+      partial = first.partial ? `${gap} (${first.partial})` : gap;
     }
     return { ok: true, postings, ...(partial ? { partial } : {}) };
   }
@@ -315,23 +323,31 @@ export class PhenomConnector implements AtsConnector {
     const jobs: PhenomJob[] = [];
     const seen = new Set<string>();
     let barren = 0;
+    let failedInRow = 0;
+    const failures: string[] = [];
     let page = 0;
     for (; page < MAX_PAGES; page += 1) {
       const from = page * PAGE_SIZE;
       const url = new URL("search-results", baseUrl);
       url.searchParams.set("from", String(from));
       url.searchParams.set("s", "1");
-      const result = await fetchDdo(url.href, fetcher, PhenomSearch);
+      // Large sites drop the odd connection mid-crawl, so search pages retry those too.
+      const result = await fetchDdo(url.href, fetcher, PhenomSearch, {
+        ...this.retry,
+        networkErrors: true,
+      });
       if (!result.ok) {
         if (page === 0) return result;
-        const n = jobs.length;
-        return {
-          ok: true,
-          jobs,
-          pages: page,
-          partial: `read ${n} job${n === 1 ? "" : "s"}, then ${result.warning}`,
-        };
+        // Skip a page that keeps failing (the sitemap fill-in can recover its jobs); several in a
+        // row ends the pass.
+        failures.push(result.warning);
+        failedInRow += 1;
+        if (failedInRow >= MAX_FAILED_PAGES) {
+          return { ok: true, jobs, pages: page + 1, partial: skippedPages(failures) };
+        }
+        continue;
       }
+      failedInRow = 0;
 
       const search = result.data.eagerLoadRefineSearch;
       let added = 0;
@@ -345,7 +361,14 @@ export class PhenomConnector implements AtsConnector {
       const reachedEnd =
         search.data.jobs.length === 0 ||
         (search.totalHits !== undefined && from + search.data.jobs.length >= search.totalHits);
-      if (reachedEnd) return { ok: true, jobs, pages: page + 1 };
+      if (reachedEnd) {
+        return {
+          ok: true,
+          jobs,
+          pages: page + 1,
+          ...(failures.length ? { partial: skippedPages(failures) } : {}),
+        };
+      }
       // Shifting order can make one page all repeats; several in a row means the site ignores
       // `from`, so stop.
       barren = added === 0 ? barren + 1 : 0;
@@ -360,6 +383,11 @@ export class PhenomConnector implements AtsConnector {
     }
     return { ok: true, jobs, pages: page, partial: stoppedEarly(page, undefined) };
   }
+}
+
+function skippedPages(failures: readonly string[]): string {
+  const n = failures.length;
+  return `${n} search page${n === 1 ? "" : "s"} failed (${failures.at(-1)})`;
 }
 
 function stoppedEarly(pages: number, totalHits: number | undefined): string {
@@ -432,8 +460,9 @@ async function fetchDdo<T>(
   url: string,
   fetcher: Fetcher,
   schema: z.ZodType<T>,
+  retry: FeedRetryOptions = {},
 ): Promise<{ ok: true; data: T } | { ok: false; warning: string; status?: number }> {
-  const fetched = await fetchWithRetry(fetcher, url, { headers: UA_HEADERS });
+  const fetched = await fetchWithRetry(fetcher, url, { headers: UA_HEADERS }, retry);
   if (!fetched.ok) return fetched;
   const { statusCode, bodyText } = fetched.res;
   if (statusCode < 200 || statusCode >= 300) {
