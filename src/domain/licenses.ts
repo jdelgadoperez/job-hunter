@@ -108,14 +108,80 @@ const EMPLOYER_LICENSE =
 /** A driver's or commercial driving license, not a professional one. */
 const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommercial\s+driv/i;
 
+/**
+ * Licensing as a business, product or legal activity ("software licensing", "SaaS license",
+ * "license management", "licensing revenue"), not a credential. Only the noun forms (license,
+ * licenses, licensing) are read: "licensed" and "licensure" describe a person, so "vet tech
+ * licensed in Ohio" stays a requirement. Modifiers that also name a licensed person or trade
+ * ("tech", "commercial", as in "commercial pilot license") are deliberately left out.
+ */
+const COMMERCIAL_MODIFIERS = [
+  "software",
+  "saas",
+  "product",
+  "technology",
+  String.raw`open[\s-]?source`,
+  "oss",
+  "ip",
+  "patent",
+  "trademark",
+  "brand",
+  "content",
+  "music",
+  "media",
+  "data",
+  "cloud",
+  "enterprise",
+  "vendor",
+  "subscription",
+  "seat",
+  "user",
+  String.raw`end[\s-]?user`,
+  "volume",
+  String.raw`third[\s-]?party`,
+];
+const COMMERCIAL_NOUNS = [
+  "management",
+  "compliance",
+  "revenues?",
+  "agreements?",
+  "deals?",
+  "fees?",
+  "models?",
+  "keys?",
+  "costs?",
+  "audits?",
+  "terms",
+  "sales",
+  "strategy",
+  "optimization",
+  "portfolios?",
+  "servers?",
+  "tracking",
+  "spend",
+  "negotiations?",
+  "contracts?",
+  "royalt(?:y|ies)",
+];
+const LICENSE_NOUN = "licen[sc](?:es?|ing)";
+const COMMERCIAL_LICENSE = new RegExp(
+  String.raw`\b(?:${COMMERCIAL_MODIFIERS.join("|")})[\s-]+${LICENSE_NOUN}\b|\b${LICENSE_NOUN}\s+(?:${COMMERCIAL_NOUNS.join("|")})\b`,
+  "gi",
+);
+
 /** Cheap pre-check: most postings never mention licensing, so skip the full scan for them. */
 const MENTIONS_LICENSING = /licen[sc]|credentialed|\bNLC\b|\bregistered\b/i;
 
-/** Split into sentences/lines, dropping ones about the employer's own licensing. */
+/**
+ * Split into sentences/lines, dropping ones about the employer's own licensing or about driving,
+ * and blanking out commercial licensing phrases so a real requirement in the same sentence still
+ * reads ("Experience with software licensing; must be licensed in Ohio").
+ */
 function candidateText(text: string): string {
   return text
     .split(/(?<=[.!?])\s+|\n+/)
     .filter((sentence) => !EMPLOYER_LICENSE.test(sentence) && !DRIVING_LICENSE.test(sentence))
+    .map((sentence) => sentence.replace(COMMERCIAL_LICENSE, (m) => " ".repeat(m.length)))
     .join("\n");
 }
 

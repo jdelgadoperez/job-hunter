@@ -23,6 +23,9 @@ describe("extractLicenseRequirement", () => {
     ["Licensed in TX, OK or NM", ["Texas", "Oklahoma", "New Mexico"]],
     ["We are seeking an RN licensed in California.", ["California"]],
     ["Licensing in Texas required", ["Texas"]],
+    ["Experience with software licensing. Must be licensed in Ohio.", ["Ohio"]],
+    ["Licensed Vet Tech in Ohio; software license management a plus", ["Ohio"]],
+    ["Vet tech license in Ohio required", ["Ohio"]],
   ])("reads %j", (text, jurisdictions) => {
     expect(extractLicenseRequirement(text)).toEqual({
       jurisdictions,
@@ -55,6 +58,16 @@ describe("extractLicenseRequirement", () => {
     "Active license in good standing OR eligible for licensure within 90 days.",
     "Must have a valid driver's license in the state of Texas.",
     "CDL license in Ohio preferred.",
+    // Licensing as a business, product or legal activity, not a credential (#228).
+    "Experience with software licensing in California and Oregon.",
+    "Own software licensing in the US, focused on Texas customers.",
+    "Experience with enterprise software licensing models in any state.",
+    "Familiarity with open-source licensing in Georgia.",
+    "Drive licensing revenue in Florida and Georgia.",
+    "SaaS licensing from Washington HQ",
+    "Experience with license management in Ohio",
+    "Negotiate IP licensing agreements with partners in New York.",
+    "Track SaaS license spend and license keys across Texas offices.",
   ])("finds no requirement in %j", (text) => {
     expect(extractLicenseRequirement(text)).toBeUndefined();
   });

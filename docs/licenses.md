@@ -34,6 +34,12 @@ It's conservative: it only reads explicit phrasing, and a posting it can't read 
   compact" or "NLC" sets `compact`.
 - Sentences about the employer's own licensing ("We are licensed in…", "Acme is licensed by the New
   York DFS") and about driver's or commercial driving licenses are skipped.
+- Licensing as a business, product or legal activity is blanked out before the scan: a commercial
+  modifier right before the noun ("software licensing", "SaaS license", "IP licensing") or a
+  business noun right after it ("license management", "licensing revenue", "licensing
+  agreements"). Only the nouns license / licenses / licensing are touched, never "licensed" or
+  "licensure", so "vet tech licensed in Ohio" still reads, and a real requirement elsewhere in the
+  same sentence still counts.
 - Bare two-letter codes count only in capitals and only as a list right after the license phrase
   ("licensed in CA", "licensed in TX, OK or NM"). Elsewhere words like "OR", "IN" or "PA" are too
   often not states.
