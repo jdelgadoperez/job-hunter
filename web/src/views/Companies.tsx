@@ -47,6 +47,7 @@ const METHOD_LABEL: Record<string, string> = {
   greenhouse: "Greenhouse",
   lever: "Lever",
   manual: "Not scanned",
+  phenom: "Phenom",
   recruitee: "Recruitee",
   rippling: "Rippling",
   smartrecruiters: "SmartRecruiters",
