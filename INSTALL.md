@@ -107,7 +107,19 @@ npx playwright install-deps chromium
 
 ## Updating
 
-To pull the latest version later, run the updater from the repo folder:
+When newer commits exist upstream, the dashboard shows an **"update available"** banner with an
+**Update now** button. It asks you to confirm, runs the same updater as below, shows each step, and
+then:
+
+- **Background service:** restarts the dashboard on the new version and reloads the page.
+- **`job-hunter serve` / `npm run serve` in a terminal:** finishes the update and asks you to stop
+  the command (Ctrl+C) and start it again.
+
+Scans and deep-scores can't run during an update, and an update won't start while one is running.
+If the update fails (local changes in the folder, no network, a failed `npm install`), the banner
+says which step failed, shows its output, and the dashboard keeps running the previous version.
+
+To update by hand instead (or if the button fails), run the updater from the repo folder:
 
 **macOS / Linux**
 ```bash
@@ -121,8 +133,7 @@ To pull the latest version later, run the updater from the repo folder:
 
 It runs `git pull`, refreshes dependencies, and re-runs setup non-interactively (rebuilds the
 dashboard, refreshes the browser and skill dictionary). Your saved settings, profile, tracked
-companies, and matches are preserved, and the database migrates automatically on next start. The
-dashboard also shows an **"update available"** banner when newer commits exist upstream.
+companies, and matches are preserved, and the database migrates automatically on next start.
 
 ## After installing
 
@@ -172,8 +183,10 @@ job-hunter service install
 ```
 
 Manage it with `job-hunter service start`, `stop`, `restart`, `status`, and `uninstall`.
-`./update.sh` / `./update.ps1` restart the service automatically so updates go
-live with no extra steps. See
+`./update.sh` / `./update.ps1` and the dashboard's **Update now** button restart the
+service automatically so updates go live with no extra steps. (A service installed before the
+button existed restarts by itself on macOS; on Windows, reinstall it with
+`job-hunter service uninstall` then `install` to get the automatic restart.) See
 [Using the Dashboard → Keep the dashboard always running](https://github.com/jdelgadoperez/job-hunter/wiki/Using-the-Dashboard#keep-the-dashboard-always-running)
 for the full command table and log locations.
 

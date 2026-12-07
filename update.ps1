@@ -2,7 +2,22 @@
 # re-runs setup non-interactively (rebuilds the dashboard, refreshes the browser + skill dictionary;
 # your saved settings, profile, and matches are preserved, and the database migrates on next start).
 # Usage (PowerShell):  ./update.ps1
+#
+# The dashboard's "Update now" button runs this script too, with JOB_HUNTER_UPDATE_NO_RESTART=1 so
+# it skips the service restart (the server restarts itself once the script exits). The server
+# tracks progress by the "Pulling...", "Refreshing dependencies..." and "Re-running setup..." lines
+# (src/server/update-job.ts), so keep them in step with update.sh.
 $ErrorActionPreference = "Stop"
+
+# git and npm write progress to stderr. When the dashboard runs this script with its output
+# piped, Windows PowerShell 5.1 turns that stderr into error records, which "Stop" would treat as
+# fatal even on success. So native steps run under "Continue" and each exit code is checked instead.
+function Assert-LastExit([string]$Step) {
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "$Step failed (exit code $LASTEXITCODE)."
+        exit $LASTEXITCODE
+    }
+}
 
 Set-Location -Path $PSScriptRoot
 
@@ -11,14 +26,32 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
+$ErrorActionPreference = "Continue"
+
 Write-Host "Pulling the latest version..."
 git pull --ff-only
+Assert-LastExit "git pull"
 
 Write-Host "Refreshing dependencies..."
 npm install
+Assert-LastExit "npm install"
 
 Write-Host "Re-running setup..."
 npm run setup -- --yes
+Assert-LastExit "Setup"
+
+# Setup only warns when the dashboard build fails; an update that leaves no dashboard is a failure.
+if (-not (Test-Path (Join-Path $PSScriptRoot "web\dist\index.html"))) {
+    Write-Host "The dashboard build failed (web\dist\index.html is missing). Run 'npm run build:web' to see why."
+    exit 1
+}
+
+$ErrorActionPreference = "Stop"
+
+if ($env:JOB_HUNTER_UPDATE_NO_RESTART -eq "1") {
+    Write-Host "Update complete."
+    exit 0
+}
 
 if (Get-ScheduledTask -TaskName "JobHunterDashboard" -ErrorAction SilentlyContinue) {
     Write-Host "Restarting the background service to pick up the update..."
