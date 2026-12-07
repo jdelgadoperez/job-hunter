@@ -36,8 +36,8 @@ holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are
 - **Descriptions:** the job page, `<base>job/<jobId>/<slug>` (the slug is cosmetic; the id selects
   the job), `ddo.jobDetail.data.job.description` (HTML). Cached by URL like Workday's
   (`description-cache.ts`), so only new or changed jobs cost a request, and at most 200 job pages
-  are fetched per site per scan, sitemap-only jobs first (a first scan of a large site fills in over
-several scans). Until
+  are fetched per site per scan: sitemap-only jobs take up to half of that, the rest go to listed
+jobs' descriptions (a first scan of a large site fills in over several scans). Until
   then, or when a page can't be read, the description is title, location, teaser and skills.
 - **Company:** postings carry the lead's company name; their ids hash the site's host.
 - **Dates:** use the ddo `postedDate`. The job page's JSON-LD `datePosted` is stamped at render

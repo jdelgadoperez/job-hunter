@@ -30,6 +30,7 @@ describe("resolveAts", () => {
       "https://careers.chewy.com/us/en/",
       "https://careers.chewy.com/us/en",
       "https://careers.chewy.com/us/en/search-results?keywords=vet",
+      "https://careers.chewy.com/us/en?utm_source=x#top",
     ]) {
       const resolved = resolveAts(url);
       expect(resolved?.connector.source).toBe("phenom");

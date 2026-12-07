@@ -54,7 +54,8 @@ export function resolveAts(careersUrl: string): ResolvedAts | null {
 
   const host = parsed.hostname.toLowerCase();
 
-  const href = parsed.href.endsWith("/") ? parsed.href : `${parsed.href}/`;
+  const path = `${parsed.origin}${parsed.pathname}`;
+  const href = path.endsWith("/") ? path : `${path}/`;
   const phenomBase = PHENOM_SITES.find((base) => href.startsWith(base));
   if (phenomBase) return { connector: phenomConnector, boardToken: phenomBase };
 

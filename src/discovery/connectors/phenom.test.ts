@@ -177,6 +177,19 @@ describe("PhenomConnector", () => {
     expect(result.ok && result.postings).toHaveLength(1);
     // The first page, then three pages in a row with nothing new.
     expect(fetcher.calls.filter((u) => u.includes("search-results"))).toHaveLength(4);
+    expect(result.ok && result.partial).toBe("stopped after 4 of 100 search pages");
+  });
+
+  it("says so when it hits the page limit", async () => {
+    const fetcher = new RouteFetcher({});
+    fetcher.fetch = async (url: string) => {
+      const from = Number(new URL(url).searchParams.get("from") ?? "-1");
+      if (from >= 0) return ok(searchPage([job(`R-${from}`, `Role ${from}`)], 1_000_000));
+      return { statusCode: 404, finalUrl: url, bodyText: "" };
+    };
+    const result = await connector.fetchPostings(BASE, fetcher, { now });
+    expect(result.ok && result.postings).toHaveLength(300);
+    expect(result.ok && result.partial).toBe("stopped after 300 search pages");
   });
 
   it("names postings after the lead's company and caps job-page fetches per scan", async () => {
@@ -263,6 +276,17 @@ describe("PhenomConnector", () => {
       expect(fetcher.calls).not.toContain("https://elsewhere.example/s.xml");
       expect(fetcher.calls).toContain(`${BASE}job/Q%201/job`);
       expect(result.ok && result.partial).toBe("3 of the sitemap's 6 jobs weren't read this scan");
+    });
+
+    it("tries the sitemap index when sitemap.xml lists no jobs", async () => {
+      const fetcher = new RouteFetcher({
+        [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
+        [`${BASE}sitemap.xml`]: ok(sitemap([])),
+        [`${BASE}sitemap_index.xml`]: ok(sitemap(["A", "B"])),
+        [`${BASE}job/B/job`]: fullDetail("B", "Beta"),
+      });
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(result.ok && result.postings.map((p) => p.title)).toEqual(["Alpha", "Beta"]);
     });
 
     it("ignores a sitemap index whose child can't be read", async () => {

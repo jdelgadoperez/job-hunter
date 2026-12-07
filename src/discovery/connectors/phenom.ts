@@ -215,7 +215,8 @@ export class PhenomConnector implements AtsConnector {
     const descriptions = new Map<string, string>();
     const fresh: CachedDescriptionEntry[] = [];
     const limit = pLimit(DETAIL_CONCURRENCY);
-    const gapIds = missing.slice(0, MAX_DETAIL_FETCHES);
+    // At most half the page budget, so newly listed jobs still get their descriptions.
+    const gapIds = missing.slice(0, MAX_DETAIL_FETCHES / 2);
     const recovered: JobRef[] = [];
     let gone = 0;
     await Promise.all(
@@ -341,20 +342,29 @@ export class PhenomConnector implements AtsConnector {
         jobs.push(job.data);
         added += 1;
       }
+      const reachedEnd =
+        search.data.jobs.length === 0 ||
+        (search.totalHits !== undefined && from + search.data.jobs.length >= search.totalHits);
+      if (reachedEnd) return { ok: true, jobs, pages: page + 1 };
       // Shifting order can make one page all repeats; several in a row means the site ignores
       // `from`, so stop.
       barren = added === 0 ? barren + 1 : 0;
-      const done =
-        search.data.jobs.length === 0 ||
-        barren >= MAX_BARREN_PAGES ||
-        (search.totalHits !== undefined && from + search.data.jobs.length >= search.totalHits);
-      if (done) {
-        page += 1;
-        break;
+      if (barren >= MAX_BARREN_PAGES) {
+        return {
+          ok: true,
+          jobs,
+          pages: page + 1,
+          partial: stoppedEarly(page + 1, search.totalHits),
+        };
       }
     }
-    return { ok: true, jobs, pages: page };
+    return { ok: true, jobs, pages: page, partial: stoppedEarly(page, undefined) };
   }
+}
+
+function stoppedEarly(pages: number, totalHits: number | undefined): string {
+  const of = totalHits === undefined ? "" : ` of ${Math.ceil(totalHits / PAGE_SIZE)}`;
+  return `stopped after ${pages}${of} search pages`;
 }
 
 /** Every job id in the site's sitemap (`sitemap.xml`, or `sitemap_index.xml` and its children);
@@ -391,7 +401,8 @@ async function readSitemapJobIds(baseUrl: string, fetcher: Fetcher): Promise<Set
         if (id) ids.add(safeDecode(id));
       }
     }
-    return ids.size > 0 ? ids : null;
+    // A sitemap of landing pages only: the jobs may be in the other file.
+    if (ids.size > 0) return ids;
   }
   return null;
 }
