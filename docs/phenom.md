@@ -12,9 +12,16 @@ holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are
   Phenom must be listed there.
 - **Any other careers page** that no host rule recognizes gets one plain GET before the browser
   fallback renders it. If the page's config has a `baseUrl` on the same host, the Phenom connector
-  reads the site instead of rendering. These leads stay in the browser crawl lane, and the
-  dashboard's scan method still says "browser" for them; list a site in `phenom-sites.json` to give
-  it its own lane.
+  reads the site instead of rendering. These leads stay in the browser crawl lane; list a site in
+  `phenom-sites.json` to give it its own lane. The Companies view shows a probed site as "Phenom"
+  once it has open postings (it reads their source).
+- **One crawl per site:** several directory leads can lead to the same site (a subsidiary's page
+  that is a filtered view of its parent's site). The site is crawled once per pass and every such
+  lead gets the result. The jobs (and any partial-list warning) are filed under the last of those
+  leads in directory order, whichever crawl finished first; the others show 0 open roles and the
+  "Browser" method. If the crawl fails, every lead that reached it records the failure and the
+  retry pass crawls the site again. On an incremental scan that skips the usual owner, the jobs
+  move to another of those leads until the next full scan.
 
 ## What it reads
 

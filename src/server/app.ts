@@ -280,9 +280,9 @@ export function createApp(deps: ServerDeps): Hono {
   // when it was last checked, its open-posting count, and its latest failure.
   app.get("/api/companies/all", (c) =>
     c.json(
-      repo.listAllCompanies().map((company) => ({
+      repo.listAllCompanies().map(({ postingSource, ...company }) => ({
         ...company,
-        method: scanMethod(company.careersUrl),
+        method: scanMethod(company.careersUrl, postingSource),
       })),
     ),
   );

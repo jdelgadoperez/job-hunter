@@ -249,6 +249,158 @@ describe("discover", () => {
     expect(rendered).toBe(1);
   });
 
+  it("crawls a Phenom site once when several leads lead to it", async () => {
+    const base = "https://careers.parent.example/us/en/";
+    const html = (ddo: unknown) =>
+      `<script>var phApp = phApp || ${JSON.stringify({ baseUrl: base })}; phApp.ddo = ${JSON.stringify(ddo)}; phApp.x = {};</script>`;
+    const firstPage = `${base}search-results?from=0&s=1`;
+    const pages: Record<string, string> = {
+      "https://careers.parent.example/": html({}),
+      "https://careers.parent.example/subsidiary": html({}),
+      [firstPage]: html({
+        eagerLoadRefineSearch: {
+          totalHits: 1,
+          data: { jobs: [{ jobId: "R1", title: "Vet Tech", location: "Remote" }] },
+        },
+      }),
+      [`${base}job/R1/Vet-Tech`]: html({ jobDetail: { data: { job: { description: "Full" } } } }),
+    };
+    const fetched: string[] = [];
+    const fetcher: Fetcher = {
+      fetch: async (url: string): Promise<FetchResponse> => {
+        fetched.push(url);
+        const bodyText = pages[url];
+        return bodyText === undefined
+          ? { statusCode: 404, finalUrl: url, bodyText: "" }
+          : { statusCode: 200, finalUrl: url, bodyText };
+      },
+    };
+    const { postings, warnings } = await discover({
+      fetcher,
+      renderer: { render: async () => "" },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Parent", url: "https://careers.parent.example/" },
+          { name: "Subsidiary", url: "https://careers.parent.example/subsidiary" },
+        ]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    expect(warnings).toEqual([]);
+    expect(fetched.filter((url) => url === firstPage)).toHaveLength(1);
+    // Filed under the later lead in directory order, whichever crawl finished first.
+    expect(postings.map((p) => [p.title, p.company, p.companyId])).toEqual([
+      ["Vet Tech", "Subsidiary", makeCompanyId("https://careers.parent.example/subsidiary")],
+    ]);
+  });
+
+  it("shares a failed Phenom crawl with every lead and crawls the site again on retry", async () => {
+    const base = "https://careers.parent.example/us/en/";
+    const html = (ddo: unknown) =>
+      `<script>var phApp = phApp || ${JSON.stringify({ baseUrl: base })}; phApp.ddo = ${JSON.stringify(ddo)}; phApp.x = {};</script>`;
+    const firstPage = `${base}search-results?from=0&s=1`;
+    let listCalls = 0;
+    const fetcher: Fetcher = {
+      fetch: async (url: string): Promise<FetchResponse> => {
+        if (url === firstPage) {
+          listCalls += 1;
+          // The first crawl fails outright; the retry pass's crawl succeeds.
+          if (listCalls === 1) return { statusCode: 404, finalUrl: url, bodyText: "" };
+          const ddo = {
+            eagerLoadRefineSearch: {
+              totalHits: 1,
+              data: { jobs: [{ jobId: "R1", title: "Vet Tech", location: "Remote" }] },
+            },
+          };
+          return { statusCode: 200, finalUrl: url, bodyText: html(ddo) };
+        }
+        if (url.startsWith("https://careers.parent.example/") && !url.startsWith(base)) {
+          return { statusCode: 200, finalUrl: url, bodyText: html({}) };
+        }
+        return { statusCode: 404, finalUrl: url, bodyText: "" };
+      },
+    };
+    const progress: ScanProgressEvent[] = [];
+    const { postings, warnings } = await discover({
+      onProgress: (event) => progress.push(event),
+      fetcher,
+      renderer: { render: async () => "" },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Parent", url: "https://careers.parent.example/" },
+          { name: "Subsidiary", url: "https://careers.parent.example/subsidiary" },
+        ]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    // Both leads failed the main pass (one shared crawl) and were retried; one crawl per pass.
+    expect(progress.filter((e) => e.kind === "company")).toHaveLength(4);
+    expect(listCalls).toBe(2);
+    expect(warnings).toEqual([]);
+    expect(postings.map((p) => [p.title, p.company])).toEqual([["Vet Tech", "Subsidiary"]]);
+  });
+
+  it("reuses a Phenom site's successful crawl when a lead reaches it on retry", async () => {
+    const base = "https://careers.parent.example/us/en/";
+    const html = (ddo: unknown) =>
+      `<script>var phApp = phApp || ${JSON.stringify({ baseUrl: base })}; phApp.ddo = ${JSON.stringify(ddo)}; phApp.x = {};</script>`;
+    const firstPage = `${base}search-results?from=0&s=1`;
+    const late = "https://careers.parent.example/late";
+    let listCalls = 0;
+    let lateProbes = 0;
+    const fetcher: Fetcher = {
+      fetch: async (url: string): Promise<FetchResponse> => {
+        if (url === firstPage) {
+          listCalls += 1;
+          const ddo = {
+            eagerLoadRefineSearch: {
+              totalHits: 1,
+              data: { jobs: [{ jobId: "R1", title: "Vet Tech", location: "Remote" }] },
+            },
+          };
+          return { statusCode: 200, finalUrl: url, bodyText: html(ddo) };
+        }
+        // The late lead's page isn't recognized the first time (so it's rendered, and that fails).
+        if (url === late) lateProbes += 1;
+        if (url === late && lateProbes === 1) {
+          return { statusCode: 200, finalUrl: url, bodyText: "<html></html>" };
+        }
+        if (url.startsWith("https://careers.parent.example/") && !url.startsWith(base)) {
+          return { statusCode: 200, finalUrl: url, bodyText: html({}) };
+        }
+        return { statusCode: 404, finalUrl: url, bodyText: "" };
+      },
+    };
+    const { postings, warnings } = await discover({
+      fetcher,
+      renderer: {
+        render: async () => {
+          throw new Error("render timed out");
+        },
+      },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Parent", url: "https://careers.parent.example/" },
+          { name: "Late", url: late },
+        ]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    expect(listCalls).toBe(1);
+    expect(warnings).toEqual([]);
+    // Late got the site's jobs on retry and is later in directory order, so it owns them.
+    expect(postings.map((p) => [p.title, p.company])).toEqual([["Vet Tech", "Late"]]);
+  });
+
   it("stamps each posting with its company's companyId", async () => {
     const reader = new FakeSharedViewReader(
       airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
