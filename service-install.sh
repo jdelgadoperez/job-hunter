@@ -40,6 +40,11 @@ cat > "$PLIST" <<PLISTEOF
     <string>--no-open</string>
   </array>
   <key>WorkingDirectory</key><string>$REPO</string>
+  <!-- Tells the dashboard launchd restarts it, so "Update now" can exit onto the new version. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>JOB_HUNTER_SUPERVISED</key><string>1</string>
+  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$LOG</string>

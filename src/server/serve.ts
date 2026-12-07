@@ -20,9 +20,17 @@ import { createRetryFailedScanRunner, createScanRunner } from "./scan-runner";
 import { ScoreJobManager } from "./score-job";
 import { createScoreRun, previewScore } from "./score-runner";
 import type { ScanRunner } from "./types";
+import {
+  manualUpdateCommand,
+  type RestartMode,
+  resolveRestartMode,
+  UpdateJobManager,
+} from "./update-job";
+import { canSelfUpdate, createScriptUpdateRunner, updateScriptCommand } from "./update-runner";
 
 // The built dashboard lives at <repo>/web/dist relative to this file (src/server/serve.ts).
-const DIST_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "web", "dist");
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const DIST_DIR = join(REPO_ROOT, "web", "dist");
 
 /**
  * Mount the built React app: static assets plus an SPA fallback to index.html. If the app hasn't
@@ -75,6 +83,47 @@ async function cachedUpdateStatus(): Promise<UpdateStatus> {
   return value;
 }
 
+/** Grace period for a clean shutdown before a post-update restart forces the process out. */
+const RESTART_EXIT_GRACE_MS = 5000;
+
+/**
+ * Windows only: the scheduled task doesn't restart when its process exits cleanly, so hand off to
+ * a detached helper that waits for this process to end and then starts the task again.
+ */
+function spawnTaskRestartHelper(): void {
+  const helper = join(REPO_ROOT, "scripts", "service", "restart-after-exit.ps1");
+  const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper];
+  const child = spawn("powershell.exe", [...args, "-ParentPid", String(process.pid)], {
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  child.on("error", (error) => {
+    console.error("Couldn't start the restart helper; run ./service-restart.ps1.", error);
+  });
+  child.unref();
+}
+
+/**
+ * Leave the process so its supervisor brings it back on the updated code. Closes the listener and
+ * the refresh timer like a normal shutdown; a supervisor only restarts us once we're gone, so a
+ * lingering handle (an open keep-alive poll) gets a short grace period and then a forced exit.
+ */
+function restartAfterUpdate(
+  mode: RestartMode,
+  server: { close(): void; closeAllConnections?: () => void },
+  timer: NodeJS.Timeout | undefined,
+): void {
+  if (mode === "manual") return;
+  console.log("Update installed. Restarting job-hunter on the new version…");
+  if (mode === "windows-task") spawnTaskRestartHelper();
+  if (timer) clearInterval(timer);
+  server.close();
+  server.closeAllConnections?.();
+  process.exitCode = 0;
+  setTimeout(() => process.exit(0), RESTART_EXIT_GRACE_MS).unref();
+}
+
 /** Best-effort, cross-platform "open this URL in the default browser". Never throws. */
 function openBrowser(url: string): void {
   const command =
@@ -117,6 +166,21 @@ export function startServer(opts: ServeOptions = {}, signals: SignalTarget = pro
   const runScanForScope = createScanRunner(repo);
   const retryFailedScan = createRetryFailedScanRunner(repo);
   const scoreJobs = new ScoreJobManager();
+  // The listener and refresh timer exist only after the app is built; the restart hook reads them
+  // when an update finishes.
+  let server: ReturnType<typeof serve> | undefined;
+  let refreshTimer: NodeJS.Timeout | undefined;
+  const restartMode = resolveRestartMode(process.env, process.platform);
+  const updateJobs = new UpdateJobManager({
+    restartMode,
+    manualCommand: manualUpdateCommand(process.platform),
+    onUpdated: () => {
+      updateCache = null;
+    },
+    restart: () => {
+      if (server) restartAfterUpdate(restartMode, server, refreshTimer);
+    },
+  });
 
   const app = createApp({
     repo,
@@ -132,11 +196,38 @@ export function startServer(opts: ServeOptions = {}, signals: SignalTarget = pro
         onWarning: (message) => console.log(`${style.dim("[profile]")} ${message}`),
       }),
     getUpdateStatus: cachedUpdateStatus,
+    updateJobs,
+    createUpdateRun: () => {
+      if (!canSelfUpdate(process.platform, REPO_ROOT)) return null;
+      const run = createScriptUpdateRunner(
+        updateScriptCommand(process.platform, REPO_ROOT),
+        REPO_ROOT,
+      );
+      // Echo the script's output into the server log too, so a failed background-service update
+      // can be diagnosed from dashboard.log after the page is gone.
+      return async (onLine) => {
+        console.log(`${style.dim("[update]")} Starting the update from the dashboard…`);
+        try {
+          const result = await run((line) => {
+            console.log(`${style.dim("[update]")} ${line}`);
+            onLine(line);
+          });
+          console.log(
+            `${style.dim("[update]")} Update script exited with code ${result.exitCode}.`,
+          );
+          return result;
+        } catch (error) {
+          console.error(`${style.dim("[update]")} Couldn't run the update script:`, error);
+          throw error;
+        }
+      };
+    },
   });
 
   mountDashboard(app);
-  const refreshTimer = scheduleRefresh(
+  refreshTimer = scheduleRefresh(
     jobs,
+    updateJobs,
     runScanForScope,
     opts.refreshHours ?? DEFAULT_REFRESH_HOURS,
   );
@@ -144,7 +235,7 @@ export function startServer(opts: ServeOptions = {}, signals: SignalTarget = pro
   const port = opts.port ?? DEFAULT_PORT;
   // Bind to loopback only: this is an unauthenticated local-first dashboard, so it must not be
   // reachable from other machines on the network. (Omitting the host binds all interfaces.)
-  const server = serve({ fetch: app.fetch, port, hostname: LOOPBACK_HOST }, (info) => {
+  server = serve({ fetch: app.fetch, port, hostname: LOOPBACK_HOST }, (info) => {
     const url = `http://localhost:${info.port}`;
     console.log(`job-hunter dashboard running at ${url}`);
     console.log("Press Ctrl+C to stop.");
@@ -154,23 +245,25 @@ export function startServer(opts: ServeOptions = {}, signals: SignalTarget = pro
   // A listen failure (e.g. the port is taken) surfaces on the server's "error" event. Log a
   // human-readable line and exit non-zero so the OS-level service restarts us — this is what makes
   // the background service self-heal once the conflict clears.
-  server.on("error", (error: unknown) => {
+  const listener = server;
+  listener.on("error", (error: unknown) => {
     const verdict = classifyListenError(error, port);
     console.error(verdict.message);
     process.exitCode = 1;
-    server.close();
+    listener.close();
   });
 
-  registerServerShutdown({ server, timer: refreshTimer, signals });
+  registerServerShutdown({ server: listener, timer: refreshTimer, signals });
 }
 
 /**
  * Periodically kick off a background scan so matches stay warm without a manual trigger. The job
- * manager is single-flight, so a tick that lands while a scan is running is a no-op. A
+ * manager is single-flight, so a tick that lands while a scan (or an update) is running is a no-op. A
  * non-positive interval disables the scheduler entirely.
  */
 function scheduleRefresh(
   jobs: ScanJobManager,
+  updateJobs: UpdateJobManager,
   runScanForScope: (scope: "full" | "incremental") => ScanRunner,
   hours: number,
 ): NodeJS.Timeout | undefined {
@@ -178,7 +271,8 @@ function scheduleRefresh(
   const intervalMs = hours * 60 * 60 * 1000;
   const timer = setInterval(() => {
     // Routine background refresh is incremental — don't re-crawl the whole directory each tick.
-    if (!jobs.isRunning()) jobs.start(runScanForScope("incremental"));
+    // Skip ticks while an update is in flight (the code on disk is changing under us).
+    if (!jobs.isRunning() && !updateJobs.isBusy()) jobs.start(runScanForScope("incremental"));
   }, intervalMs);
   // Don't let the scheduler alone keep the process alive (the listener already does).
   timer.unref();
