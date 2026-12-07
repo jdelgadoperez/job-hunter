@@ -3,6 +3,7 @@ import { BambooHrConnector } from "./bamboohr";
 import { BreezyConnector } from "./breezy";
 import { GreenhouseConnector } from "./greenhouse";
 import { LeverConnector } from "./lever";
+import { PhenomConnector } from "./phenom";
 import { RecruiteeConnector } from "./recruitee";
 import { RipplingConnector } from "./rippling";
 import { SmartRecruitersConnector } from "./smartrecruiters";
@@ -25,11 +26,13 @@ export const bambooHrConnector = new BambooHrConnector();
 export const ukgConnector = new UkgConnector();
 export const breezyConnector = new BreezyConnector();
 export const workableConnector = new WorkableConnector();
+export const phenomConnector = new PhenomConnector();
 
 /**
  * ATS connectors keyed by their `source`, for liveness re-checks that re-fetch a board feed.
- * Workday and UKG are intentionally absent: each takes a full careers URL (not a re-derivable board
- * token), so its postings fall to the generic HTTP liveness re-check of the job URL instead. Every
+ * Workday, UKG and Phenom are intentionally absent: each takes a full careers URL (not a re-derivable
+ * board token), so its postings fall to the generic HTTP liveness re-check of the job URL instead
+ * (a closed Phenom job page answers 410). Every
  * other connector's board token is re-derivable (it's stamped as each posting's `company`), so a
  * re-check can re-fetch the board.
  */
