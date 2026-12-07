@@ -34,9 +34,10 @@ holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are
   twice), so one pass repeats some jobs and never shows others: live runs saw 76 to 86% of jobs.
   Sort and page-size URL parameters are ignored. So the connector also reads the site's sitemap
   (`<base>sitemap.xml`, else `<base>sitemap_index.xml` and its same-host children), which lists
-  every job id. While more jobs are missing than a pass costs in pages, it pages again (at most 3
-  passes); the rest it fetches from their job pages, which hold the whole job. Job pages answering
-  410 are closed jobs the sitemap still lists. Jobs it still couldn't read make the result partial,
+  every job id (an index with more than 20 files is skipped, since a partial list would hide
+  missing jobs). While more jobs are missing than a pass costs in pages, it pages again (at most 3
+  passes, and none after a pass that finds nothing new); the rest it fetches from their job pages,
+  which hold the whole job. Job pages answering 410 are closed jobs the sitemap still lists. Jobs it still couldn't read make the result partial,
   which the scan shows as a warning. Without a sitemap, one pass is all it can do.
 - **Dropped connections.** Large sites drop the odd connection partway through a pass. Search
   pages retry network errors as well as 429s, then a page that still fails is skipped (its jobs

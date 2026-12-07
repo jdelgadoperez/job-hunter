@@ -82,6 +82,15 @@ describe("detectPhenomSite", () => {
     expect(detectPhenomSite("<html>no phenom here</html>", BASE)).toBeNull();
     expect(detectPhenomSite("var phApp = phApp || {broken", BASE)).toBeNull();
   });
+
+  it("drops a query or fragment from the base", () => {
+    expect(
+      detectPhenomSite(
+        page({}, { baseUrl: "https://careers.example.com/us/en?locale=en_US#top" }),
+        BASE,
+      ),
+    ).toBe(BASE);
+  });
 });
 
 describe("phenomJobUrl", () => {
@@ -214,6 +223,32 @@ describe("PhenomConnector", () => {
     expect(result.postings.filter((p) => p.description === "<p>Full</p>")).toHaveLength(200);
   });
 
+  it("reads jobs whose optional fields are null", async () => {
+    const fetcher = new RouteFetcher({
+      [search(0)]: ok(
+        searchPage(
+          [
+            job("N-1", "Null Fields", {
+              location: null,
+              cityStateCountry: null,
+              postedDate: null,
+              descriptionTeaser: null,
+              ml_skills: null,
+            }),
+          ],
+          1,
+        ),
+      ),
+      [`${BASE}job/N-1/Null-Fields`]: ok(
+        page({ jobDetail: { data: { job: { description: null } } } }),
+      ),
+    });
+    const result = await connector.fetchPostings(BASE, fetcher, { now });
+    expect(result.ok && result.postings.map((p) => [p.title, p.location])).toEqual([
+      ["Null Fields", undefined],
+    ]);
+  });
+
   describe("with a sitemap", () => {
     const sitemap = (ids: string[]) =>
       `<?xml version="1.0"?><urlset>${ids
@@ -290,6 +325,32 @@ describe("PhenomConnector", () => {
       expect(result.ok && result.partial).toBe(
         "1 of the sitemap's 2 jobs weren't read this scan (3 search pages failed (unexpected status 410))",
       );
+    });
+
+    it("stops re-paging when a pass finds nothing new (closed jobs the sitemap still lists)", async () => {
+      const fetcher = new RouteFetcher({
+        [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
+        [`${BASE}sitemap.xml`]: ok(sitemap(["A", "X", "Y"])),
+        // X and Y answer 410 (the fetcher's default): closed.
+      });
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(fetcher.calls.filter((url) => url === search(0))).toHaveLength(2);
+      expect(result.ok && result.postings.map((p) => p.title)).toEqual(["Alpha"]);
+      expect(result.ok && result.partial).toBeUndefined();
+    });
+
+    it("doesn't trust a sitemap index with more files than it reads", async () => {
+      const children = Array.from(
+        { length: 21 },
+        (_, i) => `<sitemap><loc>${BASE}sitemap${i}.xml</loc></sitemap>`,
+      ).join("");
+      const fetcher = new RouteFetcher({
+        [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
+        [`${BASE}sitemap.xml`]: ok(`<sitemapindex>${children}</sitemapindex>`),
+      });
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(result.ok && result.postings).toHaveLength(1);
+      expect(fetcher.calls).not.toContain(`${BASE}sitemap0.xml`);
     });
 
     it("tries the sitemap index when sitemap.xml lists no jobs", async () => {

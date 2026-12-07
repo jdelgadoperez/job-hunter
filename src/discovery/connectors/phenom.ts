@@ -92,21 +92,32 @@ export function detectPhenomSite(html: string, pageUrl: string): string | null {
   try {
     const base = new URL(parsed.data.baseUrl);
     if (base.protocol !== "https:" || base.hostname !== new URL(pageUrl).hostname) return null;
-    return base.href.endsWith("/") ? base.href : `${base.href}/`;
+    // Drop any query or fragment: the base is joined with relative paths (search-results, job/…).
+    const path = `${base.origin}${base.pathname}`;
+    return path.endsWith("/") ? path : `${path}/`;
   } catch {
     return null;
   }
 }
 
+/** Phenom sends `null` for some absent fields; read it as missing rather than rejecting the job. */
+const optionalString = z
+  .string()
+  .nullish()
+  .transform((v) => v ?? undefined);
+
 const PhenomJob = z
   .object({
     jobId: z.string().min(1),
     title: z.string().min(1),
-    location: z.string().optional(),
-    cityStateCountry: z.string().optional(),
-    postedDate: z.string().optional(),
-    descriptionTeaser: z.string().optional(),
-    ml_skills: z.array(z.string()).optional(),
+    location: optionalString,
+    cityStateCountry: optionalString,
+    postedDate: optionalString,
+    descriptionTeaser: optionalString,
+    ml_skills: z
+      .array(z.string())
+      .nullish()
+      .transform((v) => v ?? undefined),
   })
   .passthrough();
 type PhenomJob = z.infer<typeof PhenomJob>;
@@ -128,7 +139,7 @@ const PhenomJobDetail = z
       .object({
         data: z
           .object({
-            job: z.object({ description: z.string().optional() }).passthrough().optional(),
+            job: z.object({ description: optionalString }).passthrough().nullish(),
           })
           .passthrough(),
       })
@@ -197,7 +208,10 @@ export class PhenomConnector implements AtsConnector {
     for (let pass = 1; pass < MAX_PASSES && missing.length > first.pages; pass += 1) {
       const again = await this.listJobs(baseUrl, fetcher);
       if (!again.ok) break;
+      const before = listed.size;
       for (const job of again.jobs) if (!listed.has(job.jobId)) listed.set(job.jobId, job);
+      // Nothing new: the rest are likely closed jobs the sitemap still lists; fetch them directly.
+      if (listed.size === before) break;
       // A failed extra pass loses nothing the first pass found; the jobs still missing are counted
       // below.
       missing = missing.filter((id) => !listed.has(id));
@@ -408,15 +422,15 @@ async function readSitemapJobIds(baseUrl: string, fetcher: Fetcher): Promise<Set
     const bodies = [top];
     if (/<sitemapindex[\s>]/i.test(top)) {
       bodies.length = 0;
-      const children = xmlLocs(top)
-        .filter((loc) => {
-          try {
-            return new URL(loc).hostname === host;
-          } catch {
-            return false;
-          }
-        })
-        .slice(0, MAX_SITEMAP_FILES);
+      const children = xmlLocs(top).filter((loc) => {
+        try {
+          return new URL(loc).hostname === host;
+        } catch {
+          return false;
+        }
+      });
+      // Too many files to read: a partial id list would hide jobs as "complete", so don't use one.
+      if (children.length > MAX_SITEMAP_FILES) return null;
       for (const child of children) {
         const body = await fetchText(child, fetcher);
         if (body === undefined) return null; // an incomplete list would look like missing jobs
