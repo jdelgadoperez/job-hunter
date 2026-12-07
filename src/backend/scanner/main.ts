@@ -4,6 +4,7 @@ import {
   SubmittedCompaniesSource,
   submittedCompaniesQuery,
 } from "@app/backend/submitted-companies-source";
+import { resolvePackFeeds, usaJobsCredentials } from "@app/discovery/feed/pack-feeds";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-playwright";
 import { LEAD_SOURCES } from "@app/discovery/sources/registry";
@@ -23,7 +24,9 @@ import { runScannerOnce } from "./run-once";
  *
  * Env: DATABASE_URL (service-role Postgres connection, required); JOB_HUNTER_SCAN_BUDGET_MS (optional, overrides the
  * wall-clock crawl budget below); JOB_HUNTER_POSTING_RETENTION_DAYS (optional, days to keep expired
- * postings before deleting them; default 30, 0 disables). See docs/backend/worker-runbook.md.
+ * postings before deleting them; default 30, 0 disables); JOB_HUNTER_USAJOBS_API_KEY and
+ * JOB_HUNTER_USAJOBS_EMAIL (optional, both needed to read USAJobs for the field packs). See
+ * docs/backend/worker-runbook.md.
  */
 
 /**
@@ -70,12 +73,20 @@ async function main(): Promise<void> {
         ? `[scanner] applied ${applied.length} pending migration(s).`
         : "[scanner] schema up to date.",
     );
+    const fetcher = new HttpFetcher();
+    const usaJobs = usaJobsCredentials();
     const outcome = await runScannerOnce({
       store,
+      // Every field pack's multi-company feeds; each user's scan keeps only their own packs.
+      packFeeds: resolvePackFeeds({
+        packs: "all",
+        fetcher,
+        ...(usaJobs ? { usaJobs } : {}),
+      }),
       discoverDeps: {
         // Reuse cached job descriptions (Workday) so unchanged jobs aren't refetched every run.
         descriptionCache: store,
-        fetcher: new HttpFetcher(),
+        fetcher,
         renderer: new PlaywrightRenderer(),
         sharedViewReader: new PlaywrightSharedViewReader(),
         shareUrl: resolveShareUrl(),

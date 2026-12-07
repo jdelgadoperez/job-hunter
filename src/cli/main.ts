@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultJtDbPath, importJtDatabase } from "@app/applications/import-jt";
 import type { DiscoverDeps } from "@app/discovery/discover";
-import { resolveBoardFeeds } from "@app/discovery/feed/board-feed-settings";
+import { resolveScanFeeds } from "@app/discovery/feed/board-feed-settings";
 import { resolvePostingFeed } from "@app/discovery/feed/resolve-feed";
 import type { ScanScope } from "@app/discovery/scan-store";
 import { resolveShareUrl } from "@app/discovery/sources/airtable";
@@ -10,7 +10,7 @@ import { PlaywrightSharedViewReader } from "@app/discovery/sources/airtable-play
 import { formatProgress } from "@app/domain/scan-progress";
 import type { Warning } from "@app/domain/types";
 import { createAbortingScorer } from "@app/matching/aborting-scorer";
-import { profileForPrompts } from "@app/matching/field-pack-settings";
+import { fieldPackAreas, profileForPrompts } from "@app/matching/field-pack-settings";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import { DEFAULT_TRIAGE_BATCH_SIZE, LlmTriager } from "@app/matching/llm-triager";
 import { formatUsageSummary, UsageAccumulator } from "@app/matching/llm-usage";
@@ -136,7 +136,11 @@ export async function runScanCommand(
         profile,
         scorer,
         ...(feed ? { feed } : {}),
-        boardFeeds: resolveBoardFeeds(repo, fetcher),
+        // The user's own job-board feeds plus their field-pack areas' multi-company feeds.
+        boardFeeds: resolveScanFeeds(repo, fetcher, {
+          packAreas: fieldPackAreas(repo),
+          hybrid: Boolean(feed),
+        }),
         scope: scanScope,
         ...(freshnessHours !== undefined ? { freshnessHours } : {}),
         // Live status so a scan is never silent: directory read, per-company, scoring.

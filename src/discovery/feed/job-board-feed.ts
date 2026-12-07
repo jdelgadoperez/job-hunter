@@ -41,7 +41,7 @@ function textOf(raw: string): string {
 }
 
 /** HTML to plain text: block tags become line breaks, other tags are dropped. */
-function plainText(html: string): string {
+export function plainText(html: string): string {
   return decodeEntities(
     html
       .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
@@ -174,6 +174,8 @@ function hostOf(url: string): string {
  * feed. Degrades to a `Warning`, never throws.
  */
 export class JobBoardFeed implements PostingFeed {
+  readonly source = JOB_BOARD_FEED_SOURCE;
+
   constructor(
     private readonly config: JobBoardFeedConfig,
     private readonly fetcher: Fetcher,

@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "jobicy": {
+    "engineering": {
+      "industry": ["engineering", "admin", "qa-testing"]
+    },
+    "data": {
+      "industry": ["data-science"]
+    },
+    "security": {
+      "industry": ["cybersecurity"]
+    },
+    "product": {
+      "industry": ["management", "project-management"]
+    },
+    "design": {
+      "industry": ["design-multimedia", "web-app-design"]
+    },
+    "customer": {
+      "industry": ["supporting", "technical-support"]
+    },
+    "sales": {
+      "industry": ["seller", "business"]
+    },
+    "marketing": {
+      "industry": ["marketing", "seo"]
+    },
+    "content": {
+      "industry": ["copywriting"]
+    },
+    "people": {
+      "industry": ["hr"]
+    },
+    "operations": {
+      "industry": ["admin-support"]
+    },
+    "finance": {
+      "industry": ["accounting-finance"]
+    },
+    "legal": {
+      "industry": ["legal"]
+    },
+    "education": {
+      "industry": ["education"]
+    },
+    "healthcare": {
+      "industry": ["healthcare"]
+    }
+  },
+  "usajobs": {
+    "engineering": {
+      "series": ["2210", "1550", "0854"]
+    },
+    "data": {
+      "series": ["1560", "1530", "1515"]
+    },
+    "security": {
+      "series": ["0080"]
+    },
+    "product": {
+      "series": ["0340"]
+    },
+    "design": {
+      "series": ["1084"]
+    },
+    "customer": {
+      "series": ["0962"]
+    },
+    "marketing": {
+      "series": ["1035"]
+    },
+    "content": {
+      "series": ["1082", "1083"]
+    },
+    "people": {
+      "series": ["0201"]
+    },
+    "operations": {
+      "series": ["0343", "0301"]
+    },
+    "finance": {
+      "series": ["0510", "0501", "0560"]
+    },
+    "legal": {
+      "series": ["0905", "0950"]
+    },
+    "education": {
+      "series": ["1701", "1710"]
+    },
+    "healthcare": {
+      "series": ["0610", "0602", "0620", "0660"]
+    },
+    "veterinary": {
+      "series": ["0701", "0704"]
+    }
+  }
+}
