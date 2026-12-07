@@ -117,10 +117,12 @@ const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommerci
  * Every word here was checked against personal-license phrasing and kept out where it collides:
  * "technology" (radiologic technology license), "commercial" (commercial pilot license), "vendor"
  * (a vendor license the worker holds), "patent" and "third-party" (patent practitioner, third-party
- * administrator), "compliance", "management", "contract" and "fees" (a nurse's
- * "compact license contract", "maintain license compliance"), "sales" (a producer license sales
- * role). Business nouns only follow "licensing", except a few that only fit software ("license
- * keys"), because "license <noun>" after a state is usually the candidate's own license.
+ * administrator), "compliance", "contract" and "fees" (a nurse's "compact license contract",
+ * "maintain license compliance"), "sales" (a producer license sales role). Business nouns only
+ * follow "licensing", except a few that only fit software ("license keys"), because
+ * "license <noun>" after a state is usually the candidate's own license. "License management" is
+ * the one exception: skipped unless a jurisdiction or qualifier ("active", "valid", "state")
+ * sits right before it.
  */
 const JOIN = String.raw`[\s\u2010-\u2015-]+`;
 const COMMERCIAL_MODIFIERS = [
@@ -147,6 +149,19 @@ const AFTER_LICENSING = [
   "partnerships?",
   "royalt(?:y|ies)",
 ].join("|");
+/** Words that, right before "license", mark it as a person's own license. */
+const PERSONAL_LICENSE_QUALIFIERS = [
+  "active",
+  "valid",
+  "current",
+  "unrestricted",
+  "professional",
+  "state",
+  "your",
+  "their",
+  "compact",
+  "multi-?state",
+].join("|");
 const AFTER_LICENSE = ["keys?", "servers?", "spend", "tracking", "optimization"].join("|");
 const COMMERCIAL_LICENSE = new RegExp(
   [
@@ -156,6 +171,9 @@ const COMMERCIAL_LICENSE = new RegExp(
     String.raw`\blicen[sc]ing(?:\s+(?:and|or|&)\s+[\w-]+)?\s+(?:${AFTER_LICENSING})\b`,
     // "license keys", "license servers"
     String.raw`\blicen[sc]es?\s+(?:${AFTER_LICENSE})\b`,
+    // "license management", unless a jurisdiction or qualifier marks it as the candidate's own
+    // license ("Active Ohio license management experience")
+    String.raw`(?<!\b(?:${NAME_ALTERNATION}|${PERSONAL_LICENSE_QUALIFIERS})[\s-]+)\blicen[sc]es?\s+management\b`,
   ].join("|"),
   "gi",
 );

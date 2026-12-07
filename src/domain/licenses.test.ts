@@ -35,6 +35,8 @@ describe("extractLicenseRequirement", () => {
     ["Employer covers license fees in Ohio", ["Ohio"]],
     ["Must obtain a vendor license in Ohio", ["Ohio"]],
     ["Active Ohio license management experience preferred", ["Ohio"]],
+    ["Valid license management in good standing; licensed in Ohio", ["Ohio"]],
+    ["Keep your license management current in Texas", ["Texas"]],
     ["Requires an active Ohio license and software licensing knowledge.", ["Ohio"]],
     ["Third-party license in Texas required", ["Texas"]],
   ])("reads %j", (text, jurisdictions) => {
@@ -83,6 +85,8 @@ describe("extractLicenseRequirement", () => {
     "Drive licensing revenue in Florida and Georgia.",
     "SaaS licensing from Washington HQ",
     "Experience with software license management in Ohio",
+    "Experience with license management in Ohio",
+    "Own license management for our Texas and California offices.",
     "Negotiate licensing and royalty agreements in New York.",
     "Manage software\u2013licensing in Texas",
     "Negotiate IP licensing agreements with partners in New York.",
