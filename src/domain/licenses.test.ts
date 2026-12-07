@@ -26,6 +26,9 @@ describe("extractLicenseRequirement", () => {
     ["Experience with software licensing. Must be licensed in Ohio.", ["Ohio"]],
     ["Licensed Vet Tech in Ohio; software license management a plus", ["Ohio"]],
     ["Vet tech license in Ohio required", ["Ohio"]],
+    ["Insurance producer license in Texas required", ["Texas"]],
+    ["Professional engineer license in Texas", ["Texas"]],
+    ["Real estate license in Florida", ["Florida"]],
   ])("reads %j", (text, jurisdictions) => {
     expect(extractLicenseRequirement(text)).toEqual({
       jurisdictions,
