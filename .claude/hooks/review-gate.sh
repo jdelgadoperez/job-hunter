@@ -286,7 +286,7 @@ done
 
 if [ "$CLASS" = "hard-block" ]; then
   MSG="Review gate: commit $SHORT is missing required reviews: $MISSING.
-Run each missing review on that commit (check it out first if it isn't HEAD), fix or surface blocking findings to the user, and record it only after a clean result:$steps
+Run the review-gate skill (/review-gate) on that commit (check it out first if it isn't HEAD): it runs code review first, then the other two in parallel, and records each clean result. Or run each missing review yourself, fix or surface blocking findings to the user, and record it only after a clean result:$steps
 Then retry. A new commit (including a fix from a review) needs all three again. There is no bypass; a subagent must not record a review it did not run, and must hand control back to the user instead."
   jq -n --arg reason "$MSG" \
     '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":$reason}}'

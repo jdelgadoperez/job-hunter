@@ -15,7 +15,7 @@ for tool in jq perl git; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 skills=""
-for s in staff-eng-pre-flight two-axis-code-review; do
+for s in review-gate staff-eng-pre-flight two-axis-code-review; do
   [ -f "$dir/.claude/skills/$s/SKILL.md" ] || skills="$skills $s"
 done
 [ -f "$dir/.claude/hooks/record-review.sh" ] || skills="$skills record-review.sh"

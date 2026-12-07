@@ -1,7 +1,8 @@
 # Review gate
 
 Before you open a pull request, mark one ready for review, or request reviewers in this repository, run all
-three reviews on the commit going out and record each one:
+three reviews on the commit going out and record each one. The `review-gate` skill (`/review-gate`) does all of
+this: code review first, then the other two in parallel subagents. By hand:
 
 1. **staff-eng-pre-flight**: the `staff-eng-pre-flight` skill (or `anthropic-skills:staff-eng-pre-flight`).
 2. **code-review**: the `two-axis-code-review` skill (or `/mattpocock-skills:code-review`) against the
