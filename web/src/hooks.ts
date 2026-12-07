@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type ApplicationFilters,
   type ApplicationInput,
@@ -93,6 +93,23 @@ export function useRemoveJobBoardFeed() {
 
 export function useCompanies() {
   return useQuery({ queryKey: ["companies"], queryFn: api.getCompanies });
+}
+
+export function useSearchLinks(opts: { keyword?: string; remote?: boolean }) {
+  return useQuery({
+    queryKey: ["search-links", opts.keyword ?? null, opts.remote ?? null],
+    queryFn: () => api.getSearchLinks(opts),
+    // Keep showing the last links while a new keyword loads, so the form isn't unmounted mid-typing.
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMarkSearchLinkOpened() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.markSearchLinkOpened(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["search-links"] }),
+  });
 }
 
 export function useManualReviewCompanies() {

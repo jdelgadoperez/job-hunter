@@ -7,7 +7,8 @@
 A local-first job-search engine. It discovers open roles from the
 [stillhiring.today](https://stillhiring.today) company directory, free remote-job feeds, any
 companies you choose to track, and RSS/Atom feeds from any job boards you add (handy for fields
-that hire through association career centers); ranks every posting against your resume with a **free offline scorer**
+that hire through association career centers), plus ready-made searches for boards it can't read
+(LinkedIn, Indeed, association career centers); ranks every posting against your resume with a **free offline scorer**
 (keyword matching — no API key, no cost); and can then **deep-score** the best matches with **Claude
 scoring** for a semantic read of the full job description. Ranked matches save to a local database —
 all on your own machine.

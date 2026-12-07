@@ -21,6 +21,7 @@ import { fieldPackAreas } from "@app/matching/field-pack-settings";
 import { parseCountry } from "@app/matching/location-filter";
 import { resolveHomeCountry } from "@app/matching/resolve-settings";
 import type { ScoreOutcome } from "@app/matching/score-run";
+import { searchLinksView } from "@app/matching/search-links-settings";
 import { FIELD_PACKS_SETTING, HOME_COUNTRY_SETTING } from "@app/matching/settings-keys";
 import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
@@ -90,6 +91,23 @@ export function feedsList(repo: Repository, log: Logger): void {
   for (const feed of feeds) {
     const url = style.url(feed.url);
     log(feed.name ? `- ${style.bold(feed.name)} — ${url}` : `- ${url}`);
+  }
+}
+
+/** Print search links for the boards job-hunter can't read, filled from the user's profile. */
+export function boardsList(
+  repo: Repository,
+  opts: { keyword?: string; remote?: boolean },
+  log: Logger,
+): void {
+  const view = searchLinksView(repo, repo.getLatestProfile(), opts);
+  const filters = [view.keyword ? `"${view.keyword}"` : "no keyword", view.remote ? "remote" : null]
+    .filter(Boolean)
+    .join(", ");
+  log(style.dim(`Boards to check (${filters}). Open these in your browser:`));
+  for (const link of view.links) {
+    const applied = link.applied.length > 0 ? link.applied.join(", ") : "no filters";
+    log(`- ${style.bold(link.name)} ${style.dim(`(${applied})`)} — ${style.url(link.url)}`);
   }
 }
 

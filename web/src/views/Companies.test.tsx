@@ -25,6 +25,9 @@ function mockFetch(bodies: Bodies) {
         if (url.includes("/api/companies/all")) return bodies.all ?? [];
         if (url.includes("/api/companies/needs-attention")) return bodies.needsAttention ?? [];
         if (url.includes("/api/companies/manual-review")) return bodies.manualReview ?? [];
+        if (url.includes("/api/search-links")) {
+          return { keywords: [], keyword: "", remote: false, links: [] };
+        }
         if (url.includes("/api/scan/retry-failed") && init?.method === "POST") {
           return {
             state: "running",

@@ -476,6 +476,34 @@ describe("companies", () => {
   });
 });
 
+describe("search links", () => {
+  type View = {
+    keyword: string;
+    remote: boolean;
+    links: { id: string; url: string; lastOpened?: string }[];
+  };
+
+  it("builds links from the query, records opens, and 404s an unknown board", async () => {
+    const app = makeApp();
+    const view = await json<View>(
+      await app.request("/api/search-links?keyword=vet%20tech&remote=true"),
+    );
+    expect(view).toMatchObject({ keyword: "vet tech", remote: true });
+    const linkedin = view.links.find((l) => l.id === "linkedin");
+    expect(new URL(linkedin?.url ?? "").searchParams.get("keywords")).toBe("vet tech");
+    expect(linkedin?.lastOpened).toBeUndefined();
+
+    const opened = await app.request("/api/search-links/linkedin/opened", { method: "POST" });
+    expect(opened.status).toBe(200);
+    const after = await json<View>(await app.request("/api/search-links"));
+    expect(after.links.find((l) => l.id === "linkedin")?.lastOpened).toEqual(expect.any(String));
+    expect(after.remote).toBe(false);
+
+    const unknown = await app.request("/api/search-links/nope/opened", { method: "POST" });
+    expect(unknown.status).toBe(404);
+  });
+});
+
 describe("job-board feeds", () => {
   const post = (body: unknown) =>
     makeApp().request("/api/job-board-feeds", {

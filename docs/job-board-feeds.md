@@ -59,6 +59,10 @@ is still unverified:
 - Because availability varies by board, the feature takes any feed URL the user supplies rather
   than shipping a list of boards.
 
+Update (#218): the veterinary association boards checked (three, all on the same hosted platform)
+answer every automated request, including `robots.txt` and the sitemap, with a Cloudflare bot
+challenge. They can't be read; [boards-to-check.md](boards-to-check.md) links to them instead.
+
 Possible follow-ups, not built: a board-specific connector where a platform has a stable JSON API,
 and reading schema.org `JobPosting` JSON-LD from board pages that offer no feed (this would need
 the same terms-of-use care as any page read).
