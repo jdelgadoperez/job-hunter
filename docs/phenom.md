@@ -19,13 +19,25 @@ holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are
 ## What it reads
 
 - **Jobs:** `<base>search-results?from=N&s=1`, `ddo.eagerLoadRefineSearch.data.jobs`, 10 per page,
-  until `totalHits`, an empty page or a page with no new jobs (at most 300 pages). Each job has `jobId`, `title`,
-  `location`/`cityStateCountry`, `postedDate`, `descriptionTeaser` and `ml_skills`; no description
-  or job-page URL. Keys vary a little between sites, so only those fields are read.
+  until `totalHits`, an empty page or three pages in a row with nothing new (at most 300 pages).
+  Each job has `jobId`, `title`, `location`/`cityStateCountry`, `postedDate`, `descriptionTeaser`
+  and `ml_skills`; no description or job-page URL. Keys vary a little between sites, so only those
+  fields are read.
+- **The order shifts.** Jobs posted the same day swap places between requests (even the same page
+  twice), so one pass repeats some jobs and never shows others: live runs saw 76 to 86% of jobs.
+  Sort and page-size URL parameters are ignored. So the connector also reads the site's sitemap
+  (`<base>sitemap.xml`, else `<base>sitemap_index.xml` and its same-host children), which lists
+  every job id. While more jobs are missing than a pass costs in pages, it pages again (at most 3
+  passes); the rest it fetches from their job pages, which hold the whole job. Job pages answering
+  410 are closed jobs the sitemap still lists. Jobs it still couldn't read make the result partial,
+  which the scan shows as a warning. Without a sitemap, one pass is all it can do.
+  The search API behind the page's own sort control is a session-bound POST that needs the page's
+  CSRF token; job-hunter doesn't use it.
 - **Descriptions:** the job page, `<base>job/<jobId>/<slug>` (the slug is cosmetic; the id selects
   the job), `ddo.jobDetail.data.job.description` (HTML). Cached by URL like Workday's
   (`description-cache.ts`), so only new or changed jobs cost a request, and at most 200 job pages
-  are fetched per site per scan (a first scan of a large site fills in over several scans). Until
+  are fetched per site per scan, sitemap-only jobs first (a first scan of a large site fills in over
+several scans). Until
   then, or when a page can't be read, the description is title, location, teaser and skills.
 - **Company:** postings carry the lead's company name; their ids hash the site's host.
 - **Dates:** use the ddo `postedDate`. The job page's JSON-LD `datePosted` is stamped at render

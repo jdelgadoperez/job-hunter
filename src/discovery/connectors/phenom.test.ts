@@ -175,7 +175,8 @@ describe("PhenomConnector", () => {
     };
     const result = await connector.fetchPostings(BASE, fetcher, { now });
     expect(result.ok && result.postings).toHaveLength(1);
-    expect(fetcher.calls.filter((u) => u.includes("search-results"))).toHaveLength(2);
+    // The first page, then three pages in a row with nothing new.
+    expect(fetcher.calls.filter((u) => u.includes("search-results"))).toHaveLength(4);
   });
 
   it("names postings after the lead's company and caps job-page fetches per scan", async () => {
@@ -198,9 +199,89 @@ describe("PhenomConnector", () => {
     expect(result.postings.filter((p) => p.description === "<p>Full</p>")).toHaveLength(200);
   });
 
+  describe("with a sitemap", () => {
+    const sitemap = (ids: string[]) =>
+      `<?xml version="1.0"?><urlset>${ids
+        .map((id) => `<url><loc>${BASE}job/${id}/Some-Title</loc></url>`)
+        .join("")}<url><loc>${BASE}c/other-jobs</loc></url></urlset>`;
+    const fullDetail = (id: string, title: string) =>
+      ok(
+        page({
+          jobDetail: {
+            data: { job: { ...job(id, title), description: `<p>${title} full</p>` } },
+          },
+        }),
+      );
+
+    it("fetches the jobs the search pages skipped, and skips closed ones", async () => {
+      const fetcher = new RouteFetcher({
+        [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
+        [`${BASE}sitemap.xml`]: ok(sitemap(["A", "B", "C"])),
+        [`${BASE}job/B/job`]: fullDetail("B", "Beta"),
+        // C answers 410 (the fetcher's default): closed, so not reported missing.
+      });
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(result.ok && result.postings.map((p) => [p.title, p.url, p.description])).toEqual([
+        [
+          "Alpha",
+          `${BASE}job/A/Alpha`,
+          'Alpha — Belton, Missouri, United States of America\nTeaser for Alpha with {braces} and "quotes"\nSkills: patient care, radiography',
+        ],
+        ["Beta", `${BASE}job/B/Beta`, "<p>Beta full</p>"],
+      ]);
+      expect(result.ok && result.partial).toBeUndefined();
+    });
+
+    it("re-pages while that's cheaper, and reports jobs it still couldn't read", async () => {
+      let pass = 0;
+      const fetcher = new RouteFetcher({});
+      fetcher.fetch = async (url: string) => {
+        fetcher.calls.push(url);
+        if (url === search(0)) {
+          pass += 1;
+          // Each pass shows a different slice, like the live sites' shifting order.
+          return ok(searchPage([job(`P${pass}`, `Pass ${pass}`)], 1));
+        }
+        if (url === `${BASE}sitemap_index.xml`) {
+          return ok(
+            `<sitemapindex><sitemap><loc>${BASE}sitemap1.xml</loc></sitemap><sitemap><loc>https://elsewhere.example/s.xml</loc></sitemap></sitemapindex>`,
+          );
+        }
+        if (url === `${BASE}sitemap1.xml`) {
+          return ok(sitemap(["P1", "P2", "P3", "Q%201", "Q2", "Q3"]));
+        }
+        if (url.includes("/job/Q")) return { statusCode: 500, finalUrl: url, bodyText: "" };
+        return { statusCode: 404, finalUrl: url, bodyText: "" };
+      };
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(result.ok && result.postings.map((p) => p.title)).toEqual([
+        "Pass 1",
+        "Pass 2",
+        "Pass 3",
+      ]);
+      expect(pass).toBe(3);
+      expect(fetcher.calls).not.toContain("https://elsewhere.example/s.xml");
+      expect(fetcher.calls).toContain(`${BASE}job/Q%201/job`);
+      expect(result.ok && result.partial).toBe("3 of the sitemap's 6 jobs weren't read this scan");
+    });
+
+    it("ignores a sitemap index whose child can't be read", async () => {
+      const fetcher = new RouteFetcher({
+        [search(0)]: ok(searchPage([job("A", "Alpha")], 1)),
+        [`${BASE}sitemap.xml`]: ok(
+          `<sitemapindex><sitemap><loc>${BASE}sitemap1.xml</loc></sitemap></sitemapindex>`,
+        ),
+      });
+      const result = await connector.fetchPostings(BASE, fetcher, { now });
+      expect(result.ok && result.postings).toHaveLength(1);
+      expect(result.ok && result.partial).toBeUndefined();
+      expect(fetcher.calls).not.toContain(`${BASE}sitemap_index.xml`);
+    });
+  });
+
   it("warns when the first page can't be read", async () => {
     const down = new RouteFetcher({ [search(0)]: { statusCode: 503, finalUrl: "", bodyText: "" } });
-    expect(await connector.fetchPostings(BASE, down)).toEqual({
+    expect(await connector.fetchPostings(BASE, down)).toMatchObject({
       ok: false,
       warning: "unexpected status 503",
     });
@@ -231,7 +312,7 @@ describe("PhenomConnector", () => {
 
     const second = new RouteFetcher(routes);
     const again = await connector.fetchPostings(BASE, second, { now, descriptionCache: cache });
-    expect(second.calls).toEqual([search(0)]);
+    expect(second.calls.filter((u) => u.includes("/job/"))).toEqual([]);
     expect(again.ok && again.postings[0]?.description).toBe("<p>Fresh</p>");
   });
 

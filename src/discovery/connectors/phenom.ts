@@ -25,6 +25,12 @@ const PAGE_SIZE = 10;
 /** Bounds one site to 3,000 jobs (300 page requests). Large employers list ~2,000. */
 const MAX_PAGES = 300;
 const DETAIL_CONCURRENCY = 3;
+/** Search passes per scan at most (see the sitemap note in `fetchPostings`). */
+const MAX_PASSES = 3;
+/** Pages in a row with no new job before a pass gives up (the site ignores `from`). */
+const MAX_BARREN_PAGES = 3;
+/** Child sitemaps followed from a sitemap index. */
+const MAX_SITEMAP_FILES = 20;
 /**
  * Job pages fetched per site per scan. A first scan of a large site would otherwise send thousands;
  * jobs past the cap use the list's teaser and skills, uncached, and get their page on a later scan.
@@ -174,23 +180,71 @@ export class PhenomConnector implements AtsConnector {
       return { ok: false, warning: `unrecognized Phenom site URL: ${baseUrl}` };
     }
 
-    const listed = await this.listJobs(baseUrl, fetcher);
-    if (!listed.ok) return listed;
+    const first = await this.listJobs(baseUrl, fetcher);
+    if (!first.ok) return first;
+    const listed = new Map(first.jobs.map((job) => [job.jobId, job]));
+    let partial = first.partial;
+
+    // Search pages come back in a shifting order (jobs posted the same day swap places between
+    // requests), so one pass repeats some jobs and never shows others. The sitemap lists every job
+    // id: re-page while that's cheaper than fetching the missing jobs one by one, then fetch the rest.
+    const wanted = await readSitemapJobIds(baseUrl, fetcher);
+    let missing = wanted ? [...wanted].filter((id) => !listed.has(id)) : [];
+    for (let pass = 1; !partial && pass < MAX_PASSES && missing.length > first.pages; pass += 1) {
+      const again = await this.listJobs(baseUrl, fetcher);
+      if (!again.ok) break;
+      for (const job of again.jobs) if (!listed.has(job.jobId)) listed.set(job.jobId, job);
+      // A failed extra pass loses nothing the first pass found; the jobs still missing are counted
+      // below.
+      missing = missing.filter((id) => !listed.has(id));
+    }
 
     const fetchedAt = context.now?.() ?? new Date();
-    const byId = new Map<string, JobRef>();
-    for (const job of listed.jobs) {
-      if (byId.has(job.jobId)) continue;
+    const toRef = (job: PhenomJob): JobRef => {
       const place = job.cityStateCountry ?? job.location;
-      byId.set(job.jobId, {
+      return {
         ...job,
         place,
         url: phenomJobUrl(baseUrl, job),
         fingerprint: descriptionFingerprint({ title: job.title, location: place }),
-      });
-    }
-    const jobs = [...byId.values()];
+      };
+    };
 
+    // Jobs only the sitemap knows: their page holds the whole job. They come first in the per-scan
+    // page budget, since without it they'd be left out entirely.
+    const descriptions = new Map<string, string>();
+    const fresh: CachedDescriptionEntry[] = [];
+    const limit = pLimit(DETAIL_CONCURRENCY);
+    const gapIds = missing.slice(0, MAX_DETAIL_FETCHES);
+    const recovered: JobRef[] = [];
+    let gone = 0;
+    await Promise.all(
+      gapIds.map((jobId) =>
+        limit(async () => {
+          const detail = await fetchJobDetail(
+            phenomJobUrl(baseUrl, { jobId, title: "job" }),
+            fetcher,
+          );
+          if (detail === "gone") gone += 1;
+          if (!detail || detail === "gone" || detail.job?.jobId !== jobId) return;
+          const ref = toRef(detail.job);
+          recovered.push(ref);
+          if (detail.description) {
+            descriptions.set(ref.url, detail.description);
+            fresh.push({
+              url: ref.url,
+              fingerprint: ref.fingerprint,
+              description: detail.description,
+              fetchedAt,
+            });
+          }
+        }),
+      ),
+    );
+    // Sitemaps can lag behind closed jobs; those aren't missing.
+    const unlisted = missing.length - recovered.length - gone;
+
+    const jobs = [...[...listed.values()].map(toRef), ...recovered];
     const cache = context.descriptionCache;
     let cached = new Map<string, CachedDescription>();
     if (cache) {
@@ -200,22 +254,22 @@ export class PhenomConnector implements AtsConnector {
         cached = new Map();
       }
     }
-    const plan = planDetailFetches(jobs, cached, fetchedAt);
-    const toFetch = plan.fetch.slice(0, MAX_DETAIL_FETCHES);
-    const descriptions = new Map(plan.reuse.map(({ job, description }) => [job.url, description]));
-    const fresh: CachedDescriptionEntry[] = [];
-    const limit = pLimit(DETAIL_CONCURRENCY);
+    const plan = planDetailFetches(
+      jobs.filter((job) => !descriptions.has(job.url)),
+      cached,
+      fetchedAt,
+    );
+    const toFetch = plan.fetch.slice(0, Math.max(0, MAX_DETAIL_FETCHES - gapIds.length));
+    for (const { job, description } of plan.reuse) descriptions.set(job.url, description);
     await Promise.all(
       toFetch.map((job) =>
         limit(async () => {
-          const description = await fetchDescription(job.url, fetcher);
+          const detail = await fetchJobDetail(job.url, fetcher);
+          const description = typeof detail === "object" ? detail.description : undefined;
           if (description !== undefined) {
             fresh.push({ url: job.url, fingerprint: job.fingerprint, description, fetchedAt });
+            descriptions.set(job.url, description);
           }
-          descriptions.set(
-            job.url,
-            description ?? staleFor(cached, job) ?? fallbackDescription(job),
-          );
         }),
       ),
     );
@@ -243,17 +297,25 @@ export class PhenomConnector implements AtsConnector {
         fetchedAt,
       } satisfies JobPosting;
     });
-    return { ok: true, postings, ...(listed.partial ? { partial: listed.partial } : {}) };
+    if (!partial && unlisted > 0) {
+      partial = `${unlisted} of the sitemap's ${wanted?.size ?? 0} jobs weren't read this scan`;
+    }
+    return { ok: true, postings, ...(partial ? { partial } : {}) };
   }
 
-  /** Page through the search results. The first page failing is a warning; a later one truncates. */
+  /** One pass over the search results. The first page failing is a warning; a later one truncates. */
   private async listJobs(
     baseUrl: string,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: PhenomJob[]; partial?: string } | { ok: false; warning: string }> {
+  ): Promise<
+    | { ok: true; jobs: PhenomJob[]; pages: number; partial?: string }
+    | { ok: false; warning: string }
+  > {
     const jobs: PhenomJob[] = [];
     const seen = new Set<string>();
-    for (let page = 0; page < MAX_PAGES; page += 1) {
+    let barren = 0;
+    let page = 0;
+    for (; page < MAX_PAGES; page += 1) {
       const from = page * PAGE_SIZE;
       const url = new URL("search-results", baseUrl);
       url.searchParams.set("from", String(from));
@@ -261,10 +323,12 @@ export class PhenomConnector implements AtsConnector {
       const result = await fetchDdo(url.href, fetcher, PhenomSearch);
       if (!result.ok) {
         if (page === 0) return result;
+        const n = jobs.length;
         return {
           ok: true,
           jobs,
-          partial: `read ${jobs.length} job${jobs.length === 1 ? "" : "s"}, then ${result.warning}`,
+          pages: page,
+          partial: `read ${n} job${n === 1 ? "" : "s"}, then ${result.warning}`,
         };
       }
 
@@ -277,26 +341,92 @@ export class PhenomConnector implements AtsConnector {
         jobs.push(job.data);
         added += 1;
       }
-      // A page with nothing new means the site ignores `from` (or the list ended): stop.
+      // Shifting order can make one page all repeats; several in a row means the site ignores
+      // `from`, so stop.
+      barren = added === 0 ? barren + 1 : 0;
       const done =
-        added === 0 ||
+        search.data.jobs.length === 0 ||
+        barren >= MAX_BARREN_PAGES ||
         (search.totalHits !== undefined && from + search.data.jobs.length >= search.totalHits);
-      if (done) break;
+      if (done) {
+        page += 1;
+        break;
+      }
     }
-    return { ok: true, jobs };
+    return { ok: true, jobs, pages: page };
   }
+}
+
+/** Every job id in the site's sitemap (`sitemap.xml`, or `sitemap_index.xml` and its children);
+ *  null when there is none or it can't be read. */
+async function readSitemapJobIds(baseUrl: string, fetcher: Fetcher): Promise<Set<string> | null> {
+  const host = new URL(baseUrl).hostname;
+  const jobPrefix = new URL("job/", baseUrl).href;
+  for (const name of ["sitemap.xml", "sitemap_index.xml"]) {
+    const top = await fetchText(new URL(name, baseUrl).href, fetcher);
+    if (top === undefined) continue;
+    const bodies = [top];
+    if (/<sitemapindex[\s>]/i.test(top)) {
+      bodies.length = 0;
+      const children = xmlLocs(top)
+        .filter((loc) => {
+          try {
+            return new URL(loc).hostname === host;
+          } catch {
+            return false;
+          }
+        })
+        .slice(0, MAX_SITEMAP_FILES);
+      for (const child of children) {
+        const body = await fetchText(child, fetcher);
+        if (body === undefined) return null; // an incomplete list would look like missing jobs
+        bodies.push(body);
+      }
+    }
+    const ids = new Set<string>();
+    for (const body of bodies) {
+      for (const loc of xmlLocs(body)) {
+        if (!loc.startsWith(jobPrefix)) continue;
+        const id = loc.slice(jobPrefix.length).split("/")[0];
+        if (id) ids.add(safeDecode(id));
+      }
+    }
+    return ids.size > 0 ? ids : null;
+  }
+  return null;
+}
+
+function xmlLocs(xml: string): string[] {
+  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map((m) =>
+    (m[1] ?? "").replace(/&amp;/g, "&"),
+  );
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+async function fetchText(url: string, fetcher: Fetcher): Promise<string | undefined> {
+  const fetched = await fetchWithRetry(fetcher, url, { headers: UA_HEADERS });
+  if (!fetched.ok) return undefined;
+  const { statusCode, bodyText } = fetched.res;
+  return statusCode >= 200 && statusCode < 300 ? bodyText : undefined;
 }
 
 async function fetchDdo<T>(
   url: string,
   fetcher: Fetcher,
   schema: z.ZodType<T>,
-): Promise<{ ok: true; data: T } | { ok: false; warning: string }> {
+): Promise<{ ok: true; data: T } | { ok: false; warning: string; status?: number }> {
   const fetched = await fetchWithRetry(fetcher, url, { headers: UA_HEADERS });
   if (!fetched.ok) return fetched;
   const { statusCode, bodyText } = fetched.res;
   if (statusCode < 200 || statusCode >= 300) {
-    return { ok: false, warning: `unexpected status ${statusCode}` };
+    return { ok: false, warning: `unexpected status ${statusCode}`, status: statusCode };
   }
   const parsed = schema.safeParse(readAssigned(bodyText, DDO_MARKER));
   return parsed.success
@@ -311,11 +441,22 @@ function staleFor(cached: ReadonlyMap<string, CachedDescription>, job: JobRef): 
   return prior?.fingerprint === job.fingerprint ? prior.description : undefined;
 }
 
-/** A job's full description from its page; `undefined` when it can't be read. */
-async function fetchDescription(url: string, fetcher: Fetcher): Promise<string | undefined> {
+/** A job's page: the whole job (with its full description), `"gone"` for a closed job (410, or a
+ *  page without one), or `undefined` when it can't be read. */
+async function fetchJobDetail(
+  url: string,
+  fetcher: Fetcher,
+): Promise<{ job?: PhenomJob; description?: string } | "gone" | undefined> {
   const result = await fetchDdo(url, fetcher, PhenomJobDetail);
-  if (!result.ok) return undefined;
-  return result.data.jobDetail.data.job?.description?.trim() || undefined;
+  if (!result.ok) return result.status === 404 || result.status === 410 ? "gone" : undefined;
+  const job = result.data.jobDetail.data.job;
+  if (!job) return "gone";
+  const parsed = PhenomJob.safeParse(job);
+  const description = job.description?.trim() || undefined;
+  return {
+    ...(parsed.success ? { job: parsed.data } : {}),
+    ...(description ? { description } : {}),
+  };
 }
 
 /** Without the job page: title, location, the list's teaser and Phenom's extracted skills. Never
