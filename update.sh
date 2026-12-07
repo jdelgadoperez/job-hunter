@@ -3,6 +3,11 @@
 # re-runs setup non-interactively (rebuilds the dashboard, refreshes the browser + skill dictionary;
 # your saved settings, profile, and matches are preserved, and the database migrates on next start).
 # Usage:  ./update.sh        (or:  bash update.sh)
+#
+# The dashboard's "Update now" button runs this script too, with JOB_HUNTER_UPDATE_NO_RESTART=1 so
+# it skips the service restart (the server restarts itself once the script exits). The server
+# tracks progress by the "Pulling…", "Refreshing dependencies…" and "Re-running setup…" lines
+# (src/server/update-job.ts), so keep them in step with update.ps1.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -20,6 +25,17 @@ npm install
 
 echo "Re-running setup…"
 npm run setup -- --yes
+
+# Setup only warns when the dashboard build fails; an update that leaves no dashboard is a failure.
+if [ ! -f web/dist/index.html ]; then
+  echo "The dashboard build failed (web/dist/index.html is missing). Run 'npm run build:web' to see why." >&2
+  exit 1
+fi
+
+if [ "${JOB_HUNTER_UPDATE_NO_RESTART:-}" = "1" ]; then
+  echo "✓ Update complete."
+  exit 0
+fi
 
 if [ -f "$HOME/Library/LaunchAgents/com.job-hunter.dashboard.plist" ]; then
   echo "Restarting the background service to pick up the update…"
