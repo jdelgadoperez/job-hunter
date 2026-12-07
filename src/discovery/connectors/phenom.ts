@@ -243,14 +243,14 @@ export class PhenomConnector implements AtsConnector {
         fetchedAt,
       } satisfies JobPosting;
     });
-    return { ok: true, postings };
+    return { ok: true, postings, ...(listed.partial ? { partial: listed.partial } : {}) };
   }
 
   /** Page through the search results. The first page failing is a warning; a later one truncates. */
   private async listJobs(
     baseUrl: string,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: PhenomJob[] } | { ok: false; warning: string }> {
+  ): Promise<{ ok: true; jobs: PhenomJob[]; partial?: string } | { ok: false; warning: string }> {
     const jobs: PhenomJob[] = [];
     const seen = new Set<string>();
     for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -259,7 +259,14 @@ export class PhenomConnector implements AtsConnector {
       url.searchParams.set("from", String(from));
       url.searchParams.set("s", "1");
       const result = await fetchDdo(url.href, fetcher, PhenomSearch);
-      if (!result.ok) return page === 0 ? result : { ok: true, jobs };
+      if (!result.ok) {
+        if (page === 0) return result;
+        return {
+          ok: true,
+          jobs,
+          partial: `read ${jobs.length} job${jobs.length === 1 ? "" : "s"}, then ${result.warning}`,
+        };
+      }
 
       const search = result.data.eagerLoadRefineSearch;
       let added = 0;

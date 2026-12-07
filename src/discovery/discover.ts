@@ -292,6 +292,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         failed.push({ lead, result });
         continue;
       }
+      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -348,6 +349,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         });
         continue;
       }
+      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }

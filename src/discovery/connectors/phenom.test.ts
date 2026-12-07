@@ -161,6 +161,8 @@ describe("PhenomConnector", () => {
     });
     const b = await connector.fetchPostings(BASE, failing, { now });
     expect(b.ok && b.postings).toHaveLength(10);
+    expect(b.ok && b.partial).toBe("read 10 jobs, then unexpected status 500");
+    expect(a.ok && a.partial).toBeUndefined();
     expect(b.ok && b.postings[0]?.location).toBe("Belton, MO");
   });
 

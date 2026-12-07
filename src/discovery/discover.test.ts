@@ -204,7 +204,7 @@ describe("discover", () => {
       "https://careers.acme.example/": html({}),
       [`${base}search-results?from=0&s=1`]: html({
         eagerLoadRefineSearch: {
-          totalHits: 1,
+          totalHits: 20,
           data: { jobs: [{ jobId: "R1", title: "Vet Tech", location: "Remote" }] },
         },
       }),
@@ -238,9 +238,12 @@ describe("discover", () => {
       settings: { getSetting: () => undefined },
       sources: [new AirtableSource()],
     });
-    expect(warnings).toHaveLength(0);
-    expect(postings.map((p) => [p.source, p.title, p.description])).toEqual([
-      ["phenom", "Vet Tech", "Full"],
+    // The second search page failed, so the list is partial and the scan says so.
+    expect(warnings).toEqual([
+      { source: "Acme", message: "read 1 job, then unexpected status 404" },
+    ]);
+    expect(postings.map((p) => [p.source, p.title, p.company, p.description])).toEqual([
+      ["phenom", "Vet Tech", "Acme", "Full"],
     ]);
     // Only the page that isn't Phenom was rendered.
     expect(rendered).toBe(1);

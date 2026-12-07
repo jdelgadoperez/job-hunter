@@ -8,7 +8,10 @@ import type { DescriptionCache } from "../description-cache";
  * genuinely has no open roles) is what lets the orchestrator record a `Warning` for a
  * real failure instead of silently treating a 5xx as "no jobs".
  */
-export type ConnectorResult = { ok: true; postings: JobPosting[] } | { ok: false; warning: string };
+export type ConnectorResult =
+  /** `partial` says the list was cut short (e.g. a later page failed): the postings are real but
+   *  some are missing, which the scan surfaces as a warning. */
+  { ok: true; postings: JobPosting[]; partial?: string } | { ok: false; warning: string };
 
 /**
  * A connector turns one ATS board into normalized postings. Implementations are a
