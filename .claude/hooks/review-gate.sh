@@ -9,7 +9,7 @@
 # Required reviews, each recorded per commit SHA by .claude/hooks/record-review.sh
 # (the commit is the PR's named head branch tip when given, else HEAD):
 #   staff-eng-pre-flight   the staff-eng-pre-flight skill (Definition of Done)
-#   code-review            /mattpocock-skills:code-review
+#   code-review            two-axis-code-review skill or /mattpocock-skills:code-review
 #   security-review        /security-review
 #
 # Markers: <git-common-dir>/review-gate/<review>/<sha>. Inside .git, so they are
@@ -274,10 +274,10 @@ for r in $MISSING; do
   case "$r" in
     staff-eng-pre-flight)
       steps="$steps
-- staff-eng-pre-flight: run the staff-eng-pre-flight skill (anthropic-skills:staff-eng-pre-flight). On a READY verdict it records itself; otherwise record with: .claude/hooks/record-review.sh staff-eng-pre-flight \"READY: <summary>\"" ;;
+- staff-eng-pre-flight: run the staff-eng-pre-flight skill (this repo's .claude/skills copy or anthropic-skills:staff-eng-pre-flight), then on a READY verdict: .claude/hooks/record-review.sh staff-eng-pre-flight \"READY: <summary>\"" ;;
     code-review)
       steps="$steps
-- code-review: run /mattpocock-skills:code-review against the merge-base with the default branch, then: .claude/hooks/record-review.sh code-review \"<verdict>\"" ;;
+- code-review: run the two-axis-code-review skill (or /mattpocock-skills:code-review) against the merge-base with the default branch, then: .claude/hooks/record-review.sh code-review \"<verdict>\"" ;;
     security-review)
       steps="$steps
 - security-review: run /security-review, then: .claude/hooks/record-review.sh security-review \"<verdict>\"" ;;

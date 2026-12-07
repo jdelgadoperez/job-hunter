@@ -14,6 +14,17 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/review-gate-deps.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {
