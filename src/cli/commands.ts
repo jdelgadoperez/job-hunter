@@ -242,6 +242,15 @@ export type SourcingOutcome = {
 };
 
 /**
+ * How long a failing feed holds off expiry for its postings, counted from when each was last
+ * actually fetched. Past it, they get the usual liveness re-check and consecutive-miss expiry: a
+ * feed that has been down this long is more likely gone (a removed saved search, a board that
+ * dropped RSS) than briefly unreachable. A posting that reappears later is revived on save.
+ */
+export const FEED_OUTAGE_GRACE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
  * The shared **sourcing** half of a scan: open a scan, snapshot+diff the directory, upsert postings
  * (stamping the scan), re-check liveness, expire vanished postings, and record the outcome — with
  * **no scoring**. Depends only on a `ScanStore`, so the same pipeline drives the local SQLite scan
@@ -311,10 +320,12 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   // serial upsert for the synchronous SQLite Repository, which has no per-row round-trip cost.
   if (repo.savePostings) await repo.savePostings(enriched, scanId);
   else for (const posting of enriched) await repo.savePosting(posting, scanId);
-  // A feed that failed to load says nothing about its roles: keep every posting from its source
-  // alive this scan rather than let an outage expire them (the miss clock resumes on the next scan
-  // that reads the feed). User-added board feeds share one source, so one failing covers them all.
-  for (const source of failedFeedSources) await repo.markSourceSeen?.(source, scanId);
+  // A feed that failed to load says nothing about its roles: keep its postings alive this scan
+  // rather than let an outage expire them (the miss clock resumes on the next scan that reads the
+  // feed). Each feed has its own source, so one feed failing never holds another's. The hold covers
+  // only postings fetched within the grace window: a feed that stays broken stops holding its roles.
+  const holdSince = new Date(Date.now() - FEED_OUTAGE_GRACE_DAYS * DAY_MS);
+  for (const source of failedFeedSources) await repo.markSourceSeen?.(source, scanId, holdSince);
 
   // Precise liveness re-check: postings we didn't see this scan get their source re-fetched and are
   // expired immediately when confirmed gone (404 / removed from the board), rather than waiting for

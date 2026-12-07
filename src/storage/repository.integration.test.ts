@@ -520,9 +520,25 @@ describe("incremental scans — posting expiry", () => {
 
     finishedScan(repo);
     const s3 = finishedScan(repo);
-    expect(repo.markSourceSeen("job-board-feed", s3)).toBe(1);
+    expect(repo.markSourceSeen("job-board-feed", s3, new Date(0))).toBe(1);
     expect(repo.expireStalePostings(s3)).toBe(1); // only "other"
     expect(repo.listLivePostingsNotSeen(s3).map((p) => p.id)).toEqual(["legacy"]);
+    repo.close();
+  });
+
+  it("markSourceSeen skips postings last fetched before fetchedSince", () => {
+    const repo = newRepo();
+    const s1 = repo.startScan();
+    const at = (iso: string) => new Date(iso);
+    const board = { ...postingWith("x"), source: "job-board-feed:jobs.example.org" };
+    repo.savePosting({ ...board, id: "recent", fetchedAt: at("2026-06-10T12:00:00Z") }, s1);
+    repo.savePosting({ ...board, id: "edge", fetchedAt: at("2026-06-08T00:00:00Z") }, s1);
+    repo.savePosting({ ...board, id: "old", fetchedAt: at("2026-06-01T00:00:00Z") }, s1);
+
+    finishedScan(repo);
+    const s3 = finishedScan(repo);
+    expect(repo.markSourceSeen(board.source, s3, at("2026-06-08T00:00:00Z"))).toBe(2);
+    expect(repo.expireStalePostings(s3)).toBe(1); // only "old"
     repo.close();
   });
 });

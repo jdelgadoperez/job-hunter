@@ -5,7 +5,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import { makePostingId } from "../posting-id";
 import type { PostingFeed, PostingFeedResult } from "./posting-feed";
 
-/** The `source` stamped on postings from a user-added job-board feed. */
+/** The `source` prefix for postings from a user-added job-board feed (see `boardFeedSource`). */
 export const JOB_BOARD_FEED_SOURCE = "job-board-feed";
 
 /** Most items read from one feed, so a huge feed can't flood a scan. */
@@ -169,23 +169,36 @@ function hostOf(url: string): string {
 }
 
 /**
+ * The `source` stamped on one feed's postings: the prefix plus the feed's host, e.g.
+ * `job-board-feed:jobs.example.org`. Keyed per feed so that when one feed fails to load, a scan holds
+ * off expiry for that feed's postings only (`runSourcing`), not for every board feed's. Two feeds on
+ * the same host share a source, which errs toward keeping roles. The host, not the whole URL: a
+ * saved-search URL can carry a private token, and the source is shown in the dashboard.
+ */
+export function boardFeedSource(feedUrl: string): string {
+  return `${JOB_BOARD_FEED_SOURCE}:${hostOf(feedUrl)}`;
+}
+
+/**
  * A user-added RSS/Atom feed from a job board (for example a saved search on a professional
  * association's career center). Read only on the user's own scans; never published to the hosted
  * feed. Degrades to a `Warning`, never throws.
  */
 export class JobBoardFeed implements PostingFeed {
-  readonly source = JOB_BOARD_FEED_SOURCE;
+  readonly source: string;
 
   constructor(
     private readonly config: JobBoardFeedConfig,
     private readonly fetcher: Fetcher,
-  ) {}
+  ) {
+    this.source = boardFeedSource(config.url);
+  }
 
   async fetch(): Promise<PostingFeedResult> {
     const label = this.config.name ?? hostOf(this.config.url);
     const warn = (message: string): PostingFeedResult => ({
       postings: [],
-      warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: `${label}: ${message}` } as Warning],
+      warnings: [{ source: this.source, message: `${label}: ${message}` } as Warning],
     });
     let bodyText: string;
     try {
@@ -217,7 +230,7 @@ export class JobBoardFeed implements PostingFeed {
         company,
         title: item.title,
         url: item.url,
-        source: JOB_BOARD_FEED_SOURCE,
+        source: this.source,
         description: item.description,
         ...(item.location ? { location: item.location } : {}),
         remote,

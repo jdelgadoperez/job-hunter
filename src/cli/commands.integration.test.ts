@@ -1,6 +1,7 @@
 import { makeCompanyId } from "@app/discovery/company-id";
 import type { PageRenderer } from "@app/discovery/connectors/browser";
 import type { DiscoverDeps } from "@app/discovery/discover";
+import { JobBoardFeed } from "@app/discovery/feed/job-board-feed";
 import { FakePostingFeed } from "@app/discovery/feed/posting-feed";
 import { makePostingId } from "@app/discovery/posting-id";
 import { FakeSharedViewReader } from "@app/discovery/sources/airtable";
@@ -10,9 +11,10 @@ import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { FakeResumeAiClient } from "@app/profile/resume-ai";
 import { Repository } from "@app/storage/repository";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   boardsList,
+  FEED_OUTAGE_GRACE_DAYS,
   listMatches,
   runProfile,
   runScan,
@@ -981,6 +983,87 @@ describe("listMatches --json", () => {
     const out = capture();
     listMatches(repo, 0, out.log, { json: true, diag: () => {} });
     expect(JSON.parse(out.lines.join("\n"))).toEqual([]);
+    repo.close();
+  });
+});
+
+describe("runSourcing — a job-board feed that stays broken (#229)", () => {
+  const A = "https://a.example.org/rss";
+  const B = "https://b.example.net/rss";
+  const rss = (...links: string[]) =>
+    `<rss><channel><title>Board</title>${links
+      .map((link) => `<item><title>Role ${link}</title><link>${link}</link></item>`)
+      .join("")}</channel></rss>`;
+
+  /** Serves the feeds in `routes` (500 for a feed set to undefined). Anything else, i.e. the
+   *  liveness re-check of a posting's own URL, throws, so the re-check is inconclusive and only the
+   *  consecutive-miss clock can expire a posting. */
+  function feedFetcher(routes: Record<string, string | undefined>): Fetcher {
+    return {
+      async fetch(url: string): Promise<FetchResponse> {
+        if (!(url in routes)) throw new Error("offline");
+        const body = routes[url];
+        return body === undefined
+          ? { statusCode: 500, finalUrl: url, bodyText: "" }
+          : { statusCode: 200, finalUrl: url, bodyText: body };
+      },
+    };
+  }
+
+  async function scan(repo: Repository, routes: Record<string, string | undefined>) {
+    const fetcher = feedFetcher(routes);
+    await runSourcing({
+      repo,
+      discoverDeps: { ...fakeDiscoverDeps(), fetcher },
+      boardFeeds: Object.keys(routes).map((url) => new JobBoardFeed({ url }, fetcher)),
+    });
+  }
+
+  /** Urls of every open (non-expired) posting. No posting is stamped with scan -1. */
+  const openUrls = (repo: Repository) =>
+    repo
+      .listLivePostingsNotSeen(-1)
+      .map((p) => p.url)
+      .sort();
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("expires a role that left a healthy feed while another feed is down", async () => {
+    const repo = newRepo();
+    await scan(repo, {
+      [A]: rss("https://a.example.org/1", "https://a.example.org/2"),
+      [B]: rss("https://b.example.net/1"),
+    });
+    for (let i = 0; i < 3; i += 1) {
+      await scan(repo, { [A]: rss("https://a.example.org/1"), [B]: undefined });
+    }
+    // a/2 left feed A and expired on the usual misses; B's role is held through B's outage.
+    expect(openUrls(repo)).toEqual(["https://a.example.org/1", "https://b.example.net/1"]);
+    repo.close();
+  });
+
+  it("stops holding a broken feed's roles once they are older than the grace window", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = new Date("2026-06-01T00:00:00Z");
+    vi.setSystemTime(start);
+    const repo = newRepo();
+    await scan(repo, { [B]: rss("https://b.example.net/1") });
+
+    // Still inside the window: held.
+    vi.setSystemTime(new Date(start.getTime() + (FEED_OUTAGE_GRACE_DAYS - 1) * 86_400_000));
+    for (let i = 0; i < 3; i += 1) await scan(repo, { [B]: undefined });
+    expect(openUrls(repo)).toEqual(["https://b.example.net/1"]);
+
+    // Past it: the hold lapses and the usual misses expire it.
+    vi.setSystemTime(new Date(start.getTime() + (FEED_OUTAGE_GRACE_DAYS + 1) * 86_400_000));
+    for (let i = 0; i < 3; i += 1) await scan(repo, { [B]: undefined });
+    expect(openUrls(repo)).toEqual([]);
+
+    // The feed comes back: its role is revived.
+    await scan(repo, { [B]: rss("https://b.example.net/1") });
+    expect(openUrls(repo)).toEqual(["https://b.example.net/1"]);
     repo.close();
   });
 });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { FakeFetcher } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import {
+  boardFeedSource,
   JOB_BOARD_FEED_SOURCE,
   JobBoardFeed,
   MAX_FEED_ITEMS,
@@ -86,6 +87,15 @@ describe("parseJobFeed", () => {
   });
 });
 
+describe("boardFeedSource", () => {
+  it("keys a feed's source on its host, never its path or query", () => {
+    expect(boardFeedSource("https://www.jobs.example.org/rss?token=secret")).toBe(
+      `${JOB_BOARD_FEED_SOURCE}:jobs.example.org`,
+    );
+    expect(boardFeedSource(RSS_URL)).not.toBe(boardFeedSource(ATOM_URL));
+  });
+});
+
 describe("JobBoardFeed", () => {
   it("maps items to postings, using the feed name or title when an item has no company", async () => {
     const feed = new JobBoardFeed(
@@ -95,8 +105,8 @@ describe("JobBoardFeed", () => {
     const { postings, warnings } = await feed.fetch();
     expect(warnings).toEqual([]);
     expect(postings.map((p) => [p.company, p.source, p.remote])).toEqual([
-      ["Example Pet Health", JOB_BOARD_FEED_SOURCE, true],
-      ["Example Insurance Co", JOB_BOARD_FEED_SOURCE, false],
+      ["Example Pet Health", "job-board-feed:jobs.example.org", true],
+      ["Example Insurance Co", "job-board-feed:jobs.example.org", false],
     ]);
     expect(new Set(postings.map((p) => p.id)).size).toBe(2);
 
@@ -126,7 +136,9 @@ describe("JobBoardFeed", () => {
     const notFound = await new JobBoardFeed({ url: RSS_URL }, new FakeFetcher({})).fetch();
     expect(notFound).toEqual({
       postings: [],
-      warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: "jobs.example.org: HTTP 404" }],
+      warnings: [
+        { source: "job-board-feed:jobs.example.org", message: "jobs.example.org: HTTP 404" },
+      ],
     });
 
     const html = await new JobBoardFeed(

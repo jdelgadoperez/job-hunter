@@ -105,7 +105,8 @@ Where they run:
   read locally when the user set a key.
 
 A feed that fails to load, even partway through its pages, keeps its own earlier postings alive for
-that scan instead of expiring them. A role listed under two packs is kept once, under the first
+that scan instead of expiring them, as long as they were last fetched within the outage grace
+window (7 days, see [re-scan-behavior.md](re-scan-behavior.md)). A role listed under two packs is kept once, under the first
 pack in the file, so a hybrid user who has only the second pack won't see it.
 
 Not included: Himalayas (its API terms forbid passing jobs on through feeds, which the hosted feed

@@ -178,6 +178,14 @@ Confirmed-gone postings are expired immediately. Inconclusive ones survive until
 across **two or more** scans, at which point the stale-miss sweep expires them — a backstop so a flaky
 fetch doesn't expire a posting prematurely, but a genuinely-removed one still ages out.
 
+**Feed outages.** When a posting feed (a user's job-board feed or a field pack's feed) fails to load,
+its postings weren't seen, but that's no evidence they're gone. The scan counts that feed's open
+postings as seen instead (`markSourceSeen`), so the outage doesn't advance their miss clock. Each
+job-board feed has its own `source` (`job-board-feed:<host>`), so one broken feed never holds
+another feed's closed roles. The hold covers only postings actually fetched within the last
+`FEED_OUTAGE_GRACE_DAYS` (7) days: a feed that stays broken longer stops holding its roles, and they
+expire on the usual misses. If the feed comes back, a role still listed is revived.
+
 ## Re-scan reconciliation, end to end
 
 This is what one re-scan does to the existing baseline, from opening the scan unit to closing it.

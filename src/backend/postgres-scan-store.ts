@@ -204,12 +204,13 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     return rows.length > 0;
   }
 
-  /** Count every open posting from `source` as seen in `scanId` (a feed that failed to load this
-   *  scan). Matches the SQLite Repository. */
-  async markSourceSeen(source: string, scanId: number): Promise<number> {
+  /** Count open postings from `source` fetched at or after `fetchedSince` as seen in `scanId` (a
+   *  feed that failed to load this scan). Matches the SQLite Repository. */
+  async markSourceSeen(source: string, scanId: number, fetchedSince: Date): Promise<number> {
     const rows = await this.sql`
       UPDATE postings SET last_seen_scan = ${scanId}
       WHERE source = ${source} AND expired_at IS NULL AND last_seen_scan IS NOT NULL
+        AND fetched_at >= ${fetchedSince}
       RETURNING id`;
     return rows.length;
   }
