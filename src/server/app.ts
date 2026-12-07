@@ -12,6 +12,7 @@ import {
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
 import { scanMethod } from "@app/discovery/scan-method";
+import { markSearchLinkOpened } from "@app/discovery/search-links";
 import { isUnscrapableHost } from "@app/discovery/unscrapable";
 import { isPackMode } from "@app/domain/field-packs";
 import { type Credential, normalizeCredentials } from "@app/domain/licenses";
@@ -29,6 +30,7 @@ import {
   settingsWithEnvKey,
 } from "@app/matching/resolve-settings";
 import { DEFAULT_SCORE_LIMIT } from "@app/matching/score-defaults";
+import { searchLinksView } from "@app/matching/search-links-settings";
 import {
   ANTHROPIC_KEY_SETTING,
   FEED_KEY_SETTING,
@@ -243,6 +245,25 @@ export function createApp(deps: ServerDeps): Hono {
     const url = c.req.query("url");
     if (!url) return c.json({ error: "expected ?url=" }, 400);
     return c.json({ removed: removeBoardFeed(repo, url) });
+  });
+
+  // Boards job-hunter can't read, as search links with the user's filters filled in. The user's
+  // browser opens them; the server never requests these boards.
+  app.get("/api/search-links", (c) => {
+    const remote = c.req.query("remote");
+    return c.json(
+      searchLinksView(repo, repo.getLatestProfile(), {
+        ...(c.req.query("keyword") !== undefined ? { keyword: c.req.query("keyword") } : {}),
+        ...(remote === "true" || remote === "false" ? { remote: remote === "true" } : {}),
+      }),
+    );
+  });
+
+  app.post("/api/search-links/:id/opened", (c) => {
+    if (!markSearchLinkOpened(repo, c.req.param("id"))) {
+      return c.json({ error: "unknown board" }, 404);
+    }
+    return c.json({ ok: true });
   });
 
   app.get("/api/companies", (c) => c.json(repo.listTrackedCompanies()));

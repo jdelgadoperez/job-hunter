@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import type { CompanyOverview } from "../api";
 import {
@@ -18,12 +18,12 @@ import {
   useAddCompany,
   useAllCompanies,
   useCompanies,
-  useManualReviewCompanies,
   useNeedsAttention,
   useRemoveCompany,
   useRetryFailedScan,
   useScanStatus,
 } from "../hooks";
+import { BoardsToCheck } from "./BoardsToCheck";
 import { JobBoardFeeds } from "./JobBoardFeeds";
 
 type CompanyEntry = { careersUrl: string; name?: string };
@@ -105,7 +105,6 @@ function RemoveButton({ onRemove, pending }: { onRemove: () => void; pending: bo
 export function Companies({ active = true }: { active?: boolean } = {}) {
   const companies = useCompanies();
   const all = useAllCompanies();
-  const manualReview = useManualReviewCompanies();
   const needsAttention = useNeedsAttention();
   const addCompany = useAddCompany();
   const removeCompany = useRemoveCompany();
@@ -113,7 +112,6 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
-  const [showAllManual, setShowAllManual] = useState(false);
   const [showAllNeedsAttention, setShowAllNeedsAttention] = useState(false);
 
   const qc = useQueryClient();
@@ -134,13 +132,6 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
     () => (companies.data ? [...companies.data].sort(byLabel) : []),
     [companies.data],
   );
-  const sortedManualReview = useMemo(
-    () => (manualReview.data ? [...manualReview.data].sort(byLabel) : []),
-    [manualReview.data],
-  );
-  const shownManualReview = showAllManual
-    ? sortedManualReview
-    : sortedManualReview.slice(0, SIDE_LIST_CAP);
 
   function add(e: FormEvent) {
     e.preventDefault();
@@ -173,8 +164,7 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
   const missingBrowserCount = (needsAttention.data ?? []).filter(
     (c) => summarizeFailure(c.message).missingBrowser,
   ).length;
-  const hasManualReview = sortedManualReview.length > 0;
-  const hasSidePanels = hasNeedsAttention || hasManualReview;
+  const hasSidePanels = hasNeedsAttention;
 
   // The header's one line about the data: how many companies a scan covers, and how many need you.
   const summary = all.data
@@ -334,48 +324,11 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
                 ) : null}
               </Card>
             ) : null}
-
-            {hasManualReview ? (
-              <Card>
-                <CardHeader title={`Review manually (${formatCount(sortedManualReview.length)})`} />
-                <p className="mt-1 text-sm text-muted">
-                  These directory companies post on sites we don't auto-scan (LinkedIn/Indeed) —
-                  open them to check their roles yourself.
-                </p>
-                <ul className="mt-3 divide-y divide-rule">
-                  {shownManualReview.map((c) => (
-                    <li
-                      key={c.careersUrl}
-                      className="flex h-10 items-center justify-between gap-3 text-sm"
-                    >
-                      <span className="min-w-0 truncate text-fg">{c.name ?? c.careersUrl}</span>
-                      <a
-                        href={c.careersUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex flex-none items-center gap-1 text-muted hover:text-fg"
-                      >
-                        open <ExternalLink size={13} aria-hidden="true" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-                {sortedManualReview.length > SIDE_LIST_CAP ? (
-                  <Button
-                    variant="ghost"
-                    className="mt-2 -ml-2.5"
-                    onClick={() => setShowAllManual((v) => !v)}
-                  >
-                    {showAllManual
-                      ? "Show fewer"
-                      : `Show all ${formatCount(sortedManualReview.length)}`}
-                  </Button>
-                ) : null}
-              </Card>
-            ) : null}
           </div>
         ) : null}
       </div>
+
+      <BoardsToCheck />
 
       <JobBoardFeeds />
 

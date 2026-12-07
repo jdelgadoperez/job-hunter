@@ -39,6 +39,7 @@ import { startServer } from "@app/server/serve";
 import { Repository } from "@app/storage/repository";
 import { runAppCommand } from "./app-commands";
 import {
+  boardsList,
   feedsAdd,
   feedsList,
   feedsRemove,
@@ -175,6 +176,9 @@ export async function runScanCommand(
     // Last line on screen, and only after a scan that ran to completion. Unstyled so the bare
     // URL stays clean for terminal link detection.
     if (scanLog.path) diagnostics.diag(style.dim(`Run log: ${scanLog.path}`));
+    diagnostics.diag(
+      style.dim("More places to look: run job-hunter boards for searches to open in your browser."),
+    );
     diagnostics.diag("If this helped: https://ko-fi.com/jessdp");
   } catch (error) {
     scanLog.fail(error);
@@ -352,6 +356,16 @@ export async function main(): Promise<void> {
         break;
       case "track-remove":
         trackRemove(repo, command.url, log);
+        break;
+      case "boards":
+        boardsList(
+          repo,
+          {
+            ...(command.keyword !== undefined ? { keyword: command.keyword } : {}),
+            ...(command.remote !== undefined ? { remote: command.remote } : {}),
+          },
+          log,
+        );
         break;
       case "feeds-add":
         if (!feedsAdd(repo, command.url, command.name, log)) process.exitCode = 1;
