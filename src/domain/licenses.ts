@@ -79,7 +79,7 @@ function namedJurisdictions(clause: string): string[] {
   for (const { name, pattern } of NAME_PATTERNS) {
     for (const match of rest.matchAll(pattern)) found.push({ index: match.index, name });
     // Blank out matches so "Virginia" doesn't also match inside "West Virginia".
-    rest = rest.replace(pattern, (m) => " ".repeat(m.length));
+    rest = blankOut(rest, pattern);
   }
   return found.sort((a, b) => a.index - b.index).map((f) => f.name);
 }
@@ -114,30 +114,46 @@ const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommerci
  * licenses, licensing) are read: "licensed" and "licensure" describe a person, so "vet tech
  * licensed in Ohio" stays a requirement.
  *
- * Every word here was checked against personal-license phrasing and kept out where it collides:
- * "technology" (radiologic technology license), "commercial" (commercial pilot license), "vendor"
- * (a vendor license the worker holds), "patent" and "third-party" (patent practitioner, third-party
- * administrator), "compliance", "contract" and "fees" (a nurse's "compact license contract",
- * "maintain license compliance"), "sales" (a producer license sales role). Business nouns only
- * follow "licensing", except a few that only fit software ("license keys"), because
- * "license <noun>" after a state is usually the candidate's own license. "License management" is
- * the one exception: skipped unless a jurisdiction or qualifier ("active", "valid", "state")
- * sits right before it.
+ * The word lists are split by which noun form they may touch, because "<word> license" and
+ * "license <word>" are often a credential ("radiologic technology license", "compact license
+ * contract", "license fees in Ohio") while "<word> licensing" and "licensing <word>" almost never
+ * are. "License management" is skipped unless a jurisdiction or qualifier ("active", "valid",
+ * "state") sits right before it. The tests pin the collisions each list avoids.
  */
-const JOIN = String.raw`[\s\u2010-\u2015-]+`;
+/** Space or any dash between words ("open-source", "open–source", "open source"). */
+const SPACE_OR_DASH = String.raw`[\s\u2010-\u2015-]+`;
+/** Before any license noun: "software licensing", "SaaS license", "open-source licenses". */
 const COMMERCIAL_MODIFIERS = [
   "software",
   "saas",
-  `open(?:${JOIN})?source`,
+  `open(?:${SPACE_OR_DASH})?source`,
   "oss",
   "ip",
   "trademark",
   "cloud",
   "enterprise",
   "subscription",
-  `end(?:${JOIN})?user`,
+  `end(?:${SPACE_OR_DASH})?user`,
 ].join("|");
-const AFTER_LICENSING = [
+/**
+ * Before "licensing" only. As a gerund these are business activities ("product licensing",
+ * "technology licensing"), while "<word> license" can be a credential ("radiologic technology
+ * license", "vendor license", "patent license").
+ */
+const LICENSING_ACTIVITY_MODIFIERS = [
+  "product",
+  "content",
+  "technology",
+  "patent",
+  "music",
+  "media",
+  "brand",
+  "data",
+  "vendor",
+  "commercial",
+].join("|");
+/** After "licensing" only: "licensing revenue", "licensing fees" ("license fees" can be a perk). */
+const LICENSING_BUSINESS_NOUNS = [
   "revenues?",
   "agreements?",
   "deals?",
@@ -148,7 +164,11 @@ const AFTER_LICENSING = [
   "portfolios?",
   "partnerships?",
   "royalt(?:y|ies)",
+  "fees?",
+  "contracts?",
 ].join("|");
+/** After "license(s)": nouns that only fit software ("license keys"). */
+const SOFTWARE_LICENSE_NOUNS = ["keys?", "servers?", "spend", "tracking", "optimization"].join("|");
 /** Words that, right before "license", mark it as a person's own license. */
 const PERSONAL_LICENSE_QUALIFIERS = [
   "active",
@@ -162,21 +182,27 @@ const PERSONAL_LICENSE_QUALIFIERS = [
   "compact",
   "multi-?state",
 ].join("|");
-const AFTER_LICENSE = ["keys?", "servers?", "spend", "tracking", "optimization"].join("|");
+const LICENSE_NOUN = "licen[sc](?:es?|ing)";
+const LICENSE_SINGULAR_PLURAL = "licen[sc]es?";
+const LICENSING = "licen[sc]ing";
 const COMMERCIAL_LICENSE = new RegExp(
   [
-    // "software licensing", "SaaS license", "open-source licenses"
-    String.raw`\b(?:${COMMERCIAL_MODIFIERS})${JOIN}licen[sc](?:es?|ing)\b`,
+    String.raw`\b(?:${COMMERCIAL_MODIFIERS})${SPACE_OR_DASH}${LICENSE_NOUN}\b`,
+    String.raw`\b(?:${LICENSING_ACTIVITY_MODIFIERS})${SPACE_OR_DASH}${LICENSING}\b`,
     // "licensing revenue", "licensing and royalty agreements"
-    String.raw`\blicen[sc]ing(?:\s+(?:and|or|&)\s+[\w-]+)?\s+(?:${AFTER_LICENSING})\b`,
-    // "license keys", "license servers"
-    String.raw`\blicen[sc]es?\s+(?:${AFTER_LICENSE})\b`,
+    String.raw`\b${LICENSING}(?:\s+(?:and|or|&)\s+[\w-]+)?\s+(?:${LICENSING_BUSINESS_NOUNS})\b`,
+    String.raw`\b${LICENSE_SINGULAR_PLURAL}\s+(?:${SOFTWARE_LICENSE_NOUNS})\b`,
     // "license management", unless a jurisdiction or qualifier marks it as the candidate's own
     // license ("Active Ohio license management experience")
-    String.raw`(?<!\b(?:${NAME_ALTERNATION}|${PERSONAL_LICENSE_QUALIFIERS})[\s-]+)\blicen[sc]es?\s+management\b`,
+    String.raw`(?<!\b(?:${NAME_ALTERNATION}|${PERSONAL_LICENSE_QUALIFIERS})${SPACE_OR_DASH})\b${LICENSE_SINGULAR_PLURAL}\s+management\b`,
   ].join("|"),
   "gi",
 );
+
+/** Replace each match with spaces, keeping offsets and word boundaries intact. */
+function blankOut(text: string, pattern: RegExp): string {
+  return text.replace(pattern, (m) => " ".repeat(m.length));
+}
 
 /** Cheap pre-check: most postings never mention licensing, so skip the full scan for them. */
 const MENTIONS_LICENSING = /licen[sc]|credentialed|\bNLC\b|\bregistered\b/i;
@@ -190,7 +216,7 @@ function candidateText(text: string): string {
   return text
     .split(/(?<=[.!?])\s+|\n+/)
     .filter((sentence) => !EMPLOYER_LICENSE.test(sentence) && !DRIVING_LICENSE.test(sentence))
-    .map((sentence) => sentence.replace(COMMERCIAL_LICENSE, (m) => " ".repeat(m.length)))
+    .map((sentence) => blankOut(sentence, COMMERCIAL_LICENSE))
     .join("\n");
 }
 

@@ -34,17 +34,22 @@ It's conservative: it only reads explicit phrasing, and a posting it can't read 
   compact" or "NLC" sets `compact`.
 - Sentences about the employer's own licensing ("We are licensed in…", "Acme is licensed by the New
   York DFS") and about driver's or commercial driving licenses are skipped.
-- Licensing as a business, product or legal activity is blanked out before the scan: a commercial
-  modifier right before the noun ("software licensing", "SaaS license", "IP licensing"), a business
-  noun right after "licensing" ("licensing revenue", "licensing and royalty agreements"), or a
-  software-only noun after "license" ("license keys"). Only the nouns license / licenses / licensing
-  are touched, never "licensed" or "licensure", and the word lists leave out anything that also
-  names a personal license ("radiologic technology license", "compact license contract", "vendor
-  license", "third-party license"), so those still read, as does a requirement elsewhere in the
-  same sentence ("an active Ohio license and software licensing knowledge"). "License management"
-  is skipped unless a jurisdiction or a qualifier like "active", "valid" or "state" sits right
-  before it ("Active Ohio license management experience" still reads). "Licensing Manager" and
-  "licenses and software licensing in California" are ambiguous and still read as a requirement.
+- Licensing as a business, product or legal activity is blanked out before the scan, so a
+  requirement elsewhere in the same sentence still counts:
+  - a commercial modifier before any license noun ("software licensing", "SaaS license", "IP
+    licensing", "enterprise license");
+  - a broader set only before "licensing" ("product licensing", "content licensing", "technology
+    licensing", "patent licensing"), since "<word> license" is often a credential ("radiologic
+    technology license", "vendor license");
+  - a business noun after "licensing" ("licensing revenue", "licensing fees", "licensing and
+    royalty agreements"), or a software-only noun after "license" ("license keys", "license
+    servers");
+  - "license management", unless a jurisdiction or a qualifier like "active", "valid" or "state"
+    sits right before it ("Active Ohio license management experience" still reads).
+
+  Only the nouns license / licenses / licensing are touched, never "licensed" or "licensure".
+  "Licensing Manager" and "licenses and software licensing in California" are ambiguous and still
+  read as a requirement.
 - Bare two-letter codes count only in capitals and only as a list right after the license phrase
   ("licensed in CA", "licensed in TX, OK or NM"). Elsewhere words like "OR", "IN" or "PA" are too
   often not states.
