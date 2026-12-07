@@ -116,7 +116,8 @@ const DRIVING_LICENSE = /\bdriv(?:er'?s|ers|ing)\s+licen[sc]e|\bCDL\b|\bcommerci
  *
  * Every word here was checked against personal-license phrasing and kept out where it collides:
  * "technology" (radiologic technology license), "commercial" (commercial pilot license), "vendor"
- * (a vendor license the worker holds), "compliance", "management", "contract" and "fees" (a nurse's
+ * (a vendor license the worker holds), "patent" and "third-party" (patent practitioner, third-party
+ * administrator), "compliance", "management", "contract" and "fees" (a nurse's
  * "compact license contract", "maintain license compliance"), "sales" (a producer license sales
  * role). Business nouns only follow "licensing", except a few that only fit software ("license
  * keys"), because "license <noun>" after a state is usually the candidate's own license.
@@ -128,13 +129,11 @@ const COMMERCIAL_MODIFIERS = [
   `open(?:${JOIN})?source`,
   "oss",
   "ip",
-  "patent",
   "trademark",
   "cloud",
   "enterprise",
   "subscription",
   `end(?:${JOIN})?user`,
-  `third(?:${JOIN})?party`,
 ].join("|");
 const AFTER_LICENSING = [
   "revenues?",
@@ -149,17 +148,14 @@ const AFTER_LICENSING = [
   "royalt(?:y|ies)",
 ].join("|");
 const AFTER_LICENSE = ["keys?", "servers?", "spend", "tracking", "optimization"].join("|");
-const AND_OR = String.raw`\s+(?:and|or|&)\s+`;
 const COMMERCIAL_LICENSE = new RegExp(
   [
     // "software licensing", "SaaS license", "open-source licenses"
     String.raw`\b(?:${COMMERCIAL_MODIFIERS})${JOIN}licen[sc](?:es?|ing)\b`,
     // "licensing revenue", "licensing and royalty agreements"
-    String.raw`\blicen[sc]ing(?:${AND_OR}[\w-]+)?\s+(?:${AFTER_LICENSING})\b`,
+    String.raw`\blicen[sc]ing(?:\s+(?:and|or|&)\s+[\w-]+)?\s+(?:${AFTER_LICENSING})\b`,
     // "license keys", "license servers"
     String.raw`\blicen[sc]es?\s+(?:${AFTER_LICENSE})\b`,
-    // "licenses and software licensing": the bare noun coordinated with a commercial phrase
-    String.raw`\blicen[sc](?:es?|ing)${AND_OR}(?=(?:${COMMERCIAL_MODIFIERS})${JOIN}licen)`,
   ].join("|"),
   "gi",
 );

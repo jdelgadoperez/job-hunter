@@ -35,6 +35,8 @@ describe("extractLicenseRequirement", () => {
     ["Employer covers license fees in Ohio", ["Ohio"]],
     ["Must obtain a vendor license in Ohio", ["Ohio"]],
     ["Active Ohio license management experience preferred", ["Ohio"]],
+    ["Requires an active Ohio license and software licensing knowledge.", ["Ohio"]],
+    ["Third-party license in Texas required", ["Texas"]],
   ])("reads %j", (text, jurisdictions) => {
     expect(extractLicenseRequirement(text)).toEqual({
       jurisdictions,
@@ -82,7 +84,6 @@ describe("extractLicenseRequirement", () => {
     "SaaS licensing from Washington HQ",
     "Experience with software license management in Ohio",
     "Negotiate licensing and royalty agreements in New York.",
-    "Experience with licenses and software licensing deals in California.",
     "Manage software\u2013licensing in Texas",
     "Negotiate IP licensing agreements with partners in New York.",
     "Track SaaS license spend and license keys across Texas offices.",

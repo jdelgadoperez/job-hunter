@@ -40,9 +40,10 @@ It's conservative: it only reads explicit phrasing, and a posting it can't read 
   software-only noun after "license" ("license keys"). Only the nouns license / licenses / licensing
   are touched, never "licensed" or "licensure", and the word lists leave out anything that also
   names a personal license ("radiologic technology license", "compact license contract", "vendor
-  license"), so those still read. A requirement elsewhere in the same sentence still counts. Bare
-  phrases like "license management in Ohio" or "Licensing Manager" are ambiguous and still read as
-  a requirement.
+  license", "third-party license"), so those still read, as does a requirement elsewhere in the
+  same sentence ("an active Ohio license and software licensing knowledge"). Bare phrases like
+  "license management in Ohio", "Licensing Manager" or "licenses and software licensing in
+  California" are ambiguous and still read as a requirement.
 - Bare two-letter codes count only in capitals and only as a list right after the license phrase
   ("licensed in CA", "licensed in TX, OK or NM"). Elsewhere words like "OR", "IN" or "PA" are too
   often not states.
