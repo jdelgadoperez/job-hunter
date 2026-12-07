@@ -28,6 +28,8 @@ export type CompanyOverview = {
   lastCheckedAt: string | null;
   /** Postings from this company that are still open (not expired). */
   openPostings: number;
+  /** The connector source of its most recently seen open posting (e.g. "phenom"), if it has one. */
+  postingSource?: string;
   /** The latest fetch failure, when the company failed on its last attempt. */
   failure: { message: string; consecutiveFailures: number } | null;
 };
@@ -785,6 +787,9 @@ export class Repository {
            c.last_seen_at,
            (SELECT COUNT(*) FROM postings p
               WHERE p.company_id = COALESCE(c.id, f.company_id) AND p.expired_at IS NULL) AS open_postings,
+           (SELECT p.source FROM postings p
+              WHERE p.company_id = COALESCE(c.id, f.company_id) AND p.expired_at IS NULL
+              ORDER BY p.last_seen_scan IS NULL, p.last_seen_scan DESC, p.id LIMIT 1) AS posting_source,
            f.message AS failure_message,
            f.consecutive_failures
          FROM urls u
@@ -799,6 +804,7 @@ export class Repository {
       tracked: number;
       last_seen_at: string | null;
       open_postings: number;
+      posting_source: string | null;
       failure_message: string | null;
       consecutive_failures: number | null;
     }[];
@@ -810,6 +816,7 @@ export class Repository {
       // that bare form as local time, so hand clients an explicit ISO-8601 UTC timestamp.
       lastCheckedAt: row.last_seen_at ? `${row.last_seen_at.replace(" ", "T")}Z` : null,
       openPostings: row.open_postings,
+      ...(row.posting_source ? { postingSource: row.posting_source } : {}),
       failure:
         row.failure_message !== null
           ? { message: row.failure_message, consecutiveFailures: row.consecutive_failures ?? 1 }

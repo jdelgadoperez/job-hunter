@@ -8,6 +8,8 @@ import { withTimeout } from "@app/net/with-timeout";
 import pLimit from "p-limit";
 import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
+import { probePhenomSite } from "./connectors/phenom";
+import { phenomConnector } from "./connectors/registry";
 import type { ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { resolveAts } from "./resolve-ats";
@@ -217,10 +219,48 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     return lane;
   };
 
+  // Several directory leads can lead to one Phenom site (a subsidiary's careers page that is a
+  // filtered view of its parent's site). Each site is crawled once per pass: the first lead to reach
+  // it starts the crawl and the others await the same result, failure included. Before the retry
+  // pass, failed crawls are dropped so the site is crawled again; successful ones are kept. Whoever
+  // ran the crawl, the site's jobs (and its partial-list warning) are filed under one owner after
+  // both passes: the last lead in directory order that got them, so timing doesn't decide it.
+  type PhenomSite = {
+    crawl?: Promise<ConnectorResult>;
+    leads: Set<CompanyLead>;
+    postingIds: Set<string>;
+    partial: string | undefined;
+  };
+  const phenomSites = new Map<string, PhenomSite>();
+  const crawlPhenomSite = async (rawBase: string, lead: CompanyLead): Promise<ConnectorResult> => {
+    const href = new URL(rawBase).href;
+    const base = href.endsWith("/") ? href : `${href}/`;
+    let site = phenomSites.get(base);
+    if (!site) {
+      site = { leads: new Set(), postingIds: new Set(), partial: undefined };
+      phenomSites.set(base, site);
+    }
+    site.crawl ??= phenomConnector
+      .fetchPostings(base, fetcher, {
+        companyName: lead.company,
+        ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+      })
+      .catch((error): ConnectorResult => ({ ok: false, warning: errorMessage(error) }));
+    const result = await site.crawl;
+    if (!result.ok) return result;
+    site.leads.add(lead);
+    for (const posting of result.postings) site.postingIds.add(posting.id);
+    site.partial = result.partial;
+    const { partial: _reportedOnce, ...shared } = result;
+    return shared;
+  };
+
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
     const resolved = resolveAts(lead.careersUrl);
+    if (resolved?.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
     if (resolved) {
       return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
+        companyName: lead.company,
         ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
       });
     }
@@ -229,6 +269,10 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     if (isUnscrapableHost(lead.careersUrl)) {
       return { ok: true, postings: [] };
     }
+    // Career sites on platforms without a recognizable host (Phenom runs on employers' own
+    // domains) are found by one plain GET before the much heavier render.
+    const phenomBase = await probePhenomSite(lead.careersUrl, fetcher);
+    if (phenomBase) return crawlPhenomSite(phenomBase, lead);
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
     return { ok: true, postings };
   };
@@ -280,6 +324,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         failed.push({ lead, result });
         continue;
       }
+      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -292,6 +337,10 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     const toRetry = overBudget()
       ? []
       : failed.filter(({ lead }) => !skipRetryFor.has(normalizeCareersUrl(lead.careersUrl)));
+    // Failed Phenom crawls are dropped so the retry pass crawls those sites again.
+    for (const site of phenomSites.values()) {
+      if (site.leads.size === 0) delete site.crawl;
+    }
     let retryStarted = 0;
     // Leads we entered the retry pass for but abandoned because the budget ran out mid-pass. They
     // fall through to the main-pass-warning loop below so they keep their original failure reason.
@@ -336,9 +385,25 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         });
         continue;
       }
+      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
+    }
+    // File each shared Phenom site's jobs under its owner (see crawlPhenomSite).
+    const leadOrder = new Map(leads.map((lead, index) => [lead, index]));
+    for (const site of phenomSites.values()) {
+      let owner: CompanyLead | undefined;
+      for (const lead of site.leads) {
+        if (!owner || (leadOrder.get(lead) ?? -1) > (leadOrder.get(owner) ?? -1)) owner = lead;
+      }
+      if (!owner) continue;
+      const companyId = makeCompanyId(owner.careersUrl);
+      for (const id of site.postingIds) {
+        const posting = byId.get(id);
+        if (posting) byId.set(id, { ...posting, company: owner.company, companyId });
+      }
+      if (site.partial) warnings.push({ source: owner.company, message: site.partial });
     }
     // Anything not retried (skip-listed, or skipped/abandoned because the budget ran out) keeps its
     // main-pass warning so the failure is still surfaced.

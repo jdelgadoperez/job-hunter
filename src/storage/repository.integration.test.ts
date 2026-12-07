@@ -227,6 +227,7 @@ describe("incremental scans — directory diff", () => {
     expect(all[0]).toMatchObject({
       tracked: true,
       openPostings: 1,
+      postingSource: "greenhouse",
       failure: null,
     });
     expect(all[0]?.lastCheckedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
@@ -236,6 +237,7 @@ describe("incremental scans — directory diff", () => {
       failure: { message: "HTTP 503", consecutiveFailures: 1 },
     });
     expect(all[2]).toMatchObject({ tracked: true, lastCheckedAt: null, openPostings: 0 });
+    expect(all[1]).not.toHaveProperty("postingSource");
     repo.close();
   });
 

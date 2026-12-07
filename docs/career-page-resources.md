@@ -34,7 +34,7 @@ fingerprint detection for free — a new source only has to produce `{ company, 
 understand ATS platforms.
 
 Connectors currently implemented: Greenhouse, Lever, Ashby, Workday, Rippling, Recruitee,
-SmartRecruiters, BambooHR, UKG, Breezy, Workable (`connectors/registry.ts`), plus a
+SmartRecruiters, BambooHR, UKG, Breezy, Workable, Phenom (`connectors/registry.ts`), plus a
 JSON-LD/`schema.org` JobPosting fallback and host-fingerprint detection (`detect-ats-fingerprint.ts`).
 
 ---

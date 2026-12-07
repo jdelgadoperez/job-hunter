@@ -25,6 +25,20 @@ describe("resolveAts", () => {
     ).toBeNull();
   });
 
+  it("resolves known Phenom sites (and pages under them) to their base URL", () => {
+    for (const url of [
+      "https://careers.chewy.com/us/en/",
+      "https://careers.chewy.com/us/en",
+      "https://careers.chewy.com/us/en/search-results?keywords=vet",
+      "https://careers.chewy.com/us/en?utm_source=x#top",
+    ]) {
+      const resolved = resolveAts(url);
+      expect(resolved?.connector.source).toBe("phenom");
+      expect(resolved?.boardToken).toBe("https://careers.chewy.com/us/en/");
+    }
+    expect(resolveAts("https://careers.chewy.com/us/english")).toBeNull();
+  });
+
   it("detects Lever", () => {
     const resolved = resolveAts("https://jobs.lever.co/acme");
     expect(resolved?.connector.source).toBe("lever");

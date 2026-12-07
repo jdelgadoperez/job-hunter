@@ -1,0 +1,4 @@
+{
+  "note": "Phenom career sites known ahead of time, by base URL (the page config's baseUrl). Careers URLs under one of these resolve straight to the Phenom connector; other Phenom sites are found by probing the page during a scan.",
+  "sites": ["https://careers.chewy.com/us/en/", "https://www.vcacareers.com/global/en/"]
+}
