@@ -1064,17 +1064,25 @@ export class Repository {
   }
 
   /**
-   * Count every open posting from `source` as seen in `scanId`, so this scan neither re-checks nor
+   * Count open postings from `source` as seen in `scanId`, so this scan neither re-checks nor
    * advances the expiry clock on them. Used when a source failed to load this scan (a job-board feed
    * that was down): its roles weren't seen, but that's no evidence they're gone.
+   *
+   * Only postings actually fetched at or after `fetchedSince` are held. `fetched_at` moves only when
+   * a scan really reads the posting (this method leaves it alone), so once a feed has been down
+   * longer than the caller's grace window its postings fall back to the normal re-check and
+   * consecutive-miss expiry instead of being kept forever.
    */
-  markSourceSeen(source: string, scanId: number): number {
+  markSourceSeen(source: string, scanId: number, fetchedSince: Date): number {
     return this.db
       .prepare(
+        // julianday() on both sides: fetched_at is an ISO string with "T"/"Z", which a plain string
+        // compare against SQLite's "YYYY-MM-DD HH:MM:SS" would get wrong.
         `UPDATE postings SET last_seen_scan = ?
-         WHERE source = ? AND expired_at IS NULL AND last_seen_scan IS NOT NULL`,
+         WHERE source = ? AND expired_at IS NULL AND last_seen_scan IS NOT NULL
+           AND julianday(fetched_at) >= julianday(?)`,
       )
-      .run(scanId, source).changes;
+      .run(scanId, source, fetchedSince.toISOString()).changes;
   }
 
   /** Mark a single posting expired (idempotent); returns whether it newly expired. */

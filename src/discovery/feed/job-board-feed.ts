@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { JobPosting, Warning } from "@app/domain/types";
 import { isRemote } from "@app/matching/remote-filter";
 import { errorMessage } from "@app/net/error-message";
@@ -5,7 +6,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import { makePostingId } from "../posting-id";
 import type { PostingFeed, PostingFeedResult } from "./posting-feed";
 
-/** The `source` stamped on postings from a user-added job-board feed. */
+/** The `source` prefix for postings from a user-added job-board feed (see `boardFeedSource`). */
 export const JOB_BOARD_FEED_SOURCE = "job-board-feed";
 
 /** Most items read from one feed, so a huge feed can't flood a scan. */
@@ -169,22 +170,48 @@ function hostOf(url: string): string {
 }
 
 /**
+ * The `source` stamped on one feed's postings: the prefix, the feed's host and a short hash of its
+ * full URL, e.g. `job-board-feed:jobs.example.org:1a2b3c4d`. Keyed per feed so that when one feed
+ * fails to load, a scan holds off expiry for that feed's postings only (`runSourcing`), not for every
+ * board feed's, even two saved searches on the same board. The URL itself is never included: a
+ * saved-search URL can carry a private token, and the source is shown in the dashboard.
+ */
+export function boardFeedSource(feedUrl: string): string {
+  const hash = createHash("sha256").update(feedUrl).digest("hex").slice(0, 8);
+  let host: string | undefined;
+  try {
+    host = new URL(feedUrl).hostname.replace(/^www\./, "") || undefined;
+  } catch {
+    host = undefined;
+  }
+  return host ? `${JOB_BOARD_FEED_SOURCE}:${host}:${hash}` : `${JOB_BOARD_FEED_SOURCE}:${hash}`;
+}
+
+/** Whether `source` is a per-feed job-board source made by `boardFeedSource`. */
+export function isBoardFeedSource(source: string): boolean {
+  return source.startsWith(`${JOB_BOARD_FEED_SOURCE}:`);
+}
+
+/**
  * A user-added RSS/Atom feed from a job board (for example a saved search on a professional
  * association's career center). Read only on the user's own scans; never published to the hosted
  * feed. Degrades to a `Warning`, never throws.
  */
 export class JobBoardFeed implements PostingFeed {
-  readonly source = JOB_BOARD_FEED_SOURCE;
+  readonly source: string;
 
   constructor(
     private readonly config: JobBoardFeedConfig,
     private readonly fetcher: Fetcher,
-  ) {}
+  ) {
+    this.source = boardFeedSource(config.url);
+  }
 
   async fetch(): Promise<PostingFeedResult> {
     const label = this.config.name ?? hostOf(this.config.url);
     const warn = (message: string): PostingFeedResult => ({
       postings: [],
+      // The bare prefix, not the per-feed source: the message already names the feed.
       warnings: [{ source: JOB_BOARD_FEED_SOURCE, message: `${label}: ${message}` } as Warning],
     });
     let bodyText: string;
@@ -217,7 +244,7 @@ export class JobBoardFeed implements PostingFeed {
         company,
         title: item.title,
         url: item.url,
-        source: JOB_BOARD_FEED_SOURCE,
+        source: this.source,
         description: item.description,
         ...(item.location ? { location: item.location } : {}),
         remote,
