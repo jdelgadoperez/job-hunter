@@ -16,12 +16,16 @@ From the repo root:
 ```bash
 git status --short              # must be clean: reviews cover committed code only
 sha=$(git rev-parse HEAD)
-base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
+base=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) ||
+  base=origin/$(git ls-remote --symref origin HEAD 2>/dev/null | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2}')
+git fetch -q origin "${base#origin/}"   # make sure the base ref exists locally
 git merge-base "$base" HEAD     # the fixed point; the diff must be non-empty
 ls "$(git rev-parse --git-common-dir)/review-gate/"*/"$sha" 2>/dev/null   # already recorded reviews
+ls ~/.claude/.staff-preflight/"$sha".done 2>/dev/null                     # also counts for staff-eng
 ```
 
-If the tree is dirty, stop and ask the user to commit or stash. Skip any review already recorded for `$sha`.
+If the user named a base, use it instead. If `$base` is still just `origin/` (no default branch found), stop
+and ask which base to use. If the tree is dirty, stop and ask the user to commit or stash. Skip any review already recorded for `$sha`.
 If HEAD changes at any point below, start again: markers are per commit.
 
 ## 1. Code review first, in this session
@@ -44,7 +48,7 @@ any constraints the user stated: the subagent doesn't have this conversation.
 
 - **Staff-eng subagent:** "Run the `staff-eng-pre-flight` skill on this diff (read
   `.claude/skills/staff-eng-pre-flight/SKILL.md` and follow it if you can't invoke skills) and return its verdict block
-  (READY or FIX-FIRST with must-fix items). Do not record anything."
+  (READY or FIX-FIRST with must-fix items). You are a subagent: skip its recording step and record nothing."
 - **Security subagent:** "Run the `pr-security-review` skill against base <merge-base> (read
   `.claude/skills/pr-security-review/SKILL.md` and follow it if you can't invoke skills). Return its markdown
   report, or 'No high-confidence findings'. Do not record anything."

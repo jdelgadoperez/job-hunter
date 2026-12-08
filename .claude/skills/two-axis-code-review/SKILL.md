@@ -93,7 +93,7 @@ Reporting them separately stops one axis from masking the other.
 
 ## Recording for the review gate
 
-Once the findings are fixed or accepted by the user, record the review for the commit going out, from the repo
+Main session only (a subagent never records): once the findings are fixed or accepted by the user, record the review for the commit going out, from the repo
 root:
 
 ```bash

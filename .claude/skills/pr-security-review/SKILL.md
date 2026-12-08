@@ -10,10 +10,10 @@ Vendored from Anthropic's `/security-review` command
 ([anthropics/claude-code-security-review](https://github.com/anthropics/claude-code-security-review), MIT, see
 `LICENSE` here) so the review is pinned in this repo and runs the same in a subagent or a cloud session. Changes
 from upstream: it reviews against the merge-base you are given instead of `origin/HEAD` (which fresh clones
-often lack), it works without sub-tasks, and it ends by recording the result for the review gate.
+often lack), it works without sub-tasks, and it ends by recording the result for the review gate (main session only).
 
-GATHER THE CHANGES (from the repo root; `<base>` is the base you were given, else the default branch, e.g.
-`origin/main`):
+GATHER THE CHANGES (from the repo root; `<base>` is the base you were given, else the default branch from
+`git symbolic-ref --short refs/remotes/origin/HEAD`; if neither is known, ask instead of guessing):
 
 ```bash
 mb=$(git merge-base <base> HEAD)
@@ -185,10 +185,10 @@ the filtering step separate from the finding step.
 2. Then for each vulnerability identified by the above sub-task, create a new sub-task to filter out false-positives. Launch these sub-tasks as parallel sub-tasks. In the prompt for these sub-tasks, include everything in the "FALSE POSITIVE FILTERING" instructions.
 3. Filter out any vulnerabilities where the sub-task reported a confidence less than 8.
 
-Your final reply must contain the markdown report and nothing else. If nothing survives the filter, the report
-is "No high-confidence findings".
+Your report must be the markdown findings and nothing else. If nothing survives the filter, the report is "No
+high-confidence findings". As a subagent, that report is your whole final reply.
 
-RECORDING (only when you are the main session, not a subagent): once the report has no findings, or the user has
+RECORDING (main session only; a subagent never records): after the report, once the report has no findings, or the user has
 accepted or the commit has fixed them, record it from the repo root:
 
 ```bash

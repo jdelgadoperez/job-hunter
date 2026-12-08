@@ -16,7 +16,7 @@ engineer would apply in review — while you still own the diff and changes are 
 reflection**, not a linter: it surfaces judgment gaps (blast radius, reversibility, over-build) that automated
 checks and even multi-agent review miss because they don't know intent.
 
-Running this gate records a **marker** for the current HEAD SHA (`.claude/hooks/record-review.sh`). This repo's
+Running this gate (in the main session) records a **marker** for the current HEAD SHA (`.claude/hooks/record-review.sh`). This repo's
 `review-gate` hook can block `gh pr create` / review-requests until that marker exists (and soft-nudge on feature-branch
 pushes). New commits invalidate the marker — so it re-runs when the code actually changes.
 
@@ -28,9 +28,11 @@ pushes). New commits invalidate the marker — so it re-runs when the code actua
 
 ## When NOT to use (skip — don't gate)
 
-- Doc-only, README, or comment-only changes.
 - WIP/checkpoint pushes mid-task.
 - Default-branch operations blocked by other rules.
+
+Doc-only changes are not exempt here: this repo's review gate blocks the PR until this runs, so run the lens
+(most dimensions will be N/A).
 
 ## The lens
 
@@ -84,7 +86,7 @@ Verdict is **READY** (all PASS/N/A) or **FIX-FIRST** (any FIX). On FIX-FIRST, li
 ## Recording the gate (after a READY verdict)
 
 Only once the verdict is READY — or the must-fix items are addressed — record it so the review gate lets the
-action through. From the repo root:
+action through. Only the main session records; as a subagent, return the verdict and stop. From the repo root:
 
 ```bash
 .claude/hooks/record-review.sh staff-eng-pre-flight "READY: <one-line summary>"
