@@ -97,11 +97,13 @@ describe("PostgresScanStore.pruneExpiredPostings", () => {
 });
 
 describe("PostgresScanStore.markSourceSeen", () => {
-  test("stamps open postings from the source with the scan", async () => {
+  test("stamps open postings from the source fetched since the cutoff with the scan", async () => {
     const sql = fakeSql([{ id: "a" }, { id: "b" }]);
     const store = new PostgresScanStore(sql as never);
-    expect(await store.markSourceSeen("jobicy:data", 7)).toBe(2);
+    const since = new Date("2026-06-01T00:00:00Z");
+    expect(await store.markSourceSeen("jobicy:data", 7, since)).toBe(2);
     const update = sql.calls.find((c) => c.strings.join("").includes("SET last_seen_scan"));
-    expect(update?.values).toEqual([7, "jobicy:data"]);
+    expect(update?.strings.join("?")).toContain("fetched_at >= ?");
+    expect(update?.values).toEqual([7, "jobicy:data", since]);
   });
 });

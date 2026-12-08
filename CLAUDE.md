@@ -36,7 +36,9 @@ npx vitest run src/discovery/discover.test.ts          # one file
 npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 ```
 
-CI runs lint → typecheck → typecheck:web → test:unit → test:integration → test:coverage → test:web → build:web (`.github/workflows`).
+CI (`.github/workflows/ci.yml`) runs three jobs in parallel: lint + typecheck + typecheck:web;
+test:coverage (unit + integration in one run, with the gate); and test:web + build:web. A `check`
+job gathers them into the single status the `main` ruleset requires.
 Match `.nvmrc` (Node 24; 22+ required).
 
 ### Opt-in, network/browser-bound smoke scripts (excluded from CI and coverage)
@@ -111,7 +113,10 @@ real browser, no live network.
   via `/api/scan/status`. The server binds to loopback only and rejects non-loopback `Host` headers
   (DNS-rebinding guard).
 - **`src/net/`** — `fetcher.ts` (HTTP), `playwright-renderer.ts` (browser), `ssrf-guard.ts`,
-  `with-timeout.ts`.
+  `with-timeout.ts`. `HttpFetcher` pins each request's connection to the addresses `ssrf-guard`
+  validated, using undici's DNS interceptor. Keep those pinned records non-expiring: undici drops a
+  record whose TTL has passed between storing and picking it, so a zero TTL failed about 0.5% of
+  requests with "No DNS entries found" (#224).
 - **`src/runtime/`** — data paths (`paths.ts`: `~/.job-hunter/jobhunter.db`, overridable with
   `JOB_HUNTER_HOME`), version + update check, setup config.
 - **`web/`** — Vite + React 19 + Tailwind v4 + TanStack Query dashboard. Static build served by the
