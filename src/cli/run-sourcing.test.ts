@@ -152,6 +152,23 @@ describe("runSourcing — job-board feeds", () => {
     );
   });
 
+  it("warns under the bare board-feed source when a per-feed board feed throws", async () => {
+    const { store } = fakeStore();
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: deps(),
+      boardFeeds: [
+        {
+          source: "job-board-feed:jobs.example.org:1a2b3c4d",
+          fetch: async () => {
+            throw new Error("boom");
+          },
+        },
+      ],
+    });
+    expect(outcome.warnings).toContainEqual({ source: "job-board-feed", message: "boom" });
+  });
+
   it("keeps board-feed postings alive when a feed fails to load, not when all load", async () => {
     const seen: [string, number][] = [];
     const run = async (boardFeeds: FakePostingFeed[]) => {
