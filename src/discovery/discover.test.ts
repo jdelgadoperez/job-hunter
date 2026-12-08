@@ -249,6 +249,78 @@ describe("discover", () => {
     expect(rendered).toBe(1);
   });
 
+  it("reads the board a careers page embeds or redirects to instead of rendering it", async () => {
+    const pages: Record<string, FetchResponse> = {
+      "https://embeds.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://embeds.example/careers",
+        bodyText: `<script src="https://boards.greenhouse.io/embed/job_board/js?for=embedco"></script>`,
+      },
+      "https://moved.example/jobs": {
+        statusCode: 200,
+        finalUrl: "https://boards.greenhouse.io/movedco",
+        bodyText: "<html></html>",
+      },
+      "https://two.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://two.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/one"></a><a href="https://jobs.lever.co/two"></a>`,
+      },
+      "https://boards-api.greenhouse.io/v1/boards/embedco/jobs?content=true": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: greenhouseFeed("embedco"),
+      },
+      "https://boards-api.greenhouse.io/v1/boards/movedco/jobs?content=true": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: greenhouseFeed("movedco"),
+      },
+    };
+    const fetcher: Fetcher = {
+      fetch: async (url: string): Promise<FetchResponse> =>
+        pages[url] ?? { statusCode: 404, finalUrl: url, bodyText: "" },
+    };
+    const rendered: string[] = [];
+    const { postings, warnings } = await discover({
+      fetcher,
+      renderer: {
+        render: async (url) => {
+          rendered.push(url);
+          return "";
+        },
+      },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Embed Co", url: "https://embeds.example/careers" },
+          { name: "Moved Co", url: "https://moved.example/jobs" },
+          { name: "Two Boards", url: "https://two.example/careers" },
+          { name: "Gone", url: "https://gone.example/careers" },
+        ]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    expect(warnings).toEqual([]);
+    // Named by the board, as when the directory lists the board itself; filed under the lead.
+    expect(postings.map((p) => [p.source, p.title, p.company, p.companyId])).toEqual([
+      [
+        "greenhouse",
+        "Engineer at embedco",
+        "embedco",
+        makeCompanyId("https://embeds.example/careers"),
+      ],
+      ["greenhouse", "Engineer at movedco", "movedco", makeCompanyId("https://moved.example/jobs")],
+    ]);
+    // A page naming two boards, and a page that didn't load, still go to the browser.
+    expect(rendered.sort()).toEqual([
+      "https://gone.example/careers",
+      "https://two.example/careers",
+    ]);
+  });
+
   it("crawls a Phenom site once when several leads lead to it", async () => {
     const base = "https://careers.parent.example/us/en/";
     const html = (ddo: unknown) =>

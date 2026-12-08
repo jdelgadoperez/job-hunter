@@ -25,7 +25,10 @@ Discovery is a two-step seam (`src/discovery/`):
    them locally next to tracked companies (`personalOnly`), since the feed can't contain them. The
    Muse is personal.
 2. **Connectors** resolve each lead's careers URL to a known ATS and fetch its postings
-   (`resolve-ats.ts` → `connectors/`), falling back to a headless browser render, and skipping hosts
+   (`resolve-ats.ts` → `connectors/`). A careers page on the company's own domain gets one plain GET
+   first: when it redirects to, or embeds, exactly one board on a connected ATS (a Greenhouse embed
+   script, an Ashby iframe, links to `jobs.lever.co/<company>`), that connector reads the board
+   (`embedded-board.ts`, #240). Anything else falls back to a headless browser render, skipping hosts
    we don't scrape (`unscrapable.ts`).
 
 So **adding a resource = adding a new Source** that returns `CompanyLead[]`, merged alongside

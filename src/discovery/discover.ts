@@ -6,13 +6,15 @@ import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
 import { withTimeout } from "@app/net/with-timeout";
 import pLimit from "p-limit";
+import { fetchCareersPage } from "./careers-page";
 import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
-import { probePhenomSite } from "./connectors/phenom";
+import { detectPhenomSite } from "./connectors/phenom";
 import { phenomConnector } from "./connectors/registry";
 import type { ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
-import { resolveAts } from "./resolve-ats";
+import { resolvePageBoard } from "./embedded-board";
+import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
 import type { CompanyLead, LeadSource } from "./sources/types";
@@ -255,24 +257,31 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     return shared;
   };
 
+  const crawlBoard = (resolved: ResolvedAts, lead: CompanyLead): Promise<ConnectorResult> => {
+    if (resolved.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
+    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
+      companyName: lead.company,
+      ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+    });
+  };
+
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
     const resolved = resolveAts(lead.careersUrl);
-    if (resolved?.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
-    if (resolved) {
-      return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
-        companyName: lead.company,
-        ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
-      });
-    }
+    if (resolved) return crawlBoard(resolved, lead);
     // Hosts we don't scrape (LinkedIn/Indeed/…) would just be a ~30s headless timeout returning
     // nothing — skip the render; they're surfaced for manual review via `skipped`.
     if (isUnscrapableHost(lead.careersUrl)) {
       return { ok: true, postings: [] };
     }
-    // Career sites on platforms without a recognizable host (Phenom runs on employers' own
-    // domains) are found by one plain GET before the much heavier render.
-    const phenomBase = await probePhenomSite(lead.careersUrl, fetcher);
-    if (phenomBase) return crawlPhenomSite(phenomBase, lead);
+    // A careers page on the employer's own domain gets one plain GET before the much heavier
+    // render: it may be a Phenom site, redirect onto a board we read, or embed exactly one.
+    const page = await fetchCareersPage(lead.careersUrl, fetcher);
+    if (page) {
+      const phenomBase = detectPhenomSite(page.html, page.finalUrl);
+      if (phenomBase) return crawlPhenomSite(phenomBase, lead);
+      const board = resolvePageBoard(page.finalUrl, page.html);
+      if (board) return crawlBoard(board, lead);
+    }
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
     return { ok: true, postings };
   };

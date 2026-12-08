@@ -56,7 +56,10 @@ real browser, no live network.
 - **`src/discovery/`** — finds companies and their postings. `discover.ts` merges the Airtable
   directory (`sources/airtable.ts`, read live via Playwright in prod) with user-tracked companies,
   de-dups by normalized careers URL, then for each lead either resolves a known ATS connector
-  (`resolve-ats.ts`) or falls back to rendering the page in a browser (`connectors/browser.ts`).
+  (`resolve-ats.ts`). A careers page on the company's own domain gets one plain GET first
+  (`careers-page.ts`): a Phenom site, or a page that redirects to or embeds exactly one connected
+  board (`embedded-board.ts`), is read by that connector; anything else is rendered in a browser
+  (`connectors/browser.ts`).
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
 - **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,
