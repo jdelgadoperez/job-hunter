@@ -114,7 +114,10 @@ real browser, no live network.
   via `/api/scan/status`. The server binds to loopback only and rejects non-loopback `Host` headers
   (DNS-rebinding guard).
 - **`src/net/`** — `fetcher.ts` (HTTP), `playwright-renderer.ts` (browser), `ssrf-guard.ts`,
-  `with-timeout.ts`.
+  `with-timeout.ts`. `HttpFetcher` pins each request's connection to the addresses `ssrf-guard`
+  validated, using undici's DNS interceptor. Keep those pinned records non-expiring: undici drops a
+  record whose TTL has passed between storing and picking it, so a zero TTL failed about 0.5% of
+  requests with "No DNS entries found" (#224).
 - **`src/runtime/`** — data paths (`paths.ts`: `~/.job-hunter/jobhunter.db`, overridable with
   `JOB_HUNTER_HOME`), version + update check, setup config.
 - **`web/`** — Vite + React 19 + Tailwind v4 + TanStack Query dashboard. Static build served by the
