@@ -23,6 +23,24 @@ describe("extractLicenseRequirement", () => {
     ["Licensed in TX, OK or NM", ["Texas", "Oklahoma", "New Mexico"]],
     ["We are seeking an RN licensed in California.", ["California"]],
     ["Licensing in Texas required", ["Texas"]],
+    ["Experience with software licensing. Must be licensed in Ohio.", ["Ohio"]],
+    ["Licensed Vet Tech in Ohio; software license management a plus", ["Ohio"]],
+    ["Vet tech license in Ohio required", ["Ohio"]],
+    ["Insurance producer license in Texas required", ["Texas"]],
+    ["Professional engineer license in Texas", ["Texas"]],
+    ["Real estate license in Florida", ["Florida"]],
+    ["Radiologic technology license in California required", ["California"]],
+    ["Must maintain license compliance in the state of Ohio", ["Ohio"]],
+    ["Life and health license sales role in Texas", ["Texas"]],
+    ["Employer covers license fees in Ohio", ["Ohio"]],
+    ["Must obtain a vendor license in Ohio", ["Ohio"]],
+    ["Patent license in Virginia required", ["Virginia"]],
+    ["Texas license management required", ["Texas"]],
+    ["Active Ohio license management experience preferred", ["Ohio"]],
+    ["Valid license management in good standing; licensed in Ohio", ["Ohio"]],
+    ["Keep your license management current in Texas", ["Texas"]],
+    ["Requires an active Ohio license and software licensing knowledge.", ["Ohio"]],
+    ["Third-party license in Texas required", ["Texas"]],
   ])("reads %j", (text, jurisdictions) => {
     expect(extractLicenseRequirement(text)).toEqual({
       jurisdictions,
@@ -42,6 +60,11 @@ describe("extractLicenseRequirement", () => {
       compact: true,
       jurisdictions: [],
     });
+    expect(extractLicenseRequirement("Multistate license contract position in Texas")).toEqual({
+      jurisdictions: ["Texas"],
+      anyJurisdiction: false,
+      compact: true,
+    });
   });
 
   it.each([
@@ -55,6 +78,31 @@ describe("extractLicenseRequirement", () => {
     "Active license in good standing OR eligible for licensure within 90 days.",
     "Must have a valid driver's license in the state of Texas.",
     "CDL license in Ohio preferred.",
+    // Licensing as a business, product or legal activity, not a credential (#228).
+    "Experience with software licensing in California and Oregon.",
+    "Own software licensing in the US, focused on Texas customers.",
+    "Experience with enterprise software licensing models in any state.",
+    "Familiarity with open-source licensing in Georgia.",
+    "Opensource licensing in Georgia",
+    "Drive licensing revenue in Florida and Georgia.",
+    "SaaS licensing from Washington HQ",
+    "Experience with software license management in Ohio",
+    "Experience with license management in Ohio",
+    "Negotiate licensing fees in Texas.",
+    "Product licensing in Texas",
+    "Content licensing in California",
+    "Technology licensing in Texas",
+    "Patent licensing in California",
+    "Review licensing contracts in New York.",
+    "Enterprise license in Texas required",
+    "Cloud and subscription licensing in Ohio",
+    "Run license servers and license tracking for our Ohio office.",
+    "End-user license terms reviewed in California.",
+    "Own license management for our Texas and California offices.",
+    "Negotiate licensing and royalty agreements in New York.",
+    "Manage software\u2013licensing in Texas",
+    "Negotiate IP licensing agreements with partners in New York.",
+    "Track SaaS license spend and license keys across Texas offices.",
   ])("finds no requirement in %j", (text) => {
     expect(extractLicenseRequirement(text)).toBeUndefined();
   });

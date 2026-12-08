@@ -64,12 +64,17 @@ function pinnedDispatcher(allowed: AllowedUrl): Dispatcher | undefined {
   const pinned = allowed.addresses;
   return new Agent().compose(
     interceptors.dns({
+      // The records never expire. undici drops a record once `Date.now() - stored > ttl`, and it
+      // stores and then picks within the same lookup, so with `ttl: 0` any millisecond tick between
+      // the two left no address and failed the request with "No DNS entries found" (#224). Expiry
+      // buys nothing here anyway: this dispatcher serves a single request, and a re-lookup would
+      // return the same pinned list. Infinity also lifts the interceptor's 10s default cap.
+      maxTTL: Number.POSITIVE_INFINITY,
       lookup: (_origin, _opts, callback) => {
         // Hand back exactly the addresses the guard validated — no re-resolution at connect time.
-        // ttl 0 so nothing is cached across requests; each fetch re-validates via the guard first.
         callback(
           null,
-          pinned.map(({ address, family }) => ({ address, family, ttl: 0 })),
+          pinned.map(({ address, family }) => ({ address, family, ttl: Number.POSITIVE_INFINITY })),
         );
       },
     }),

@@ -45,8 +45,9 @@ npm run smoke:postgres    # exercise the hosted Postgres store (needs DATABASE_U
 The hosted scanner worker runs with `npm run scan:worker` (needs `DATABASE_URL`). Design docs,
 the local HTTP API, and backend runbooks are indexed in [`docs/`](docs/README.md).
 
-CI runs `lint → typecheck → typecheck:web → test:unit → test:integration → test:coverage →
-test:web → build:web`. The coverage gate lives in `vitest.config.ts` (statements 92 / branches 85 /
+CI runs these as three parallel jobs (lint + both typechecks; `test:coverage`, which runs the unit
+and integration suites once with the gate; `test:web` + `build:web`), and a final `check` job
+reports them as the one required status. The coverage gate lives in `vitest.config.ts` (statements 92 / branches 85 /
 functions 90 / lines 93) and is measured over unit + integration together — keep new code green
 rather than lowering the floor.
 
