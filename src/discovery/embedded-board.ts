@@ -42,6 +42,17 @@ const URL_TOKEN_SOURCES = new Set(["workday", "ukg", "phenom"]);
 /** A leading Workday locale segment (`en-US`, `fr-CA`, `de`). */
 const LOCALE = /^[a-z]{2}(?:-[A-Za-z]{2})?$/;
 
+/** Workday path segments that follow a site, never name one. */
+const WORKDAY_SUBPATHS = new Set([
+  "apply",
+  "details",
+  "introduceYourself",
+  "job",
+  "jobAlerts",
+  "login",
+  "userHome",
+]);
+
 /** Undo the escaping embeds come wrapped in: JSON (`https:\/\/`), and HTML entities in attributes. */
 function unescapeHtml(html: string): string {
   return html
@@ -80,11 +91,15 @@ function workdaySiteUrl(host: string, segments: string[]): string | null {
   if (segments[0] === "wday" && segments[1] === "cxs") {
     site = segments[3];
   } else {
-    // A leading locale (`/en-US/External`) is skipped, but only when a site follows it: a site may
-    // itself be named like a locale (`/us`, `/us/job/...`).
+    // A leading locale (`/en-US/External`) is skipped when a site follows it. A bare two-letter
+    // segment may itself be the site (`/us`, `/us/job/...`); a region-tagged one (`en-US`) never is.
     const [first, second] = segments;
-    const localeFirst = first !== undefined && LOCALE.test(first);
-    site = localeFirst && second !== undefined && second !== "job" ? second : first;
+    const siteFollows = second !== undefined && !WORKDAY_SUBPATHS.has(second);
+    if (first !== undefined && LOCALE.test(first)) {
+      site = siteFollows ? second : first.includes("-") ? undefined : first;
+    } else {
+      site = first;
+    }
   }
   return site && SLUG.test(site) ? `https://${host}/${site}` : null;
 }

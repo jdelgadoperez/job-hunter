@@ -225,7 +225,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   // the board is crawled once and its jobs stay filed under the lead that lists it.
   const listedBoards = new Set(
     leads.flatMap((lead) => {
-      const board = boardAt(lead.careersUrl);
+      const board = boardAt(lead.careersUrl) ?? resolveAts(lead.careersUrl);
       return board ? [boardKey(board)] : [];
     }),
   );
@@ -295,21 +295,29 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     return { ok: true, postings };
   };
 
-  // A board found through a careers page. It is crawled in its own platform's lane, so lane caps
-  // and politeness (Workday's above all) hold however the board was reached.
+  // A board found through a careers page. It runs under its own platform's concurrency cap, so
+  // Workday's cap holds however the board was reached. It skips that lane's start spacing: every
+  // lead queued its turn up front, so waiting for one here would hold this browser-lane slot until
+  // the whole lane had started.
   const crawlPageBoard = async (board: PageBoard, lead: CompanyLead): Promise<ConnectorResult> => {
     if (board.connector === phenomConnector) return crawlPhenomSite(board.boardToken, lead);
-    if (listedBoards.has(boardKey(board))) return { ok: true, postings: [] };
-    const lane = laneByKey(board.connector.source);
-    // Over budget, the turn resolves at once; this lead has already started, so it finishes.
-    await lane.waitTurn();
-    const result = await lane.limit(() => crawlBoard(board, lead));
+    // A board another lead lists is crawled by that lead; an embed of it only adds the render below.
+    const listed = board.signal === "embed" && listedBoards.has(boardKey(board));
+    const result: ConnectorResult = listed
+      ? { ok: true, postings: [] }
+      : await laneByKey(board.connector.source).limit(() => crawlBoard(board, lead));
     // A redirect means the page is the board. An embed is a reading of the page, so when its board
-    // fails or is empty the page is still rendered, as before; the board's warning stands only if
-    // the render finds nothing either.
+    // fails or is empty the page is still rendered, as before (unless the scan is out of time).
     if (board.signal === "redirect" || (result.ok && result.postings.length > 0)) return result;
+    if (overBudget()) return result;
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
-    return postings.length > 0 || result.ok ? { ok: true, postings } : result;
+    if (result.ok) return { ok: true, postings };
+    // The render found what the board couldn't: keep the board's failure visible as a warning.
+    if (postings.length > 0) {
+      const partial = `embedded ${board.connector.source} board failed: ${result.warning}`;
+      return { ok: true, postings, partial };
+    }
+    return result;
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];

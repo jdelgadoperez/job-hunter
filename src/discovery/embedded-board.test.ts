@@ -81,6 +81,16 @@ describe("findEmbeddedBoard", () => {
     ).toBe("workday:https://acme.wd1.myworkdayjobs.com/us");
   });
 
+  it("reads a Workday locale only as a locale, and skips Workday subpaths", () => {
+    expect(board(`<a href="https://acme.wd5.myworkdayjobs.com/en-US">Jobs</a>`)).toBeNull();
+    expect(
+      board(`<a href="https://acme.wd5.myworkdayjobs.com/en-US/login">Sign in</a>`),
+    ).toBeNull();
+    expect(
+      board(`<a href="https://acme.wd1.myworkdayjobs.com/us/details/Engineer_R123">Job</a>`),
+    ).toBe("workday:https://acme.wd1.myworkdayjobs.com/us");
+  });
+
   it("reads URLs inside HTML-escaped JSON attributes", () => {
     expect(
       board(`<div data-props="{&quot;jobs&quot;:&quot;https://jobs.lever.co/acme&quot;}"></div>`),
