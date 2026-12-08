@@ -36,7 +36,9 @@ npx vitest run src/discovery/discover.test.ts          # one file
 npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 ```
 
-CI runs lint → typecheck → typecheck:web → test:unit → test:integration → test:coverage → test:web → build:web (`.github/workflows`).
+CI (`.github/workflows/ci.yml`) runs three jobs in parallel: lint + typecheck + typecheck:web;
+test:coverage (unit + integration in one run, with the gate); and test:web + build:web. A `check`
+job gathers them into the single status the `main` ruleset requires.
 Match `.nvmrc` (Node 24; 22+ required).
 
 ### Opt-in, network/browser-bound smoke scripts (excluded from CI and coverage)
