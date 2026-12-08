@@ -276,10 +276,38 @@ describe("discover", () => {
         finalUrl: "",
         bodyText: greenhouseFeed("movedco"),
       },
+      "https://empty.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://empty.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/emptyco/old-job">Old</a>`,
+      },
+      "https://api.lever.co/v0/postings/emptyco?mode=json": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: "[]",
+      },
+      "https://broken.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://broken.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/brokenco">Jobs</a>`,
+      },
+      "https://listed.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://listed.example/careers",
+        bodyText: `<a href="https://boards.greenhouse.io/listedco/jobs/1">Job</a>`,
+      },
+      "https://boards-api.greenhouse.io/v1/boards/listedco/jobs?content=true": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: greenhouseFeed("listedco"),
+      },
     };
+    const requested: string[] = [];
     const fetcher: Fetcher = {
-      fetch: async (url: string): Promise<FetchResponse> =>
-        pages[url] ?? { statusCode: 404, finalUrl: url, bodyText: "" },
+      fetch: async (url: string): Promise<FetchResponse> => {
+        requested.push(url);
+        return pages[url] ?? { statusCode: 404, finalUrl: url, bodyText: "" };
+      },
     };
     const rendered: string[] = [];
     const { postings, warnings } = await discover({
@@ -296,6 +324,10 @@ describe("discover", () => {
           { name: "Moved Co", url: "https://moved.example/jobs" },
           { name: "Two Boards", url: "https://two.example/careers" },
           { name: "Gone", url: "https://gone.example/careers" },
+          { name: "Empty Embed", url: "https://empty.example/careers" },
+          { name: "Listed Co", url: "https://listed.example/careers" },
+          { name: "Broken Embed", url: "https://broken.example/careers" },
+          { name: "Listed Board", url: "https://boards.greenhouse.io/listedco" },
         ]),
       ),
       shareUrl: SHARE_URL,
@@ -303,7 +335,10 @@ describe("discover", () => {
       settings: { getSetting: () => undefined },
       sources: [new AirtableSource()],
     });
-    expect(warnings).toEqual([]);
+    // An embedded board that fails, on a page the render finds nothing on either, keeps its warning.
+    expect(warnings.map((w) => [w.source, w.message])).toEqual([
+      ["Broken Embed", "unexpected status 404"],
+    ]);
     // Named by the board, as when the directory lists the board itself; filed under the lead.
     expect(postings.map((p) => [p.source, p.title, p.company, p.companyId])).toEqual([
       [
@@ -313,9 +348,23 @@ describe("discover", () => {
         makeCompanyId("https://embeds.example/careers"),
       ],
       ["greenhouse", "Engineer at movedco", "movedco", makeCompanyId("https://moved.example/jobs")],
+      [
+        "greenhouse",
+        "Engineer at listedco",
+        "listedco",
+        makeCompanyId("https://boards.greenhouse.io/listedco"),
+      ],
     ]);
-    // A page naming two boards, and a page that didn't load, still go to the browser.
+    // A board the directory lists itself is crawled once, through that lead.
+    expect(requested.filter((url) => url.includes("/boards/listedco/"))).toEqual([
+      "https://boards-api.greenhouse.io/v1/boards/listedco/jobs?content=true",
+    ]);
+    // A page naming two boards, a page that didn't load, and a page whose board is empty or broken
+    // still go to the browser (the broken one twice: it failed, so the retry pass ran it again).
     expect(rendered.sort()).toEqual([
+      "https://broken.example/careers",
+      "https://broken.example/careers",
+      "https://empty.example/careers",
       "https://gone.example/careers",
       "https://two.example/careers",
     ]);

@@ -54,6 +54,7 @@ async function probe(lead: Lead, fetcher: HttpFetcher): Promise<Outcome> {
   if (detectPhenomSite(page.html, page.finalUrl)) return { kind: "phenom" };
   const board = resolvePageBoard(page.finalUrl, page.html);
   if (!board) return { kind: "browser", reason: "no single connected board" };
+  if (board.connector.source === "phenom") return { kind: "phenom" };
   const result = await board.connector.fetchPostings(board.boardToken, fetcher, {
     companyName: lead.company,
   });
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
     (lead) => !resolveAts(lead.careersUrl) && !isUnscrapableHost(lead.careersUrl),
   );
   const limit = process.env.PROBE_LIMIT ? Number.parseInt(process.env.PROBE_LIMIT, 10) : undefined;
-  const targets = limit ? fallback.slice(0, limit) : fallback;
+  const targets = limit !== undefined ? fallback.slice(0, limit) : fallback;
   console.log(`${all.length} leads, ${fallback.length} on the browser fallback today.`);
   console.log(`Probing ${targets.length}…\n`);
 

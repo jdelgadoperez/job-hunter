@@ -13,7 +13,7 @@ import { detectPhenomSite } from "./connectors/phenom";
 import { phenomConnector } from "./connectors/registry";
 import type { ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
-import { resolvePageBoard } from "./embedded-board";
+import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
@@ -211,8 +211,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   // can run side by side, and a slow or throttled lane (Workday, browser renders) never holds slots
   // the fast JSON feeds could use.
   const lanes = new Map<string, Lane>();
-  const laneFor = (lead: CompanyLead): Lane => {
-    const key = laneKey(lead.careersUrl);
+  const laneByKey = (key: string): Lane => {
     let lane = lanes.get(key);
     if (!lane) {
       lane = makeLane(TIGHT_LANES.has(key) ? Math.min(concurrency, TIGHT_LANE_CAP) : concurrency);
@@ -220,6 +219,16 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     }
     return lane;
   };
+  const laneFor = (lead: CompanyLead): Lane => laneByKey(laneKey(lead.careersUrl));
+
+  // Boards some lead lists directly. A careers page embedding one of them is left to that lead, so
+  // the board is crawled once and its jobs stay filed under the lead that lists it.
+  const listedBoards = new Set(
+    leads.flatMap((lead) => {
+      const board = boardAt(lead.careersUrl);
+      return board ? [boardKey(board)] : [];
+    }),
+  );
 
   // Several directory leads can lead to one Phenom site (a subsidiary's careers page that is a
   // filtered view of its parent's site). Each site is crawled once per pass: the first lead to reach
@@ -280,10 +289,27 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       const phenomBase = detectPhenomSite(page.html, page.finalUrl);
       if (phenomBase) return crawlPhenomSite(phenomBase, lead);
       const board = resolvePageBoard(page.finalUrl, page.html);
-      if (board) return crawlBoard(board, lead);
+      if (board) return crawlPageBoard(board, lead);
     }
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
     return { ok: true, postings };
+  };
+
+  // A board found through a careers page. It is crawled in its own platform's lane, so lane caps
+  // and politeness (Workday's above all) hold however the board was reached.
+  const crawlPageBoard = async (board: PageBoard, lead: CompanyLead): Promise<ConnectorResult> => {
+    if (board.connector === phenomConnector) return crawlPhenomSite(board.boardToken, lead);
+    if (listedBoards.has(boardKey(board))) return { ok: true, postings: [] };
+    const lane = laneByKey(board.connector.source);
+    // Over budget, the turn resolves at once; this lead has already started, so it finishes.
+    await lane.waitTurn();
+    const result = await lane.limit(() => crawlBoard(board, lead));
+    // A redirect means the page is the board. An embed is a reading of the page, so when its board
+    // fails or is empty the page is still rendered, as before; the board's warning stands only if
+    // the render finds nothing either.
+    if (board.signal === "redirect" || (result.ok && result.postings.length > 0)) return result;
+    const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
+    return postings.length > 0 || result.ok ? { ok: true, postings } : result;
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];

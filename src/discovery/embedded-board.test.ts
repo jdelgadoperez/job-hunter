@@ -72,6 +72,21 @@ describe("findEmbeddedBoard", () => {
     expect(board(html)).toBe("workday:https://acme.wd5.myworkdayjobs.com/External");
   });
 
+  it("doesn't take a Workday site named like a locale for a locale", () => {
+    expect(board(`<a href="https://acme.wd1.myworkdayjobs.com/us">Jobs</a>`)).toBe(
+      "workday:https://acme.wd1.myworkdayjobs.com/us",
+    );
+    expect(
+      board(`<a href="https://acme.wd1.myworkdayjobs.com/us/job/Remote/Nurse_R9">Job</a>`),
+    ).toBe("workday:https://acme.wd1.myworkdayjobs.com/us");
+  });
+
+  it("reads URLs inside HTML-escaped JSON attributes", () => {
+    expect(
+      board(`<div data-props="{&quot;jobs&quot;:&quot;https://jobs.lever.co/acme&quot;}"></div>`),
+    ).toBe("lever:acme");
+  });
+
   it("reads a UKG link as its job board", () => {
     const html = `<a href="https://recruiting2.ultipro.com/ACM1000ACME/JobBoard/0f5a-11/OpportunityDetail?opportunityId=9">A</a>`;
     expect(board(html)).toBe("ukg:https://recruiting2.ultipro.com/ACM1000ACME/JobBoard/0f5a-11");
@@ -131,6 +146,10 @@ describe("resolvePageBoard", () => {
       "acme",
       "redirect",
     ]);
+  });
+
+  it("checks a redirect target like an embed", () => {
+    expect(resolvePageBoard("https://apply.workable.com/j/ABC123", "<p></p>")).toBeNull();
   });
 
   it("falls back to an embedded board, else null", () => {

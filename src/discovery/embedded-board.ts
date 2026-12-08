@@ -36,6 +36,9 @@ const NOT_A_BOARD = new Set([
   "www",
 ]);
 
+/** Connectors whose board token is a URL rather than a slug. */
+const URL_TOKEN_SOURCES = new Set(["workday", "ukg", "phenom"]);
+
 /** A leading Workday locale segment (`en-US`, `fr-CA`, `de`). */
 const LOCALE = /^[a-z]{2}(?:-[A-Za-z]{2})?$/;
 
@@ -45,10 +48,12 @@ function unescapeHtml(html: string): string {
     .replace(/\\u002[fF]/g, "/")
     .replace(/\\\//g, "/")
     .replace(/&#x2[fF];|&#47;/g, "/")
+    .replace(/&quot;|&#34;|&#x22;/gi, '"')
+    .replace(/&#39;|&#x27;|&apos;/gi, "'")
     .replace(/&amp;/g, "&");
 }
 
-/** The board a platform API URL reads, as the board URL `resolveAts` understands; else the input. */
+/** The board a platform API URL reads, as the board URL `resolveAts` understands; else null. */
 function apiToBoardUrl(host: string, segments: string[]): string | null {
   const [a, b, c, d] = segments;
   if (host === "boards-api.greenhouse.io" && a === "v1" && b === "boards" && c) {
@@ -75,13 +80,18 @@ function workdaySiteUrl(host: string, segments: string[]): string | null {
   if (segments[0] === "wday" && segments[1] === "cxs") {
     site = segments[3];
   } else {
-    site = (LOCALE.test(segments[0] ?? "") ? segments[1] : segments[0]) ?? undefined;
+    // A leading locale (`/en-US/External`) is skipped, but only when a site follows it: a site may
+    // itself be named like a locale (`/us`, `/us/job/...`).
+    const [first, second] = segments;
+    const localeFirst = first !== undefined && LOCALE.test(first);
+    site = localeFirst && second !== undefined && second !== "job" ? second : first;
   }
   return site && SLUG.test(site) ? `https://${host}/${site}` : null;
 }
 
-/** Resolve one URL found in a page to a board, normalized so links to one board compare equal. */
-function boardFromUrl(raw: string): ResolvedAts | null {
+/** Resolve one URL found in a page (or a page's final URL) to a board, normalized so links to one
+ *  board compare equal. */
+export function boardAt(raw: string): ResolvedAts | null {
   let url: URL;
   try {
     url = new URL(raw.startsWith("//") ? `https:${raw}` : raw);
@@ -104,13 +114,18 @@ function boardFromUrl(raw: string): ResolvedAts | null {
 
   const resolved = resolveAts(boardUrl);
   if (!resolved) return null;
-  const { source } = resolved.connector;
-  // Workday and UKG carry a URL rebuilt above from checked parts; every other token is a slug.
-  if (source !== "workday" && source !== "ukg") {
+  // Workday and UKG carry a URL rebuilt above from checked parts, and a Phenom token is a listed
+  // site base; every other token is a slug.
+  if (!URL_TOKEN_SOURCES.has(resolved.connector.source)) {
     const token = resolved.boardToken;
     if (!SLUG.test(token) || NOT_A_BOARD.has(token.toLowerCase())) return null;
   }
   return resolved;
+}
+
+/** Identity of a board, for comparing boards found in different places. */
+export function boardKey(board: ResolvedAts): string {
+  return `${board.connector.source}:${board.boardToken.toLowerCase()}`;
 }
 
 /**
@@ -122,9 +137,9 @@ function boardFromUrl(raw: string): ResolvedAts | null {
 export function findEmbeddedBoard(html: string): ResolvedAts | null {
   const boards = new Map<string, ResolvedAts>();
   for (const match of unescapeHtml(html).matchAll(ATS_URL)) {
-    const resolved = boardFromUrl(`https://${match[1]}${match[2] ?? "/"}`);
+    const resolved = boardAt(`https://${match[1]}${match[2] ?? "/"}`);
     if (!resolved) continue;
-    const key = `${resolved.connector.source}:${resolved.boardToken.toLowerCase()}`;
+    const key = boardKey(resolved);
     if (!boards.has(key)) boards.set(key, resolved);
     if (boards.size > 1) return null;
   }
@@ -137,7 +152,7 @@ export function findEmbeddedBoard(html: string): ResolvedAts | null {
  * redirected onto a board, else the single board it embeds. Null when neither applies.
  */
 export function resolvePageBoard(finalUrl: string, html: string): PageBoard | null {
-  const redirected = resolveAts(finalUrl);
+  const redirected = boardAt(finalUrl);
   if (redirected) return { ...redirected, signal: "redirect" };
   const embedded = findEmbeddedBoard(html);
   return embedded ? { ...embedded, signal: "embed" } : null;
