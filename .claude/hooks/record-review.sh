@@ -60,7 +60,7 @@ if [ "$review" = "--publish" ]; then
   exit "$failed"
 fi
 
-[ -n "$review" ] || { echo "usage: $0 <review> [verdict]  (reviews: $REVIEWS)" >&2; exit 2; }
+[ -n "$review" ] || { echo "usage: $0 <review> [verdict] | --publish  (reviews: $REVIEWS)" >&2; exit 2; }
 case " $REVIEWS " in
   *" $review "*) ;;
   *) echo "unknown review '$review' (expected one of: $REVIEWS)" >&2; exit 2 ;;

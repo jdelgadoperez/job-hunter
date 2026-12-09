@@ -13,12 +13,14 @@ check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected [$2] got [$3]"; fails=1; fi
 }
 
-# Fake gh: POSTs append "<sha> <context> <description>" to $GH_LOG; status reads print the
-# contexts listed in $GH_STATUS_DIR/<sha>.
+# Fake gh: POSTs append "<sha> <context> <description>" to $GH_LOG; status reads answer from
+# the JSON in $GH_STATUS_DIR/<sha>.
 mkdir -p "$tmp/bin" "$tmp/status"
 cat > "$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
-args="$*"
+# Status reads run the caller's real --jq filter over a JSON fixture.
+args="$*" filter=""
+while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && filter="$2"; shift; done
 if [[ "$args" == *"-X POST"* ]]; then
   sha=$(printf '%s' "$args" | sed -nE 's#.*/statuses/([0-9a-f]+).*#\1#p')
   ctx=$(printf '%s' "$args" | sed -nE 's#.*context=([^ ]+).*#\1#p')
@@ -26,7 +28,8 @@ if [[ "$args" == *"-X POST"* ]]; then
   echo "$sha $ctx $desc" >> "$GH_LOG"
 else
   sha=$(printf '%s' "$args" | sed -nE 's#.*/commits/([0-9a-f]+)/status.*#\1#p')
-  cat "$GH_STATUS_DIR/$sha" 2>/dev/null || true
+  [ -f "$GH_STATUS_DIR/$sha" ] || exit 1
+  jq -r "$filter" "$GH_STATUS_DIR/$sha"
 fi
 GH
 chmod +x "$tmp/bin/gh"
@@ -58,13 +61,18 @@ rebased=$(git rev-parse HEAD)
 git push -q origin claude/feature rebased 2>/dev/null
 git fetch -q origin
 
-for r in code-review staff-eng-pre-flight security-review; do echo "review-gate/$r"; done > "$tmp/status/$reviewed"
+status_file() { # sha description: a combined-status response with all three reviews
+  jq -n --arg d "$2" '{statuses: [("code-review", "staff-eng-pre-flight", "security-review")
+    | {context: ("review-gate/" + .), state: "success", description: $d}]}' > "$tmp/status/$1"
+}
+status_file "$reviewed" "READY: looks good"
 
-run() { # action head_ref head_sha before [head_repo]
+run() { # action head_ref head_sha before [head_repo] -> statuses posted, or "exit N"
   : > "$GH_LOG"
+  local rc=0
   REPO=o/r BASE_REF=main ACTION="$1" HEAD_REF="$2" HEAD_SHA="$3" BEFORE_SHA="$4" \
-    HEAD_REPO="${5:-o/r}" bash "$script" >/dev/null
-  wc -l < "$GH_LOG" | tr -d ' '
+    HEAD_REPO="${5:-o/r}" bash "$script" >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then echo "exit $rc"; else wc -l < "$GH_LOG" | tr -d ' '; fi
 }
 
 check "merge from main keeps the reviews"   3 "$(run synchronize claude/feature "$merged" "$reviewed")"
@@ -72,6 +80,13 @@ check "carried status names its source" 3 "$(grep -c "Carried from ${reviewed:0:
 check "rebase onto main keeps the reviews"  3 "$(run synchronize claude/feature "$rebased" "$reviewed")"
 check "new code needs fresh reviews"        0 "$(run synchronize claude/feature "$changed" "$reviewed")"
 check "unreviewed previous head: no carry"  0 "$(run synchronize claude/feature "$changed" "$merged")"
+status_file "$merged" "Carried from ${reviewed:0:12}: PR diff unchanged"
+check "carry of a carry keeps the source"   3 "$(run synchronize claude/feature "$rebased" "$merged")"
+check "  ...naming the reviewed commit"     3 "$(grep -c "Carried from ${reviewed:0:12}" "$GH_LOG")"
+status_file "$merged" "Not required: not an agent branch"
+check "exempt statuses never carry"         0 "$(run synchronize claude/feature "$rebased" "$merged")"
+status_file "ffffffffffffffffffffffffffffffffffffffff" "READY"
+check "unfetchable reviewed head: no carry" 0 "$(run synchronize claude/feature "$merged" ffffffffffffffffffffffffffffffffffffffff)"
 check "opened agent PR: nothing posted"     0 "$(run opened claude/feature "$reviewed" "")"
 check "non-agent branch is exempt"          3 "$(run opened dependabot/npm/x "$changed" "")"
 check "fork named claude/* is exempt"       3 "$(run opened claude/feature "$changed" "" someone/r)"

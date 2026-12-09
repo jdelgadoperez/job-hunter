@@ -5,6 +5,10 @@ name: Review gate
 # when a push leaves the PR's own diff unchanged (e.g. "Update branch"). Agent sessions post
 # them for reviewed commits with .claude/hooks/record-review.sh. Details in the script.
 #
+# Exempt PRs get state "success" with a "Not required" description, because a required status
+# can't be skipped any other way. The carry step never counts those as reviews. The ruleset
+# must not pin these contexts to an app: agents post them with their own gh token.
+#
 # pull_request_target runs this file and the script from the base branch, never from the PR,
 # which is what makes the statuses:write token safe here. Don't check out or run PR code.
 on:
@@ -15,9 +19,11 @@ permissions:
   contents: read
   statuses: write
 
+# One run per PR at a time, but never cancelled: each push's carry reads the statuses the
+# previous run posted, so a cancelled run would break the chain.
 concurrency:
   group: review-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   statuses:

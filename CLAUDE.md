@@ -38,7 +38,11 @@ npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 
 CI (`.github/workflows/ci.yml`) runs three jobs in parallel: lint + typecheck + typecheck:web;
 test:coverage (unit + integration in one run, with the gate); and test:web + build:web. A `check`
-job gathers them into the single status the `main` ruleset requires.
+job gathers them into the single status the `main` ruleset requires. The ruleset also requires
+three `review-gate/*` statuses (code review, staff-eng pre-flight, security review) on the head of a
+`claude/*` PR, posted by `.claude/hooks/record-review.sh`; `.github/workflows/review-gate.yml` marks
+them "not required" on other PRs and carries them across pushes that leave the PR's diff unchanged
+(see `.claude/rules/review-gate.md`).
 Match `.nvmrc` (Node 24; 22+ required).
 
 ### Opt-in, network/browser-bound smoke scripts (excluded from CI and coverage)

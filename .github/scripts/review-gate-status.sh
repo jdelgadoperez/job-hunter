@@ -12,7 +12,9 @@
 #   carry   A push that leaves the PR's own diff unchanged, such as "Update branch" merging in
 #           the base, or a rebase onto it, keeps the reviews of the previous head. The diff is
 #           compared by `git patch-id`, so line offsets don't matter; any change to the PR's
-#           own lines (new code, a hand-resolved conflict) needs fresh reviews.
+#           own lines (new code, a hand-resolved conflict) needs fresh reviews. patch-id keeps
+#           context lines, so a rebase where the base changed lines right next to a hunk
+#           doesn't carry either; that errs toward reviewing again.
 #
 # Runs under pull_request_target, so it never executes or sources code from the PR: it only
 # reads commits with git and calls the statuses API.
@@ -35,10 +37,12 @@ pr_patch_id() { # sha
   git diff "$base" "$1" | git patch-id --stable | cut -d' ' -f1
 }
 
-# Reviews recorded as success on a commit (latest status per context).
+# Successful review statuses on a commit, as "<context>\t<description>" (latest per context).
+# Exempt "Not required" statuses don't count: statuses belong to the commit, not the PR, so
+# they must never stand in for a review on an agent branch.
 reviewed_on() { # sha
   gh api "repos/$REPO/commits/$1/status?per_page=100" \
-    --jq '.statuses[] | select(.state == "success") | .context'
+    --jq '.statuses[] | select(.state == "success" and ((.description // "") | startswith("Not required") | not)) | "\(.context)\t\(.description // "")"'
 }
 
 main() {
@@ -59,14 +63,18 @@ main() {
   local have r missing=""
   have=$(reviewed_on "$before" || true)
   for r in $REVIEWS; do
-    printf '%s\n' "$have" | grep -qx "review-gate/$r" || missing="$missing $r"
+    printf '%s\n' "$have" | grep -q "^review-gate/$r	" || missing="$missing $r"
   done
   if [ -n "$missing" ]; then
     echo "no carry: previous head ${before:0:12} was missing:$missing"
     return 0
   fi
 
-  git fetch -q --no-tags origin "$BASE_REF" "$before" "$HEAD_SHA"
+  # The old head of a force-push may no longer be fetchable; that just means no carry.
+  if ! git fetch -q --no-tags origin "$BASE_REF" "$before" "$HEAD_SHA"; then
+    echo "no carry: couldn't fetch ${before:0:12}; run the reviews on $HEAD_SHA"
+    return 0
+  fi
   local old new
   old=$(pr_patch_id "$before" || true)
   new=$(pr_patch_id "$HEAD_SHA" || true)
@@ -75,8 +83,12 @@ main() {
     return 0
   fi
 
-  for r in $REVIEWS; do post "$r" "Carried from ${before:0:12}: PR diff unchanged"; done
-  echo "carried: all three reviews from ${before:0:12} (PR diff unchanged)"
+  # Name the commit that was actually reviewed, even across several carries.
+  local source
+  source=$(printf '%s\n' "$have" | sed -nE 's/^review-gate\/code-review	Carried from ([0-9a-f]+):.*/\1/p' | head -n1)
+  [ -n "$source" ] || source="${before:0:12}"
+  for r in $REVIEWS; do post "$r" "Carried from $source: PR diff unchanged"; done
+  echo "carried: all three reviews from $source (PR diff unchanged)"
 }
 
 # Sourced by the test for its helpers; run directly by the workflow.
