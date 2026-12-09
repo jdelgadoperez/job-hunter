@@ -26,9 +26,20 @@ REVIEWS="code-review staff-eng-pre-flight security-review"
 GATED_PREFIX="claude/"
 TAB=$(printf '\t')
 
-post() { # review description
+post() { # review description [state]
   gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" \
-    -f state=success -f context="review-gate/$1" -f description="$2" >/dev/null
+    -f state="${3:-success}" -f context="review-gate/$1" -f description="$2" >/dev/null
+}
+
+# A commit exempted on another PR can later become an agent branch's head. Its "Not required"
+# statuses would then pass the ruleset, so replace them with a failure the reviews overwrite.
+revoke_exempt() {
+  local r
+  for r in $(gh api "repos/$REPO/commits/$HEAD_SHA/status?per_page=100" \
+    --jq '.statuses[] | select((.description // "") | startswith("Not required")) | .context' \
+    | sed -n 's#^review-gate/##p'); do
+    post "$r" "Review required: run the review gate on this commit" failure
+  done
 }
 
 # The PR's own change: its diff from where it meets the base, as a stable patch id.
@@ -61,6 +72,11 @@ main() {
     return 0
   fi
 
+  revoke_exempt || true
+  carry || true
+}
+
+carry() {
   local before="${BEFORE_SHA:-}"
   if [ "$ACTION" != "synchronize" ] || [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
     echo "gated: nothing to carry forward ($ACTION); reviews must be recorded on $HEAD_SHA"
@@ -98,7 +114,7 @@ main() {
     [ -n "$reviewed_sha" ] || reviewed_sha="${before:0:12}"
     post "$r" "Carried from $reviewed_sha: PR diff unchanged"
   done
-  echo "carried: all three reviews from ${before:0:12} (PR diff unchanged)"
+  echo "carried: all three reviews from the previous head ${before:0:12} (PR diff unchanged)"
 }
 
 # Sourced by the test for its helpers; run directly by the workflow.

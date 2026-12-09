@@ -85,6 +85,7 @@ check "carry of a carry keeps the source"   3 "$(run synchronize claude/feature 
 check "  ...naming the reviewed commit"     3 "$(grep -c "Carried from ${reviewed:0:12}" "$GH_LOG")"
 status_file "$merged" "Not required: not an agent branch"
 check "exempt statuses never carry"         0 "$(run synchronize claude/feature "$rebased" "$merged")"
+rm -f "$tmp/status/$merged"
 status_file "ffffffffffffffffffffffffffffffffffffffff" "READY"
 check "unfetchable reviewed head: no carry" 0 "$(run synchronize claude/feature "$merged" ffffffffffffffffffffffffffffffffffffffff)"
 check "opened agent PR: nothing posted"     0 "$(run opened claude/feature "$reviewed" "")"
@@ -100,5 +101,9 @@ jq -n --arg a "Carried from aaaaaaaaaaaa: PR diff unchanged" '{statuses: [
   {context: "review-gate/security-review", state: "success", description: $a}]}' > "$tmp/status/$merged"
 check "mixed origins carry"                 3 "$(run synchronize claude/feature "$rebased" "$merged")"
 check "  ...each naming its own source"     "1 2" "$(grep -c "${merged:0:12}" "$GH_LOG") $(grep -c aaaaaaaaaaaa "$GH_LOG")"
+# A commit exempted on another PR, now an agent PR's head: its exempt statuses are revoked.
+status_file "$reviewed" "Not required: not an agent branch"
+check "exempt statuses revoked on agent PR" 3 "$(run opened claude/feature "$reviewed" "")"
+check "  ...as failures"                    3 "$(grep -c "Review required" "$GH_LOG")"
 
 exit "$fails"
