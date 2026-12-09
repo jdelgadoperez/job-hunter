@@ -40,8 +40,10 @@ Read the actual diff first — `git diff $(git merge-base HEAD <base>)...HEAD` (
 integration/default branch — verify per repo). Then work each dimension and mark **PASS / FIX / N/A** with a
 one-line reason. Don't hand-wave a PASS you didn't check.
 
-0. **Personal anti-pattern catalog (check first)** — Read `~/.claude/staff-eng-antipatterns.md` if it exists,
-   else `antipatterns.md` beside this skill (the copy committed with this repo). For every entry whose **Tell** matches this change's shape, ask its
+0. **Anti-pattern catalogs (check first)** — Read every one that exists: `.claude/staff-eng-antipatterns.md` in
+   this repo (its own proven misses) and `~/.claude/staff-eng-antipatterns.md` (your personal one). If neither
+   exists, start from `antipatterns.md` beside this skill (an empty template). Both catalogs apply: a hit in
+   either is a `FIX`. For every entry whose **Tell** matches this change's shape, ask its
    **Check** question. A hit is a `FIX`. This is your proven-to-slip bar — it outranks the generic dimensions
    below. When AI-generated code is involved, this is where it usually gets caught.
 1. **Blast radius** — Who/what depends on this? Shared modules, public contracts, multi-tenant paths,
