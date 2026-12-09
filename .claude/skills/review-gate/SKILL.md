@@ -64,5 +64,7 @@ new commit, so all three run again from step 0.
 
 ## 3. Report
 
-Show one short table: review, verdict, recorded (yes/no), for commit `<short sha>`. If all three are recorded,
-the PR action the gate blocked can go ahead now.
+Show one short table: review, verdict, recorded (yes/no), published (yes/no), for commit `<short sha>`. If all
+three are recorded, the PR action the gate blocked can go ahead now. Any review recorded but not published (the
+commit wasn't pushed yet) needs `git push` and then `.claude/hooks/record-review.sh --publish`, or the PR can't
+merge: the `main` ruleset requires the `review-gate/*` statuses on its head commit.

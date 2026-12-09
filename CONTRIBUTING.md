@@ -78,6 +78,10 @@ rather than lowering the floor.
   - A CI check lints your **PR title** — because PRs are squash-merged, the title becomes the
     commit on `main`, so it must be a valid Conventional Commit too.
 - Keep the PR description focused on **what changed and why** to ease review.
+- PRs from AI-agent branches (`claude/*`) must carry three `review-gate/*` statuses on their
+  latest commit before they can merge: a code review, a staff-engineer pre-flight and a security
+  review, posted by the agent's review tooling (`.claude/rules/review-gate.md`). Other PRs get
+  those statuses automatically as "not required", so this doesn't affect human contributors.
 - Update the wiki, README, `INSTALL.md`, or `CLAUDE.md` when your change affects user-facing
   behavior or the architecture. This is **enforced**: the `Docs & Wiki` CI check fails a PR
   that touches product source (`src/`, `web/src/`) without also touching a doc surface

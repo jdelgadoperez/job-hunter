@@ -1,0 +1,39 @@
+name: Review gate
+
+# Keeps the review-gate/* statuses that the main ruleset requires on each PR's head commit:
+# marks them "not required" for PRs that aren't from agent branches, and carries them forward
+# when a push leaves the PR's own diff unchanged (e.g. "Update branch"). Agent sessions post
+# them for reviewed commits with .claude/hooks/record-review.sh. Details in the script.
+#
+# pull_request_target runs this file and the script from the base branch, never from the PR,
+# which is what makes the statuses:write token safe here. Don't check out or run PR code.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  statuses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Exempt or carry forward the review statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: .github/scripts/review-gate-status.sh
