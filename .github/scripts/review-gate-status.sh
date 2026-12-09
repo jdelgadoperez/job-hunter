@@ -25,6 +25,8 @@ set -euo pipefail
 REVIEWS="code-review staff-eng-pre-flight security-review"
 GATED_PREFIX="claude/"
 TAB=$(printf '\t')
+# Description of an exempt status. Matched below: an exempt status never counts as a review.
+EXEMPT_DESC="Not required: not an agent branch"
 
 post() { # review description [state]
   gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" \
@@ -33,11 +35,13 @@ post() { # review description [state]
 
 # A commit exempted on another PR can later become an agent branch's head. Its "Not required"
 # statuses would then pass the ruleset, so replace them with a failure the reviews overwrite.
+# Fails the job if the statuses can't be read, rather than leaving exempt ones in place.
 revoke_exempt() {
-  local r
-  for r in $(gh api "repos/$REPO/commits/$HEAD_SHA/status?per_page=100" \
-    --jq '.statuses[] | select((.description // "") | startswith("Not required")) | .context' \
-    | sed -n 's#^review-gate/##p'); do
+  local json exempted r
+  json=$(gh api "repos/$REPO/commits/$HEAD_SHA/status?per_page=100")
+  exempted=$(printf '%s' "$json" | jq -r --arg exempt "$EXEMPT_DESC" \
+    '.statuses[] | select((.description // "") == $exempt) | .context | ltrimstr("review-gate/")')
+  for r in $exempted; do
     post "$r" "Review required: run the review gate on this commit" failure
   done
 }
@@ -54,26 +58,8 @@ pr_patch_id() { # sha
 # they must never stand in for a review on an agent branch.
 reviewed_on() { # sha
   gh api "repos/$REPO/commits/$1/status?per_page=100" \
-    --jq '.statuses[] | select(.state == "success" and ((.description // "") | startswith("Not required") | not)) | "\(.context)\t\(.description // "")"'
-}
-
-main() {
-  : "${REPO:?}" "${BASE_REF:?}" "${HEAD_SHA:?}" "${HEAD_REF:?}" "${HEAD_REPO:?}" "${ACTION:?}"
-
-  if [ "$HEAD_REPO" != "$REPO" ] || [ "${HEAD_REF#"$GATED_PREFIX"}" = "$HEAD_REF" ]; then
-    # Statuses belong to the commit, not the PR: never mark an agent branch's tip exempt,
-    # even when another PR points at the same commit.
-    if [ -n "$(git for-each-ref --points-at "$HEAD_SHA" "refs/remotes/origin/$GATED_PREFIX" 2>/dev/null)" ]; then
-      echo "not exempt: $HEAD_SHA is also the tip of an agent branch"
-      return 0
-    fi
-    for r in $REVIEWS; do post "$r" "Not required: not an agent branch"; done
-    echo "exempt: $HEAD_REPO:$HEAD_REF is not a $GATED_PREFIX branch of $REPO"
-    return 0
-  fi
-
-  revoke_exempt || true
-  carry || true
+    | jq -r --arg exempt "$EXEMPT_DESC" \
+      '.statuses[] | select(.state == "success" and (.description // "") != $exempt) | "\(.context)\t\(.description // "")"'
 }
 
 carry() {
@@ -86,7 +72,7 @@ carry() {
   local have r missing=""
   have=$(reviewed_on "$before" || true)
   for r in $REVIEWS; do
-    printf '%s\n' "$have" | grep -q "^review-gate/$r$TAB" || missing="$missing $r"
+    case "$have" in *"review-gate/$r$TAB"*) ;; *) missing="$missing $r" ;; esac
   done
   if [ -n "$missing" ]; then
     echo "no carry: previous head ${before:0:12} was missing:$missing"
@@ -115,6 +101,25 @@ carry() {
     post "$r" "Carried from $reviewed_sha: PR diff unchanged"
   done
   echo "carried: all three reviews from the previous head ${before:0:12} (PR diff unchanged)"
+}
+
+main() {
+  : "${REPO:?}" "${BASE_REF:?}" "${HEAD_SHA:?}" "${HEAD_REF:?}" "${HEAD_REPO:?}" "${ACTION:?}"
+
+  if [ "$HEAD_REPO" != "$REPO" ] || [ "${HEAD_REF#"$GATED_PREFIX"}" = "$HEAD_REF" ]; then
+    # Statuses belong to the commit, not the PR: never mark an agent branch's tip exempt,
+    # even when another PR points at the same commit.
+    if [ -n "$(git for-each-ref --points-at "$HEAD_SHA" "refs/remotes/origin/$GATED_PREFIX" 2>/dev/null)" ]; then
+      echo "not exempt: $HEAD_SHA is also the tip of an agent branch"
+      return 0
+    fi
+    for r in $REVIEWS; do post "$r" "$EXEMPT_DESC"; done
+    echo "exempt: $HEAD_REPO:$HEAD_REF is not a $GATED_PREFIX branch of $REPO"
+    return 0
+  fi
+
+  revoke_exempt
+  carry
 }
 
 # Sourced by the test for its helpers; run directly by the workflow.

@@ -18,7 +18,8 @@ check() { # name expected actual
 mkdir -p "$tmp/bin" "$tmp/status"
 cat > "$tmp/bin/gh" <<'GH'
 #!/usr/bin/env bash
-# Status reads run the caller's real --jq filter over a JSON fixture.
+# Status reads return the JSON fixture (no statuses if none; a file reading FAIL is an API
+# error), through the caller's --jq filter if it passes one.
 args="$*" filter=""
 while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && filter="$2"; shift; done
 if [[ "$args" == *"-X POST"* ]]; then
@@ -28,11 +29,14 @@ if [[ "$args" == *"-X POST"* ]]; then
   echo "$sha $ctx $desc" >> "$GH_LOG"
 else
   sha=$(printf '%s' "$args" | sed -nE 's#.*/commits/([0-9a-f]+)/status.*#\1#p')
-  [ -f "$GH_STATUS_DIR/$sha" ] || exit 1
-  jq -r "$filter" "$GH_STATUS_DIR/$sha"
+  f="$GH_STATUS_DIR/$sha"
+  [ -f "$f" ] || f="$GH_STATUS_DIR/none"
+  grep -qx FAIL "$f" && { echo "HTTP 502" >&2; exit 1; }
+  if [ -n "$filter" ]; then jq -r "$filter" "$f"; else cat "$f"; fi
 fi
 GH
 chmod +x "$tmp/bin/gh"
+echo '{"statuses": []}' > "$tmp/status/none"
 export PATH="$tmp/bin:$PATH" GH_LOG="$tmp/gh.log" GH_STATUS_DIR="$tmp/status"
 
 # Repo: origin (bare) with main; a PR branch with one change.
@@ -101,9 +105,12 @@ jq -n --arg a "Carried from aaaaaaaaaaaa: PR diff unchanged" '{statuses: [
   {context: "review-gate/security-review", state: "success", description: $a}]}' > "$tmp/status/$merged"
 check "mixed origins carry"                 3 "$(run synchronize claude/feature "$rebased" "$merged")"
 check "  ...each naming its own source"     "1 2" "$(grep -c "${merged:0:12}" "$GH_LOG") $(grep -c aaaaaaaaaaaa "$GH_LOG")"
-# A commit exempted on another PR, now an agent PR's head: its exempt statuses are revoked.
+# A commit exempted on another PR, now an agent PR's head: its exempt statuses are revoked,
+# and an unreadable status fails the job rather than leaving them.
 status_file "$reviewed" "Not required: not an agent branch"
 check "exempt statuses revoked on agent PR" 3 "$(run opened claude/feature "$reviewed" "")"
 check "  ...as failures"                    3 "$(grep -c "Review required" "$GH_LOG")"
+echo FAIL > "$tmp/status/$reviewed"
+check "unreadable statuses fail the job"    "exit 1" "$(run opened claude/feature "$reviewed" "")"
 
 exit "$fails"
