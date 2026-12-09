@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { FakeFetcher } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import {
+  boardFeedSource,
+  isBoardFeedSource,
   JOB_BOARD_FEED_SOURCE,
   JobBoardFeed,
   MAX_FEED_ITEMS,
@@ -86,6 +88,29 @@ describe("parseJobFeed", () => {
   });
 });
 
+describe("boardFeedSource", () => {
+  it("keys a feed's source on its host plus a hash of its URL, never the URL itself", () => {
+    const source = boardFeedSource("https://www.jobs.example.org/rss?token=secret");
+    expect(source).toMatch(/^job-board-feed:jobs\.example\.org:[0-9a-f]{8}$/);
+    expect(source).not.toContain("secret");
+    // Two saved searches on the same board are still two sources.
+    expect(boardFeedSource("https://jobs.example.org/rss?q=a")).not.toBe(
+      boardFeedSource("https://jobs.example.org/rss?q=b"),
+    );
+    expect(boardFeedSource(RSS_URL)).toBe(boardFeedSource(RSS_URL));
+  });
+
+  it("is recognised by isBoardFeedSource, unlike the bare prefix or other sources", () => {
+    expect(isBoardFeedSource(boardFeedSource(RSS_URL))).toBe(true);
+    expect(isBoardFeedSource(JOB_BOARD_FEED_SOURCE)).toBe(false);
+    expect(isBoardFeedSource("jobicy:data")).toBe(false);
+  });
+
+  it("falls back to the hash alone for a URL it can't parse", () => {
+    expect(boardFeedSource("not a url?token=secret")).toMatch(/^job-board-feed:[0-9a-f]{8}$/);
+  });
+});
+
 describe("JobBoardFeed", () => {
   it("maps items to postings, using the feed name or title when an item has no company", async () => {
     const feed = new JobBoardFeed(
@@ -95,8 +120,8 @@ describe("JobBoardFeed", () => {
     const { postings, warnings } = await feed.fetch();
     expect(warnings).toEqual([]);
     expect(postings.map((p) => [p.company, p.source, p.remote])).toEqual([
-      ["Example Pet Health", JOB_BOARD_FEED_SOURCE, true],
-      ["Example Insurance Co", JOB_BOARD_FEED_SOURCE, false],
+      ["Example Pet Health", boardFeedSource(RSS_URL), true],
+      ["Example Insurance Co", boardFeedSource(RSS_URL), false],
     ]);
     expect(new Set(postings.map((p) => p.id)).size).toBe(2);
 
