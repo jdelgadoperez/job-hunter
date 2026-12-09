@@ -249,6 +249,145 @@ describe("discover", () => {
     expect(rendered).toBe(1);
   });
 
+  it("reads the board a careers page embeds or redirects to instead of rendering it", async () => {
+    const pages: Record<string, FetchResponse> = {
+      "https://embeds.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://embeds.example/careers",
+        bodyText: `<script src="https://boards.greenhouse.io/embed/job_board/js?for=embedco"></script>`,
+      },
+      "https://moved.example/jobs": {
+        statusCode: 200,
+        finalUrl: "https://boards.greenhouse.io/movedco",
+        bodyText: "<html></html>",
+      },
+      "https://two.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://two.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/one"></a><a href="https://jobs.lever.co/two"></a>`,
+      },
+      "https://boards-api.greenhouse.io/v1/boards/embedco/jobs?content=true": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: greenhouseFeed("embedco"),
+      },
+      "https://boards-api.greenhouse.io/v1/boards/movedco/jobs?content=true": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: greenhouseFeed("movedco"),
+      },
+      "https://empty.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://empty.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/emptyco/old-job">Old</a>`,
+      },
+      "https://api.lever.co/v0/postings/emptyco?mode=json": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: "[]",
+      },
+      "https://rescued.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://rescued.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/rescuedco">Jobs</a>`,
+      },
+      "https://broken.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://broken.example/careers",
+        bodyText: `<a href="https://jobs.lever.co/brokenco">Jobs</a>`,
+      },
+      "https://listed.example/careers": {
+        statusCode: 200,
+        finalUrl: "https://listed.example/careers",
+        bodyText: `<a href="https://boards.greenhouse.io/listedco/jobs/1">Job</a>`,
+      },
+      "https://boards-api.greenhouse.io/v1/boards/listedco/jobs?content=true": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: greenhouseFeed("listedco"),
+      },
+    };
+    const requested: string[] = [];
+    const fetcher: Fetcher = {
+      fetch: async (url: string): Promise<FetchResponse> => {
+        requested.push(url);
+        return pages[url] ?? { statusCode: 404, finalUrl: url, bodyText: "" };
+      },
+    };
+    const rendered: string[] = [];
+    const { postings, warnings } = await discover({
+      fetcher,
+      renderer: {
+        render: async (url) => {
+          rendered.push(url);
+          return url === "https://rescued.example/careers"
+            ? `<script type="application/ld+json">${JSON.stringify({
+                "@type": "JobPosting",
+                title: "Rendered Role",
+                url: "https://rescued.example/careers/1",
+              })}</script>`
+            : "";
+        },
+      },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Embed Co", url: "https://embeds.example/careers" },
+          { name: "Moved Co", url: "https://moved.example/jobs" },
+          { name: "Two Boards", url: "https://two.example/careers" },
+          { name: "Gone", url: "https://gone.example/careers" },
+          { name: "Empty Embed", url: "https://empty.example/careers" },
+          { name: "Listed Co", url: "https://listed.example/careers" },
+          { name: "Broken Embed", url: "https://broken.example/careers" },
+          { name: "Rescued", url: "https://rescued.example/careers" },
+          { name: "Listed Board", url: "https://boards.greenhouse.io/listedco" },
+        ]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    // An embedded board that fails, on a page the render finds nothing on either, keeps its warning.
+    // When the render finds jobs instead, the broken board is still reported.
+    expect(warnings.map((w) => [w.source, w.message])).toEqual([
+      ["Rescued", "embedded lever board failed: unexpected status 404"],
+      ["Broken Embed", "unexpected status 404"],
+    ]);
+    // Named by the board, as when the directory lists the board itself; filed under the lead.
+    expect(postings.map((p) => [p.source, p.title, p.company, p.companyId])).toEqual([
+      [
+        "greenhouse",
+        "Engineer at embedco",
+        "embedco",
+        makeCompanyId("https://embeds.example/careers"),
+      ],
+      ["greenhouse", "Engineer at movedco", "movedco", makeCompanyId("https://moved.example/jobs")],
+      ["browser", "Rendered Role", "Rescued", makeCompanyId("https://rescued.example/careers")],
+      [
+        "greenhouse",
+        "Engineer at listedco",
+        "listedco",
+        makeCompanyId("https://boards.greenhouse.io/listedco"),
+      ],
+    ]);
+    // A board the directory lists itself is crawled once, through that lead.
+    expect(requested.filter((url) => url.includes("/boards/listedco/"))).toEqual([
+      "https://boards-api.greenhouse.io/v1/boards/listedco/jobs?content=true",
+    ]);
+    // A page naming two boards, a page that didn't load, and a page whose board is empty, broken
+    // or crawled through another lead still go to the browser (the broken one twice: it failed, so
+    // the retry pass ran it again).
+    expect(rendered.sort()).toEqual([
+      "https://broken.example/careers",
+      "https://broken.example/careers",
+      "https://empty.example/careers",
+      "https://gone.example/careers",
+      "https://listed.example/careers",
+      "https://rescued.example/careers",
+      "https://two.example/careers",
+    ]);
+  });
+
   it("crawls a Phenom site once when several leads lead to it", async () => {
     const base = "https://careers.parent.example/us/en/";
     const html = (ddo: unknown) =>

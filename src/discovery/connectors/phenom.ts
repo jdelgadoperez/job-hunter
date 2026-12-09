@@ -2,6 +2,7 @@ import type { JobPosting } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { z } from "zod";
+import { fetchCareersPage, PAGE_HEADERS } from "../careers-page";
 import {
   type CachedDescription,
   type CachedDescriptionEntry,
@@ -38,10 +39,6 @@ const MAX_SITEMAP_FILES = 20;
  * jobs past the cap use the list's teaser and skills, uncached, and get their page on a later scan.
  */
 const MAX_DETAIL_FETCHES = 200;
-
-const DESKTOP_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-const UA_HEADERS = { "user-agent": DESKTOP_UA };
 
 const CONFIG_MARKER = "var phApp = phApp || ";
 const DDO_MARKER = "phApp.ddo = ";
@@ -466,7 +463,7 @@ function safeDecode(value: string): string {
 }
 
 async function fetchText(url: string, fetcher: Fetcher): Promise<string | undefined> {
-  const fetched = await fetchWithRetry(fetcher, url, { headers: UA_HEADERS });
+  const fetched = await fetchWithRetry(fetcher, url, { headers: PAGE_HEADERS });
   if (!fetched.ok) return undefined;
   const { statusCode, bodyText } = fetched.res;
   return statusCode >= 200 && statusCode < 300 ? bodyText : undefined;
@@ -478,7 +475,7 @@ async function fetchDdo<T>(
   schema: z.ZodType<T>,
   retry: FeedRetryOptions = {},
 ): Promise<{ ok: true; data: T } | { ok: false; warning: string; status?: number }> {
-  const fetched = await fetchWithRetry(fetcher, url, { headers: UA_HEADERS }, retry);
+  const fetched = await fetchWithRetry(fetcher, url, { headers: PAGE_HEADERS }, retry);
   if (!fetched.ok) return fetched;
   const { statusCode, bodyText } = fetched.res;
   if (statusCode < 200 || statusCode >= 300) {
@@ -532,14 +529,6 @@ export async function probePhenomSite(
   careersUrl: string,
   fetcher: Fetcher,
 ): Promise<string | null> {
-  const fetched = await fetchWithRetry(
-    fetcher,
-    careersUrl,
-    { headers: UA_HEADERS },
-    { delaysMs: [] },
-  );
-  if (!fetched.ok) return null;
-  const { statusCode, bodyText, finalUrl } = fetched.res;
-  if (statusCode < 200 || statusCode >= 300) return null;
-  return detectPhenomSite(bodyText, finalUrl || careersUrl);
+  const page = await fetchCareersPage(careersUrl, fetcher);
+  return page ? detectPhenomSite(page.html, page.finalUrl) : null;
 }

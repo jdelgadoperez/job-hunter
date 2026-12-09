@@ -6,13 +6,15 @@ import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
 import { withTimeout } from "@app/net/with-timeout";
 import pLimit from "p-limit";
+import { fetchCareersPage } from "./careers-page";
 import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
-import { probePhenomSite } from "./connectors/phenom";
+import { detectPhenomSite } from "./connectors/phenom";
 import { phenomConnector } from "./connectors/registry";
 import type { ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
-import { resolveAts } from "./resolve-ats";
+import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
+import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
 import type { CompanyLead, LeadSource } from "./sources/types";
@@ -209,8 +211,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   // can run side by side, and a slow or throttled lane (Workday, browser renders) never holds slots
   // the fast JSON feeds could use.
   const lanes = new Map<string, Lane>();
-  const laneFor = (lead: CompanyLead): Lane => {
-    const key = laneKey(lead.careersUrl);
+  const laneByKey = (key: string): Lane => {
     let lane = lanes.get(key);
     if (!lane) {
       lane = makeLane(TIGHT_LANES.has(key) ? Math.min(concurrency, TIGHT_LANE_CAP) : concurrency);
@@ -218,6 +219,16 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     }
     return lane;
   };
+  const laneFor = (lead: CompanyLead): Lane => laneByKey(laneKey(lead.careersUrl));
+
+  // Boards some lead lists directly. A careers page embedding one of them is left to that lead, so
+  // the board is crawled once and its jobs stay filed under the lead that lists it.
+  const listedBoards = new Set(
+    leads.flatMap((lead) => {
+      const board = boardAt(lead.careersUrl) ?? resolveAts(lead.careersUrl);
+      return board ? [boardKey(board)] : [];
+    }),
+  );
 
   // Several directory leads can lead to one Phenom site (a subsidiary's careers page that is a
   // filtered view of its parent's site). Each site is crawled once per pass: the first lead to reach
@@ -255,26 +266,58 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     return shared;
   };
 
+  const crawlBoard = (resolved: ResolvedAts, lead: CompanyLead): Promise<ConnectorResult> => {
+    if (resolved.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
+    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
+      companyName: lead.company,
+      ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+    });
+  };
+
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
     const resolved = resolveAts(lead.careersUrl);
-    if (resolved?.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
-    if (resolved) {
-      return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
-        companyName: lead.company,
-        ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
-      });
-    }
+    if (resolved) return crawlBoard(resolved, lead);
     // Hosts we don't scrape (LinkedIn/Indeed/…) would just be a ~30s headless timeout returning
     // nothing — skip the render; they're surfaced for manual review via `skipped`.
     if (isUnscrapableHost(lead.careersUrl)) {
       return { ok: true, postings: [] };
     }
-    // Career sites on platforms without a recognizable host (Phenom runs on employers' own
-    // domains) are found by one plain GET before the much heavier render.
-    const phenomBase = await probePhenomSite(lead.careersUrl, fetcher);
-    if (phenomBase) return crawlPhenomSite(phenomBase, lead);
+    // A careers page on the employer's own domain gets one plain GET before the much heavier
+    // render: it may be a Phenom site, redirect onto a board we read, or embed exactly one.
+    const page = await fetchCareersPage(lead.careersUrl, fetcher);
+    if (page) {
+      const phenomBase = detectPhenomSite(page.html, page.finalUrl);
+      if (phenomBase) return crawlPhenomSite(phenomBase, lead);
+      const board = resolvePageBoard(page.finalUrl, page.html);
+      if (board) return crawlPageBoard(board, lead);
+    }
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
     return { ok: true, postings };
+  };
+
+  // A board found through a careers page. It runs under its own platform's concurrency cap, so
+  // Workday's cap holds however the board was reached. It skips that lane's start spacing: every
+  // lead queued its turn up front, so waiting for one here would hold this browser-lane slot until
+  // the whole lane had started.
+  const crawlPageBoard = async (board: PageBoard, lead: CompanyLead): Promise<ConnectorResult> => {
+    if (board.connector === phenomConnector) return crawlPhenomSite(board.boardToken, lead);
+    // A board another lead lists is crawled by that lead; an embed of it only adds the render below.
+    const listed = board.signal === "embed" && listedBoards.has(boardKey(board));
+    const result: ConnectorResult = listed
+      ? { ok: true, postings: [] }
+      : await laneByKey(board.connector.source).limit(() => crawlBoard(board, lead));
+    // A redirect means the page is the board. An embed is a reading of the page, so when its board
+    // fails or is empty the page is still rendered, as before (unless the scan is out of time).
+    if (board.signal === "redirect" || (result.ok && result.postings.length > 0)) return result;
+    if (overBudget()) return result;
+    const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
+    if (result.ok) return { ok: true, postings };
+    // The render found what the board couldn't: keep the board's failure visible as a warning.
+    if (postings.length > 0) {
+      const partial = `embedded ${board.connector.source} board failed: ${result.warning}`;
+      return { ok: true, postings, partial };
+    }
+    return result;
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
