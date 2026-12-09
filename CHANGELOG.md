@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.15.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.14.0...job-hunter-v0.15.0) (2026-12-09)
+
+
+### Features
+
+* boards to check, prefilled search links for boards we can't read ([#220](https://github.com/jdelgadoperez/job-hunter/issues/220)) ([49561ef](https://github.com/jdelgadoperez/job-hunter/commit/49561ef24ba867d49386b9618dbc2d520a6326ce))
+* **dashboard:** one-click update from the update-available banner ([#221](https://github.com/jdelgadoperez/job-hunter/issues/221)) ([99a3775](https://github.com/jdelgadoperez/job-hunter/commit/99a377523efd04e920918bb13c1d91aa178a010a))
+* **discovery:** field packs bring employer lists and job feeds ([#216](https://github.com/jdelgadoperez/job-hunter/issues/216)) ([708e231](https://github.com/jdelgadoperez/job-hunter/commit/708e2310fe6443d64be86e97bd9b552068ba2a6e))
+* **discovery:** follow careers pages that embed a board we already read ([#241](https://github.com/jdelgadoperez/job-hunter/issues/241)) ([dc904e1](https://github.com/jdelgadoperez/job-hunter/commit/dc904e174466e3b074df95743edf1e39eb30b0c2))
+* **discovery:** read Phenom career sites without a browser ([#222](https://github.com/jdelgadoperez/job-hunter/issues/222)) ([8d9d391](https://github.com/jdelgadoperez/job-hunter/commit/8d9d391780230bc2012e143bcdc154a796325b5f))
+* **discovery:** read RSS/Atom feeds from niche job boards ([#211](https://github.com/jdelgadoperez/job-hunter/issues/211)) ([0576c23](https://github.com/jdelgadoperez/job-hunter/commit/0576c23cda5c6c3682fd7f84a797a17a0d14756b))
+* **matching:** field packs to include or exclude whole skill vocabularies ([#209](https://github.com/jdelgadoperez/job-hunter/issues/209)) ([6bdcc76](https://github.com/jdelgadoperez/job-hunter/commit/6bdcc760814eec30a727dbfff3f6ef6930ce9b50))
+* **matching:** flag roles that need a license the user doesn't hold ([#210](https://github.com/jdelgadoperez/job-hunter/issues/210)) ([2b66cdf](https://github.com/jdelgadoperez/job-hunter/commit/2b66cdf8293fcc729a97221a35e52f20dd1fcd05))
+* **scanner:** publish the scan worker as a container image ([#203](https://github.com/jdelgadoperez/job-hunter/issues/203)) ([f3b0142](https://github.com/jdelgadoperez/job-hunter/commit/f3b01428b12177c55ad98e41c0ab986c829fe6d1))
+
+
+### Bug Fixes
+
+* **feeds:** hold off expiry per feed, and only for a bounded outage ([#233](https://github.com/jdelgadoperez/job-hunter/issues/233)) ([8748fc3](https://github.com/jdelgadoperez/job-hunter/commit/8748fc3da131694f830728a90db0bb3c0f28a747))
+* **licenses:** don't read software/commercial licensing as a license requirement ([#234](https://github.com/jdelgadoperez/job-hunter/issues/234)) ([18401c2](https://github.com/jdelgadoperez/job-hunter/commit/18401c2220da42f423de1b3e7bb4700c35245af7))
+* **net:** pinned DNS lookups no longer fail at random [skip docs] ([#232](https://github.com/jdelgadoperez/job-hunter/issues/232)) ([d746d26](https://github.com/jdelgadoperez/job-hunter/commit/d746d267ee7e42194c98e6f3098ba15d00269197))
+* **server:** refuse cross-site write requests to the local API ([#214](https://github.com/jdelgadoperez/job-hunter/issues/214)) ([e6efec6](https://github.com/jdelgadoperez/job-hunter/commit/e6efec6ec771c479859985d2eda0b34e6efa1e89))
+
+
+### Dependencies
+
+* **deps-dev:** bump @commitlint/cli from 21.2.4 to 21.3.0 ([#239](https://github.com/jdelgadoperez/job-hunter/issues/239)) ([ff05742](https://github.com/jdelgadoperez/job-hunter/commit/ff05742b25b9f6a11c53e828c86d1a01fd0c88b6))
+* **deps:** bump amannn/action-semantic-pull-request ([#238](https://github.com/jdelgadoperez/job-hunter/issues/238)) ([2cc435a](https://github.com/jdelgadoperez/job-hunter/commit/2cc435a24677266741c559add5accd7113fd2e2c))
+* **deps:** bump p-limit from 7.3.1 to 7.3.3 ([#237](https://github.com/jdelgadoperez/job-hunter/issues/237)) ([e937795](https://github.com/jdelgadoperez/job-hunter/commit/e9377959a33d1e578e8d44767213ff3a1a0ca29e))
+
 ## [0.14.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.13.0...job-hunter-v0.14.0) (2026-12-04)
 
 
