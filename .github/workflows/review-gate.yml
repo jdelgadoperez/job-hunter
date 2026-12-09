@@ -19,8 +19,10 @@ permissions:
   contents: read
   statuses: write
 
-# One run per PR at a time, but never cancelled: each push's carry reads the statuses the
-# previous run posted, so a cancelled run would break the chain.
+# One run per PR at a time, and a running one isn't cancelled: each push's carry reads the
+# statuses the previous run posted. GitHub still drops a queued run when a newer one queues,
+# so after three quick pushes the last may find nothing to carry; that fails closed (the
+# reviews run again).
 concurrency:
   group: review-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: false
@@ -42,4 +44,4 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           ACTION: ${{ github.event.action }}
           BEFORE_SHA: ${{ github.event.before }}
-        run: .github/scripts/review-gate-status.sh
+        run: bash .github/scripts/review-gate-status.sh

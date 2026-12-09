@@ -24,6 +24,7 @@ set -euo pipefail
 
 REVIEWS="code-review staff-eng-pre-flight security-review"
 GATED_PREFIX="claude/"
+TAB=$(printf '\t')
 
 post() { # review description
   gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" \
@@ -49,6 +50,12 @@ main() {
   : "${REPO:?}" "${BASE_REF:?}" "${HEAD_SHA:?}" "${HEAD_REF:?}" "${HEAD_REPO:?}" "${ACTION:?}"
 
   if [ "$HEAD_REPO" != "$REPO" ] || [ "${HEAD_REF#"$GATED_PREFIX"}" = "$HEAD_REF" ]; then
+    # Statuses belong to the commit, not the PR: never mark an agent branch's tip exempt,
+    # even when another PR points at the same commit.
+    if [ -n "$(git for-each-ref --points-at "$HEAD_SHA" "refs/remotes/origin/$GATED_PREFIX" 2>/dev/null)" ]; then
+      echo "not exempt: $HEAD_SHA is also the tip of an agent branch"
+      return 0
+    fi
     for r in $REVIEWS; do post "$r" "Not required: not an agent branch"; done
     echo "exempt: $HEAD_REPO:$HEAD_REF is not a $GATED_PREFIX branch of $REPO"
     return 0
@@ -63,7 +70,7 @@ main() {
   local have r missing=""
   have=$(reviewed_on "$before" || true)
   for r in $REVIEWS; do
-    printf '%s\n' "$have" | grep -q "^review-gate/$r	" || missing="$missing $r"
+    printf '%s\n' "$have" | grep -q "^review-gate/$r$TAB" || missing="$missing $r"
   done
   if [ -n "$missing" ]; then
     echo "no carry: previous head ${before:0:12} was missing:$missing"
@@ -83,12 +90,15 @@ main() {
     return 0
   fi
 
-  # Name the commit that was actually reviewed, even across several carries.
-  local source
-  source=$(printf '%s\n' "$have" | sed -nE 's/^review-gate\/code-review	Carried from ([0-9a-f]+):.*/\1/p' | head -n1)
-  [ -n "$source" ] || source="${before:0:12}"
-  for r in $REVIEWS; do post "$r" "Carried from $source: PR diff unchanged"; done
-  echo "carried: all three reviews from $source (PR diff unchanged)"
+  # Each status names the commit that review actually ran on, even across several carries.
+  local desc reviewed_sha
+  for r in $REVIEWS; do
+    desc=$(printf '%s\n' "$have" | grep "^review-gate/$r$TAB" | cut -f2-)
+    reviewed_sha=$(printf '%s' "$desc" | sed -nE 's/^Carried from ([0-9a-f]+):.*/\1/p')
+    [ -n "$reviewed_sha" ] || reviewed_sha="${before:0:12}"
+    post "$r" "Carried from $reviewed_sha: PR diff unchanged"
+  done
+  echo "carried: all three reviews from ${before:0:12} (PR diff unchanged)"
 }
 
 # Sourced by the test for its helpers; run directly by the workflow.

@@ -34,11 +34,13 @@ publish() {
   slug=$(repo_slug)
   [ -n "$slug" ] || { echo "  (not published: can't read owner/repo from origin)"; return 1; }
   desc=$(printf '%s' "$3" | tr '\n' ' ' | cut -c1-140)
-  if gh api -X POST "repos/$slug/statuses/$2" -f state=success \
-    -f context="review-gate/$1" -f description="$desc" >/dev/null 2>&1; then
+  local err
+  if err=$(gh api -X POST "repos/$slug/statuses/$2" -f state=success \
+    -f context="review-gate/$1" -f description="$desc" 2>&1 >/dev/null); then
     echo "  published review-gate/$1 on $slug"
   else
-    echo "  (not published: push the commit, then run $0 --publish)"
+    echo "  (not published: $(printf '%s' "$err" | head -n1))"
+    echo "  (if the commit isn't pushed yet, push it, then run $0 --publish)"
     return 1
   fi
 }

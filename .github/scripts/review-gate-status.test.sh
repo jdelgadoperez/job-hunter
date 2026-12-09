@@ -88,8 +88,17 @@ check "exempt statuses never carry"         0 "$(run synchronize claude/feature 
 status_file "ffffffffffffffffffffffffffffffffffffffff" "READY"
 check "unfetchable reviewed head: no carry" 0 "$(run synchronize claude/feature "$merged" ffffffffffffffffffffffffffffffffffffffff)"
 check "opened agent PR: nothing posted"     0 "$(run opened claude/feature "$reviewed" "")"
-check "non-agent branch is exempt"          3 "$(run opened dependabot/npm/x "$changed" "")"
-check "fork named claude/* is exempt"       3 "$(run opened claude/feature "$changed" "" someone/r)"
+check "non-agent branch is exempt"          3 "$(run opened dependabot/npm/x "$reviewed" "")"
+check "fork named claude/* is exempt"       3 "$(run opened claude/feature "$reviewed" "" someone/r)"
 check "exempt status says not required" 3 "$(grep -c "Not required" "$GH_LOG")"
+# $changed is the tip of origin/claude/feature.
+check "agent tip opened from another branch is not exempt" 0 "$(run opened human/copy "$changed" "" someone/r)"
+# Mixed origins: each carried status names its own reviewed commit.
+jq -n --arg a "Carried from aaaaaaaaaaaa: PR diff unchanged" '{statuses: [
+  {context: "review-gate/code-review", state: "success", description: "fresh"},
+  {context: "review-gate/staff-eng-pre-flight", state: "success", description: $a},
+  {context: "review-gate/security-review", state: "success", description: $a}]}' > "$tmp/status/$merged"
+check "mixed origins carry"                 3 "$(run synchronize claude/feature "$rebased" "$merged")"
+check "  ...each naming its own source"     "1 2" "$(grep -c "${merged:0:12}" "$GH_LOG") $(grep -c aaaaaaaaaaaa "$GH_LOG")"
 
 exit "$fails"
