@@ -20,7 +20,10 @@ records, and only after the review actually ran on this commit; subagents never 
 
 Recording also posts the review as a `review-gate/<review>` commit status, and the `main` ruleset requires all
 three on a `claude/*` PR's head before it can merge. A status can only go on a pushed commit, so if recording
-says "not published", push and then run `.claude/hooks/record-review.sh --publish`. The `Review gate` workflow
+says "not published", push and then run `.claude/hooks/record-review.sh --publish`. Where `gh` can't write
+statuses at all (project cloud threads get a 403), `--publish` posts the reviews as one comment on the branch's
+open PR instead, and the `Review gate (comment)` workflow turns it into the statuses: open the draft PR first,
+then publish, then check the PR shows the three `review-gate/*` checks. The `Review gate` workflow
 (`.github/workflows/review-gate.yml`) carries the statuses to a new head when the PR's own diff is unchanged,
 such as "Update branch" merging in `main`, and marks them "not required" on PRs from other branches.
 

@@ -5,7 +5,7 @@
 #   review-gate/code-review  review-gate/staff-eng-pre-flight  review-gate/security-review
 # Agent sessions post them with `.claude/hooks/record-review.sh` after each review runs
 # (see .claude/rules/review-gate.md). This script, run by .github/workflows/review-gate.yml,
-# covers the two cases no session is around for:
+# covers the cases no session is around for, plus one for sessions that can't post statuses:
 #
 #   exempt  The gate applies to PRs from agent branches (`claude/*`) in this repo. Any other
 #           PR (Dependabot, people, forks) gets the three statuses as "not required".
@@ -16,10 +16,18 @@
 #           context lines, so a rebase where the base changed lines right next to a hunk
 #           doesn't carry either; that errs toward reviewing again.
 #
-# Runs under pull_request_target, so it never executes or sources code from the PR: it only
-# reads commits with git and calls the statuses API.
+#   comment `review-gate-status.sh comment`, from .github/workflows/review-gate-comment.yml.
+#           Some agent environments may comment on a PR but not post statuses, so
+#           `record-review.sh --publish` falls back to a PR comment carrying
+#           `<!-- review-gate {"sha": ..., "reviews": {<review>: <verdict>}} -->`. A comment from
+#           someone with write access (OWNER, MEMBER, COLLABORATOR) whose sha is the head of an
+#           agent PR becomes the statuses.
 #
-# Env: REPO, BASE_REF, HEAD_SHA, HEAD_REF, HEAD_REPO, ACTION, BEFORE_SHA (synchronize only).
+# Both workflows run base-branch code only and never execute or source code from the PR: they
+# read commits with git and call the statuses API.
+#
+# Env (PR events): REPO, BASE_REF, HEAD_SHA, HEAD_REF, HEAD_REPO, ACTION, BEFORE_SHA.
+# Env (comment):   REPO, PR_NUMBER, COMMENT_BODY, AUTHOR_ASSOCIATION.
 set -euo pipefail
 
 REVIEWS="code-review staff-eng-pre-flight security-review"
@@ -129,5 +137,47 @@ main() {
   carry
 }
 
-# Sourced by the test for its helpers; run directly by the workflow.
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
+from_comment() {
+  : "${REPO:?}" "${PR_NUMBER:?}" "${COMMENT_BODY:?}" "${AUTHOR_ASSOCIATION:?}"
+  case "$AUTHOR_ASSOCIATION" in
+    OWNER | MEMBER | COLLABORATOR) ;;
+    *) echo "ignored: comment author ($AUTHOR_ASSOCIATION) has no write access"; return 0 ;;
+  esac
+
+  local record sha pr head_ref r verdict posted=0
+  record=$(printf '%s\n' "$COMMENT_BODY" | sed -nE 's/^<!-- review-gate (\{.*\}) -->[[:space:]]*$/\1/p' | head -n1)
+  sha=$(printf '%s' "$record" | jq -r '.sha // empty' 2>/dev/null || true)
+  if ! printf '%s' "$sha" | grep -qE '^[0-9a-f]{40}$'; then
+    echo "ignored: no valid review-gate record in the comment"
+    return 0
+  fi
+
+  pr=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+  head_ref=$(printf '%s' "$pr" | jq -r '.head.ref')
+  if [ "$(printf '%s' "$pr" | jq -r '.head.sha')" != "$sha" ]; then
+    echo "ignored: ${sha:0:12} is not the PR's head; publish again from the current head"
+    return 0
+  fi
+  if [ "$(printf '%s' "$pr" | jq -r '.head.repo.full_name')" != "$REPO" ] \
+    || [ "${head_ref#"$GATED_PREFIX"}" = "$head_ref" ]; then
+    echo "ignored: not an agent PR"
+    return 0
+  fi
+
+  HEAD_SHA="$sha"
+  for r in $REVIEWS; do
+    verdict=$(printf '%s' "$record" | jq -r --arg r "$r" '.reviews[$r] // empty | tostring' \
+      | tr '\n' ' ' | cut -c1-140)
+    [ -n "$verdict" ] || continue
+    # An exempt description would read as "not required" downstream; never post one here.
+    [ "$verdict" != "$EXEMPT_DESC" ] || verdict="(verdict withheld)"
+    post "$r" "$verdict"
+    posted=$((posted + 1))
+  done
+  echo "published $posted review(s) on ${sha:0:12} from a PR comment"
+}
+
+# Sourced by the test for its helpers; run directly by the workflows.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  if [ "${1:-}" = "comment" ]; then from_comment; else main "$@"; fi
+fi

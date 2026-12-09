@@ -41,7 +41,8 @@ review-gate script's shell test;
 test:coverage (unit + integration in one run, with the gate); and test:web + build:web. A `check`
 job gathers them into the single status the `main` ruleset requires. The ruleset also requires
 three `review-gate/*` statuses (code review, staff-eng pre-flight, security review) on the head of a
-`claude/*` PR, posted by `.claude/hooks/record-review.sh`; `.github/workflows/review-gate.yml` marks
+`claude/*` PR, posted by `.claude/hooks/record-review.sh` (directly, or through a PR comment that
+`.github/workflows/review-gate-comment.yml` turns into statuses); `.github/workflows/review-gate.yml` marks
 them "not required" on other PRs and carries them across pushes that leave the PR's diff unchanged
 (see `.claude/rules/review-gate.md`).
 Match `.nvmrc` (Node 24; 22+ required).

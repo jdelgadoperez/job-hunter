@@ -28,6 +28,10 @@ if [[ "$args" == *"-X POST"* ]]; then
   desc=$(printf '%s' "$args" | sed -nE 's#.*description=(.*)$#\1#p')
   echo "$sha $ctx $desc" >> "$GH_LOG"
 else
+  if [[ "$args" == *"/pulls/"* ]]; then
+    if [ -n "$filter" ]; then jq -r "$filter" "$GH_STATUS_DIR/pr.json"; else cat "$GH_STATUS_DIR/pr.json"; fi
+    exit 0
+  fi
   sha=$(printf '%s' "$args" | sed -nE 's#.*/commits/([0-9a-f]+)/status.*#\1#p')
   f="$GH_STATUS_DIR/$sha"
   [ -f "$f" ] || f="$GH_STATUS_DIR/none"
@@ -113,5 +117,32 @@ check "  ...as failures"                    3 "$(grep -c "Review required" "$GH_
 echo FAIL > "$tmp/status/$reviewed"
 check "unreadable statuses fail the job"    "exit 1" "$(run opened claude/feature "$reviewed" "")"
 check "  ...after marking all three required" 3 "$(grep -c "Review required" "$GH_LOG")"
+
+# Comment fallback: a record comment on an agent PR becomes the statuses on its head.
+pr_json() { # head_sha head_ref [head_repo]
+  jq -n --arg s "$1" --arg r "$2" --arg repo "${3:-o/r}" \
+    '{head: {sha: $s, ref: $r, repo: {full_name: $repo}}}' > "$tmp/status/pr.json"
+}
+record() { # sha
+  printf 'Review gate: ...\n<!-- review-gate %s -->\n- notes\n' "$(jq -nc --arg s "$1" \
+    '{sha: $s, reviews: {"code-review": "clean", "staff-eng-pre-flight": "READY: ok", "security-review": "none"}}')"
+}
+comment() { # body [association]
+  : > "$GH_LOG"
+  REPO=o/r PR_NUMBER=7 COMMENT_BODY="$1" AUTHOR_ASSOCIATION="${2:-OWNER}" \
+    bash "$script" comment >/dev/null 2>&1 || echo "exit $?"
+  wc -l < "$GH_LOG" | tr -d ' '
+}
+pr_json "$changed" claude/feature
+check "comment publishes all three"         3 "$(comment "$(record "$changed")")"
+check "  ...on the head, with the verdicts" 1 "$(grep -c "^$changed review-gate/staff-eng-pre-flight READY: ok" "$GH_LOG")"
+check "comment from a non-collaborator"     0 "$(comment "$(record "$changed")" CONTRIBUTOR)"
+check "comment for a stale commit"          0 "$(comment "$(record "$reviewed")")"
+check "comment without a record"            0 "$(comment "just chatting about review-gate")"
+check "comment with a malformed sha"        0 "$(comment "$(record 'abc; rm -rf /')")"
+pr_json "$changed" dependabot/npm/x
+check "comment on a non-agent PR"           0 "$(comment "$(record "$changed")")"
+pr_json "$changed" claude/feature someone/r
+check "comment on a fork PR"                0 "$(comment "$(record "$changed")")"
 
 exit "$fails"

@@ -14,6 +14,9 @@
 # where review-gate.sh doesn't run). That needs the commit pushed and `gh` able
 # to write statuses; when it can't, the local record still stands and
 # `--publish` posts every review recorded for HEAD once the commit is pushed.
+# Where statuses can't be written at all (some cloud sessions may only comment),
+# `--publish` falls back to one comment on the branch's open PR, which
+# .github/workflows/review-gate-comment.yml turns into the statuses.
 #
 # Installed per repo from mac-setup's claude-harness/review-gate/.
 set -uo pipefail
@@ -39,7 +42,36 @@ publish() {
     echo "  published review-gate/$1 on $slug"
   else
     echo "  (not published: $(printf '%s' "$err" | head -n1))"
-    echo "  (if the commit isn't pushed yet, push it, then run $0 --publish)"
+    echo "  (once all reviews are recorded and the commit is pushed, run $0 --publish)"
+    return 1
+  fi
+}
+
+# publish_comment <sha> <git-common-dir>: post every review recorded for <sha> as one
+# comment on the current branch's open PR, for the comment workflow to turn into statuses.
+publish_comment() {
+  local slug branch owner pr record body r f
+  command -v jq >/dev/null 2>&1 || { echo "  (comment fallback needs jq)"; return 1; }
+  slug=$(repo_slug)
+  owner="${slug%%/*}"
+  branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+  pr=$(gh api "repos/$slug/pulls?state=open&head=$owner:$branch" --jq '.[0].number // empty' 2>/dev/null)
+  [ -n "$pr" ] || { echo "  (comment fallback: no open PR for $branch yet; open it, then run $0 --publish)"; return 1; }
+  record='{}'
+  for r in $REVIEWS; do
+    f="$2/review-gate/$r/$1"
+    [ -f "$f" ] || continue
+    record=$(printf '%s' "$record" | jq -c --arg r "$r" --arg v "$(sed -n 's/^note: //p' "$f")" '.[$r] = $v')
+  done
+  record=$(jq -nc --arg sha "$1" --argjson reviews "$record" '{sha: $sha, reviews: $reviews}')
+  body=$(printf '%s\n' "<!-- review-gate $record -->" \
+    "Review gate: reviews recorded for \`$(printf '%s' "$1" | cut -c1-12)\`, published as commit statuses by the Review gate workflow." \
+    "" \
+    "$(printf '%s' "$record" | jq -r '.reviews | to_entries[] | "- **\(.key)**: \(.value)"')")
+  if gh api -X POST "repos/$slug/issues/$pr/comments" -f body="$body" >/dev/null 2>&1; then
+    echo "  posted the reviews as a comment on PR #$pr; the Review gate workflow publishes them"
+  else
+    echo "  (comment fallback failed too; the reviews are recorded locally only)"
     return 1
   fi
 }
@@ -58,7 +90,9 @@ if [ "$review" = "--publish" ]; then
     publish "$r" "$sha" "$(sed -n 's/^note: //p' "$f")" || failed=1
   done
   [ "$found" -eq 1 ] || { echo "no reviews recorded for $(printf '%s' "$sha" | cut -c1-12)" >&2; exit 1; }
-  exit "$failed"
+  [ "$failed" -eq 1 ] || exit 0
+  publish_comment "$sha" "$common" || exit 1
+  exit 0
 fi
 
 [ -n "$review" ] || { echo "usage: $0 <review> [verdict] | --publish  (reviews: $REVIEWS)" >&2; exit 2; }
