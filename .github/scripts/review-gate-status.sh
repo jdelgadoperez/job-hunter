@@ -20,8 +20,8 @@
 #           Some agent environments may comment on a PR but not post statuses, so
 #           `record-review.sh --publish` falls back to a PR comment carrying
 #           `<!-- review-gate {"sha": ..., "reviews": {<review>: <verdict>}} -->`. A comment from
-#           someone with write access (OWNER, MEMBER, COLLABORATOR) whose sha is the head of an
-#           agent PR becomes the statuses.
+#           the repo's owner, members or collaborators whose sha is the head of an agent PR
+#           becomes the statuses.
 #
 # Both workflows run base-branch code only and never execute or source code from the PR: they
 # read commits with git and call the statuses API.
@@ -141,7 +141,7 @@ from_comment() {
   : "${REPO:?}" "${PR_NUMBER:?}" "${COMMENT_BODY:?}" "${AUTHOR_ASSOCIATION:?}"
   case "$AUTHOR_ASSOCIATION" in
     OWNER | MEMBER | COLLABORATOR) ;;
-    *) echo "ignored: comment author ($AUTHOR_ASSOCIATION) has no write access"; return 0 ;;
+    *) echo "ignored: comment author ($AUTHOR_ASSOCIATION) isn't an owner, member or collaborator"; return 0 ;;
   esac
 
   local record sha pr head_ref r verdict posted=0
@@ -169,8 +169,8 @@ from_comment() {
     verdict=$(printf '%s' "$record" | jq -r --arg r "$r" '.reviews[$r] // empty | tostring' \
       | tr '\n' ' ' | cut -c1-140)
     [ -n "$verdict" ] || continue
-    # An exempt description would read as "not required" downstream; never post one here.
-    [ "$verdict" != "$EXEMPT_DESC" ] || verdict="(verdict withheld)"
+    # A verdict that reads as exempt would mislead anyone checking the PR; never post one.
+    case "$verdict" in "Not required"*) verdict="(verdict withheld)" ;; esac
     post "$r" "$verdict"
     posted=$((posted + 1))
   done

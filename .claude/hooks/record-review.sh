@@ -52,7 +52,9 @@ publish() {
 publish_comment() {
   local slug branch owner pr record body r f
   command -v jq >/dev/null 2>&1 || { echo "  (comment fallback needs jq)"; return 1; }
+  command -v gh >/dev/null 2>&1 || { echo "  (comment fallback needs gh)"; return 1; }
   slug=$(repo_slug)
+  [ -n "$slug" ] || { echo "  (comment fallback: can't read owner/repo from origin)"; return 1; }
   owner="${slug%%/*}"
   branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
   pr=$(gh api "repos/$slug/pulls?state=open&head=$owner:$branch" --jq '.[0].number // empty' 2>/dev/null)
@@ -63,13 +65,16 @@ publish_comment() {
     [ -f "$f" ] || continue
     record=$(printf '%s' "$record" | jq -c --arg r "$r" --arg v "$(sed -n 's/^note: //p' "$f")" '.[$r] = $v')
   done
-  record=$(jq -nc --arg sha "$1" --argjson reviews "$record" '{sha: $sha, reviews: $reviews}')
+  # \u003e keeps a "-->" in a verdict from closing the HTML comment early; it's the same JSON.
+  record=$(jq -nc --arg sha "$1" --argjson reviews "$record" '{sha: $sha, reviews: $reviews}' \
+    | sed 's/-->/--\\u003e/g')
   body=$(printf '%s\n' "<!-- review-gate $record -->" \
-    "Review gate: reviews recorded for \`$(printf '%s' "$1" | cut -c1-12)\`, published as commit statuses by the Review gate workflow." \
+    "Review gate: reviews recorded for \`$(printf '%s' "$1" | cut -c1-12)\`, published as commit statuses by the Review gate (comment) workflow." \
     "" \
     "$(printf '%s' "$record" | jq -r '.reviews | to_entries[] | "- **\(.key)**: \(.value)"')")
   if gh api -X POST "repos/$slug/issues/$pr/comments" -f body="$body" >/dev/null 2>&1; then
-    echo "  posted the reviews as a comment on PR #$pr; the Review gate workflow publishes them"
+    echo "  posted the reviews as a comment on PR #$pr; the Review gate (comment) workflow"
+    echo "  publishes them if this commit is the PR's head (push first if it isn't)"
   else
     echo "  (comment fallback failed too; the reviews are recorded locally only)"
     return 1

@@ -2,7 +2,7 @@ name: Review gate (comment)
 
 # Turns a review-gate record comment into the review-gate/* commit statuses, for agent
 # environments that can comment on a PR but not post statuses. `record-review.sh --publish`
-# writes the comment; only comments from people with write access count, and only for the
+# writes the comment; only comments from the owner, members or collaborators count, and only for the
 # head commit of an agent (claude/*) PR. Details in .github/scripts/review-gate-status.sh.
 #
 # issue_comment runs this file and the script from the default branch, never from the PR.
