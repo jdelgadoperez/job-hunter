@@ -39,6 +39,9 @@ jobs:
       - name: Typecheck (web)
         run: npm run typecheck:web
 
+      - name: Review-gate status script
+        run: bash .github/scripts/review-gate-status.test.sh
+
   test:
     name: Tests + coverage (unit + integration)
     runs-on: ubuntu-latest
