@@ -5,7 +5,8 @@ import { resolveAts } from "./resolve-ats";
  * - `finalUrl`  — the careers URL redirected to a known ATS host (e.g. a custom domain that 301s to
  *   `boards.greenhouse.io`). The strongest signal: the live host *is* the ATS.
  * - `embed`     — the page stayed on the custom domain but embeds a known ATS host (script/iframe/
- *   fetch to `boards.greenhouse.io`, `*.myworkdayjobs.com`, …). Resolving it needs an embed-follow step.
+ *   fetch to `boards.greenhouse.io`, `*.myworkdayjobs.com`, …). Discovery follows these through
+ *   `embedded-board.ts` when the page names exactly one connected board.
  * - `json-ld`   — no host fingerprint, but the page emits a `schema.org/JobPosting`. Weakest: tells us
  *   the page is scrapable for jobs, but not which (if any) ATS backs it.
  */
