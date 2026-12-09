@@ -35,10 +35,17 @@ post() { # review description [state]
 
 # A commit exempted on another PR can later become an agent branch's head. Its "Not required"
 # statuses would then pass the ruleset, so replace them with a failure the reviews overwrite.
-# Fails the job if the statuses can't be read, rather than leaving exempt ones in place.
+# If the statuses can't be read, it marks all three as required and fails the job: an exempt
+# status left in place would pass the ruleset, while a real review is just published again.
 revoke_exempt() {
   local json exempted r
-  json=$(gh api "repos/$REPO/commits/$HEAD_SHA/status?per_page=100")
+  if ! json=$(gh api "repos/$REPO/commits/$HEAD_SHA/status?per_page=100"); then
+    for r in $REVIEWS; do
+      post "$r" "Review required: run the review gate on this commit" failure || true
+    done
+    echo "couldn't read the statuses on $HEAD_SHA; marked all three as required" >&2
+    return 1
+  fi
   exempted=$(printf '%s' "$json" | jq -r --arg exempt "$EXEMPT_DESC" \
     '.statuses[] | select((.description // "") == $exempt) | .context | ltrimstr("review-gate/")')
   for r in $exempted; do

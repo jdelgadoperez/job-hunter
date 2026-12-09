@@ -112,5 +112,6 @@ check "exempt statuses revoked on agent PR" 3 "$(run opened claude/feature "$rev
 check "  ...as failures"                    3 "$(grep -c "Review required" "$GH_LOG")"
 echo FAIL > "$tmp/status/$reviewed"
 check "unreadable statuses fail the job"    "exit 1" "$(run opened claude/feature "$reviewed" "")"
+check "  ...after marking all three required" 3 "$(grep -c "Review required" "$GH_LOG")"
 
 exit "$fails"
