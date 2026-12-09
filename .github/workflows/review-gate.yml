@@ -1,0 +1,47 @@
+name: Review gate
+
+# Keeps the review-gate/* statuses that the main ruleset requires on each PR's head commit:
+# marks them "not required" for PRs that aren't from agent branches, and carries them forward
+# when a push leaves the PR's own diff unchanged (e.g. "Update branch"). Agent sessions post
+# them for reviewed commits with .claude/hooks/record-review.sh. Details in the script.
+#
+# Exempt PRs get state "success" with a "Not required" description, because a required status
+# can't be skipped any other way. The carry step never counts those as reviews. The ruleset
+# must not pin these contexts to an app: agents post them with their own gh token.
+#
+# pull_request_target runs this file and the script from the base branch, never from the PR,
+# which is what makes the statuses:write token safe here. Don't check out or run PR code.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  statuses: write
+
+# One run per PR at a time, and a running one isn't cancelled: each push's carry reads the
+# statuses the previous run posted. GitHub still drops a queued run when a newer one queues,
+# so after three quick pushes the last may find nothing to carry; that fails closed (the
+# reviews run again).
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  statuses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Exempt or carry forward the review statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: bash .github/scripts/review-gate-status.sh

@@ -1,0 +1,35 @@
+name: Review gate (comment)
+
+# Turns a review-gate record comment into the review-gate/* commit statuses, for agent
+# environments that can comment on a PR but not post statuses. `record-review.sh --publish`
+# writes the comment; only comments from the owner, members or collaborators count, and only for the
+# head commit of an agent (claude/*) PR. Details in .github/scripts/review-gate-status.sh.
+#
+# issue_comment runs this file and the script from the default branch, never from the PR.
+# The comment body is untrusted text: it reaches the script through env, never ${{ }} in run.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  publish:
+    if: >-
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '<!-- review-gate ') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish the recorded reviews as statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          AUTHOR_ASSOCIATION: ${{ github.event.comment.author_association }}
+        run: bash .github/scripts/review-gate-status.sh comment
