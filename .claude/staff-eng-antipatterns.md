@@ -1,6 +1,6 @@
 # Staff-Eng Anti-Pattern Catalog: job-hunter
 
-Proven misses in this repo, each from a fix PR. Read by the `staff-eng-pre-flight` skill (dimension 0). For
+Proven misses in this repo, each from a fix PR (`#n` is a pull request in jdelgadoperez/job-hunter). Read by the `staff-eng-pre-flight` skill (dimension 0). For
 each diff, ask the **Check** question of every entry whose **Tell** matches. A "no" is a `FIX`. Add an entry
 whenever something slips past review here, so the same class never slips twice. This file is the repo's own:
 the review-gate installer doesn't overwrite it.
@@ -47,10 +47,10 @@ to hold for that data, not just for what the current code writes, or the app can
 **Concrete:** A UNIQUE index on `companies.id` failed on databases written before careers-URL normalization:
 550 of 1,678 companies collided and `serve` crashed on startup (#90).
 
-**Tell:** A change to `schema.ts`/`schema.sql` or `migrate()`: new index, constraint, NOT NULL, key change or
-backfill.
+**Tell:** A change to `schema.ts`, `migrate()` or a new `supabase/migrations/*.sql`: new index, constraint,
+NOT NULL, key change or backfill.
 
-**Check:** Does `migrate()` succeed on a database populated by older versions, including duplicates and
+**Check:** Does the migration succeed on a database populated by older versions, including duplicates and
 un-normalized rows?
 
 ---
@@ -71,16 +71,20 @@ trailing-slash variants landed as separate primary-key rows (#83).
 
 ## AP-5 — SQLite and Postgres drift apart
 
-**Lesson:** The local SQLite `Repository` and the hosted `PostgresScanStore` plus `src/backend/schema.sql` are
-two implementations of one contract; a change to one is a change to both.
+**Lesson:** The local SQLite `Repository` and the hosted `PostgresScanStore` (schema in `supabase/migrations/`)
+are two implementations of one contract; a change to one is a change to both, and the hosted database has to
+actually receive the schema change.
 
 **Concrete:** `PostgresScanStore` lagged the SQLite repository (missing `scans.kind`, `ScanScope`,
 `computeRemoved`) (#95), and the live Postgres schema drifted behind `schema.sql`, failing the worker's first
-query (#98).
+query (#98). Postgres schema has since moved to versioned `supabase/migrations/` (#99).
 
-**Tell:** A change to `Repository`, `schema.ts`, scan or posting storage semantics, or `schema.sql`.
+**Tell:** A change to `Repository`, `schema.ts`, scan or posting storage semantics, or `supabase/migrations/`.
 
-**Check:** Did both stores and `schema.sql` change together, with a test covering the Postgres side?
+**Check:** Did both stores change together, with a migration under `supabase/migrations/`?
+
+**Check:** Is there a test covering the Postgres side, and does the hosted database get the migration without
+a manual step?
 
 ---
 
@@ -114,6 +118,9 @@ to `fetcher.ts`, `playwright-renderer.ts` or `ssrf-guard.ts`.
 
 **Check:** Does this request (and every hop it follows) go through `ssrf-guard` with the connection pinned to
 the validated addresses?
+
+**Check:** If pinning or DNS handling changed, does a pinned lookup still resolve every time (no expiry or TTL
+that can drop the only address)?
 
 ---
 
