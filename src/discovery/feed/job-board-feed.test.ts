@@ -88,6 +88,53 @@ describe("parseJobFeed", () => {
   });
 });
 
+describe("parseJobFeed escaping (#230)", () => {
+  const rssItem = (fields: string) =>
+    `<rss><channel><title>Board</title><item><link>https://x.test/1</link>${fields}</item></channel></rss>`;
+  const first = (fields: string) => parseJobFeed(rssItem(fields), "https://x.test/").items[0];
+
+  it("decodes plain-text fields once and never tag-strips them", () => {
+    expect(first("<title>Docs for &amp;lt;table&amp;gt; elements</title>")?.title).toBe(
+      "Docs for &lt;table&gt; elements",
+    );
+    expect(first("<title>R&amp;D Lead &lt;Remote&gt;</title>")?.title).toBe("R&D Lead <Remote>");
+    expect(first("<title>T</title><location>Austin &lt;TX&gt;</location>")?.location).toBe(
+      "Austin <TX>",
+    );
+    expect(first("<title>T</title><company>A &lt;B&gt; Co</company>")?.company).toBe("A <B> Co");
+    const xml =
+      "<rss><channel><title>Jobs &lt;US&gt;</title><item><title>T</title><link>https://x.test/1</link></item></channel></rss>";
+    expect(parseJobFeed(xml, "https://x.test/").title).toBe("Jobs <US>");
+  });
+
+  it("still turns an escaped-HTML description into plain text", () => {
+    expect(
+      first("<title>T</title><description>&lt;p&gt;Pay &amp;amp; perks&lt;/p&gt;</description>")
+        ?.description,
+    ).toBe("Pay & perks");
+  });
+
+  it("keeps treating CDATA plain-text fields as HTML, as before", () => {
+    expect(first("<title><![CDATA[R&amp;D <b>Lead</b>]]></title>")?.title).toBe("R&D Lead");
+  });
+
+  it('reads an Atom type="html" title as HTML', () => {
+    const xml = `<feed><entry><title type="html">R&amp;amp;D &lt;b&gt;Lead&lt;/b&gt;</title>
+      <link href="https://x.test/1"/></entry></feed>`;
+    expect(parseJobFeed(xml, "https://x.test/").items[0]?.title).toBe("R&D Lead");
+  });
+
+  it("tolerates double-escaped text, except it never invents angle brackets", () => {
+    expect(first("<title>R&amp;amp;D &amp;#8211; Lead</title>")?.title).toBe("R&D – Lead");
+    expect(first("<title>A &amp;lt;b&amp;gt;</title>")?.title).toBe("A &lt;b&gt;");
+    expect(first("<title>A &amp;#60;b&amp;#x3E;</title>")?.title).toBe("A &#60;b&#x3E;");
+  });
+
+  it("normalizes whitespace in plain-text fields", () => {
+    expect(first("<title>  Senior\n\t  Nurse  </title>")?.title).toBe("Senior Nurse");
+  });
+});
+
 describe("boardFeedSource", () => {
   it("keys a feed's source on its host plus a hash of its URL, never the URL itself", () => {
     const source = boardFeedSource("https://www.jobs.example.org/rss?token=secret");

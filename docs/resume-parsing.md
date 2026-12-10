@@ -29,9 +29,10 @@ The profile records `parsedWith: "keywords"`.
 ## Curated additions
 
 `src/domain/data/skill-additions.json` holds dictionary skills and aliases added after the original
-seed, each tagged with the version that introduced it. On startup (`serve`, the CLI, setup),
-`topUpSkillDictionary` inserts entries newer than the database's `skillAdditionsVersion` setting and
-records the new version. Existing rows are left alone, so a user's category edits survive, and a
+seed, each tagged with the version that introduced it. On startup (`serve` and the CLI),
+`ensureSkillDictionary` first seeds the bundled dictionary if it's empty (a fresh install that
+skipped setup). Then, as in setup, `topUpSkillDictionary` inserts entries newer than the
+database's `skillAdditionsVersion` setting and records the new version. Existing rows are left alone, so a user's category edits survive, and a
 skill the user deleted only comes back if a later version re-introduces it. To ship more: add
 entries with `since` set to a new version number and bump `version`.
 

@@ -24,14 +24,18 @@ const ENTITIES: Record<string, string> = {
   nbsp: " ",
 };
 
-function decodeEntities(text: string): string {
+/** Decode XML/HTML entities. `keep` names decoded characters to leave escaped as written. */
+function decodeEntities(text: string, keep: ReadonlySet<string> = new Set()): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+    let decoded: string | undefined;
     if (code[0] === "#") {
       const n =
         code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+      decoded = Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
+    } else {
+      decoded = ENTITIES[code.toLowerCase()];
     }
-    return ENTITIES[code.toLowerCase()] ?? whole;
+    return decoded === undefined || keep.has(decoded) ? whole : decoded;
   });
 }
 
@@ -54,21 +58,58 @@ export function plainText(html: string): string {
     .trim();
 }
 
-/** The first child element whose (local) name matches, as text. */
-function child(block: string, names: string[]): string | undefined {
+/** An element's attributes and its raw (undecoded) inner markup. */
+type RawElement = { attrs: string; inner: string };
+
+/** The first child element whose (local) name matches and that has text. */
+function element(block: string, names: string[]): RawElement | undefined {
   for (const name of names) {
     const pattern = new RegExp(
       // `(?<!/)>` skips self-closing tags (`<atom:link … />`), which have no text to read.
-      String.raw`<(?:[\w-]+:)?${name}(?:\s[^>]*?)?(?<!/)>([\s\S]*?)</(?:[\w-]+:)?${name}>`,
+      String.raw`<(?:[\w-]+:)?${name}(\s[^>]*?)?(?<!/)>([\s\S]*?)</(?:[\w-]+:)?${name}>`,
       "i",
     );
     const match = pattern.exec(block);
-    if (match) {
-      const text = textOf(match[1] ?? "");
-      if (text) return text;
-    }
+    if (match && textOf(match[2] ?? "")) return { attrs: match[1] ?? "", inner: match[2] ?? "" };
   }
   return undefined;
+}
+
+/** The first child element whose (local) name matches, as text. */
+function child(block: string, names: string[]): string | undefined {
+  const el = element(block, names);
+  return el ? textOf(el.inner) : undefined;
+}
+
+/** Characters a plain-text field's second decode leaves escaped, named or numeric (see `plainField`). */
+const KEEP_ESCAPED: ReadonlySet<string> = new Set(["<", ">"]);
+
+/**
+ * A field that holds plain text (title, company, location), read so that each layer of escaping is
+ * undone once (#230). Two cases carry HTML and go through `plainText`, as before: CDATA (whose
+ * content is commonly HTML, with its own entities) and Atom's `type="html"`/`"xhtml"`. Anything
+ * else is plain text that XML has escaped once: it's decoded once and never tag-stripped, so a
+ * `<Remote>` in a title is kept as text.
+ *
+ * Feeds that escape their text twice (`R&amp;amp;D`, `&amp;#8217;`) are tolerated on purpose: after
+ * the XML decode, entities are decoded a second time, except those for `<` and `>` (`&lt;`,
+ * `&#60;`, `&#x3e;`…), which are kept as written. A title can then show a literal `&lt;`, but it
+ * never gains angle brackets the feed didn't send.
+ */
+function plainField(el: RawElement | undefined): string | undefined {
+  if (!el) return undefined;
+  const isCdata = /^\s*<!\[CDATA\[/.test(el.inner);
+  const isHtml = isCdata || /\btype\s*=\s*["'](?:html|xhtml)["']/i.test(el.attrs);
+  const once = textOf(el.inner);
+  const text = isHtml
+    ? plainText(once)
+    : decodeEntities(once, KEEP_ESCAPED).replace(/\s+/g, " ").trim();
+  return text || undefined;
+}
+
+/** The first matching child element read as a plain-text field (see `plainField`). */
+function field(block: string, names: string[]): string | undefined {
+  return plainField(element(block, names));
 }
 
 /** The raw inner markup of the first `<name>` element (not decoded), e.g. Atom's `<author>`. */
@@ -127,7 +168,7 @@ export function parseJobFeed(xml: string, feedUrl: string): { title?: string; it
   const head = xml.split(new RegExp(String.raw`<${tag}\b`, "i"))[0] ?? "";
   const items: FeedItem[] = [];
   for (const block of blocks) {
-    const title = child(block, ["title"]);
+    const title = field(block, ["title"]);
     const link = isAtom ? atomLink(block) : child(block, ["link"]);
     // A `<guid>` is often an opaque id ("8812"), so it only stands in for a missing link when it is
     // already an absolute URL; resolving it against the feed URL would invent a broken link.
@@ -141,24 +182,24 @@ export function parseJobFeed(xml: string, feedUrl: string): { title?: string; it
     const description = plainText(
       child(block, ["encoded", "content", "description", "summary"]) ?? "",
     );
-    const company = child(block, ["company", "employer", "hiringOrganization", "companyName"]);
+    const company = field(block, ["company", "employer", "hiringOrganization", "companyName"]);
     const author = isAtom
-      ? child(innerOf(block, "author") ?? "", ["name"])
-      : child(block, ["creator", "author"]);
-    const location = child(block, ["location", "joblocation", "city", "region"]);
+      ? field(innerOf(block, "author") ?? "", ["name"])
+      : field(block, ["creator", "author"]);
+    const location = field(block, ["location", "joblocation", "city", "region"]);
     const dateText = child(block, ["pubDate", "published", "updated", "date"]);
     const date = dateText ? new Date(dateText) : undefined;
     items.push({
-      title: plainText(title),
+      title,
       url,
       description,
-      ...(company || author ? { company: plainText(company ?? author ?? "") } : {}),
-      ...(location ? { location: plainText(location) } : {}),
+      ...(company || author ? { company: company ?? author } : {}),
+      ...(location ? { location } : {}),
       ...(date && !Number.isNaN(date.getTime()) ? { postedAt: date } : {}),
     });
   }
-  const feedTitle = child(head, ["title"]);
-  return { ...(feedTitle ? { title: plainText(feedTitle) } : {}), items };
+  const feedTitle = field(head, ["title"]);
+  return { ...(feedTitle ? { title: feedTitle } : {}), items };
 }
 
 function hostOf(url: string): string {
