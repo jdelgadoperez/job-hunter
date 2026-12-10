@@ -168,7 +168,7 @@ describe("runProfile", () => {
     repo.close();
   });
 
-  it("warns that the dictionary is empty when nothing could be extracted from it", async () => {
+  it("names the empty dictionary as the cause when it finds no skills", async () => {
     const repo = newRepo();
     const out = capture();
     const built = await runProfile(

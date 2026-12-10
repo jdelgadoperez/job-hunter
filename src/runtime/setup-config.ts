@@ -60,10 +60,12 @@ export function seedSkillDictionary(
  * Make sure the skill dictionary is ready before anything reads it: seed it from the bundled
  * `skill-seed.json` when it's empty (a fresh install that hasn't run setup, which would otherwise
  * parse resumes against the small engineering-only fallback), then apply any newer curated
- * additions. Idempotent: a seeded dictionary is never re-seeded, so the user's edits stay. Returns
- * how many skills were seeded (0 when the dictionary already had some).
+ * additions. Idempotent: a dictionary with any skills is never re-seeded, so the user's edits stay
+ * (an emptied one counts as unseeded and gets the bundled seed back). Returns how many skills were
+ * seeded (0 when the dictionary already had some). Unlike setup, which upserts the whole seed,
+ * this never touches existing rows.
  */
-export function prepareSkillDictionary(
+export function ensureSkillDictionary(
   repo: Repository,
   seed: { name: string; category: string }[] = skillSeed.skills,
   additions: SkillAdditions = skillAdditions,

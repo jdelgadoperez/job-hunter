@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { style } from "@app/cli/style";
 import { profileFromResume, resumeAiClientFor } from "@app/profile/resume-profile";
 import { ensureDataDir, resolveDbPath, resolveDocsDir } from "@app/runtime/paths";
-import { prepareSkillDictionary } from "@app/runtime/setup-config";
+import { ensureSkillDictionary } from "@app/runtime/setup-config";
 import { getUpdateStatus } from "@app/runtime/update-check";
 import type { UpdateStatus } from "@app/runtime/version";
 import { Repository } from "@app/storage/repository";
@@ -161,7 +161,7 @@ export function registerServerShutdown(deps: {
 export function startServer(opts: ServeOptions = {}, signals: SignalTarget = process): void {
   ensureDataDir();
   const repo = new Repository(resolveDbPath(), { docsDir: resolveDocsDir() });
-  prepareSkillDictionary(repo);
+  ensureSkillDictionary(repo);
   const jobs = new ScanJobManager();
   const runScanForScope = createScanRunner(repo);
   const retryFailedScan = createRetryFailedScanRunner(repo);
