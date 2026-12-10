@@ -49,14 +49,18 @@ const ddgSearch = (query: string): string =>
 /**
  * Research links for the company behind a posting — website, Glassdoor, LinkedIn, Crunchbase.
  * Tier 1: every link is a deterministic, client-side URL (a scoped search where we can't know the
- * exact page), so this needs no backend and never fetches. For browser-sourced postings the
+ * exact page), so this needs no backend and never fetches. For browser- and sitemap-sourced postings the
  * posting URL is the company's own careers page, so its origin is a good direct website link;
  * otherwise the website falls back to a search like the rest.
  */
+/** Sources whose posting URLs are on the company's own site (rendered pages, its sitemap's job pages). */
+const ON_COMPANY_SITE = new Set(["browser", "sitemap"]);
+
 export function companyLinks(posting: JobPosting): CompanyLink[] {
   const name = companyDisplayName(posting.company);
-  const website =
-    posting.source === "browser" ? (siteOrigin(posting.url) ?? ddgSearch(name)) : ddgSearch(name);
+  const website = ON_COMPANY_SITE.has(posting.source)
+    ? (siteOrigin(posting.url) ?? ddgSearch(name))
+    : ddgSearch(name);
 
   return [
     { key: "website", label: "Website", href: website },

@@ -1,0 +1,504 @@
+import type { JobPosting } from "@app/domain/types";
+import { errorMessage } from "@app/net/error-message";
+import type { Fetcher } from "@app/net/fetcher";
+import type { CareersPage } from "../careers-page";
+import {
+  type CachedDescription,
+  type CachedDescriptionEntry,
+  planDetailFetches,
+} from "../description-cache";
+import { makePostingId } from "../posting-id";
+import { ALLOW_ALL, IDENTIFYING_USER_AGENT, parseRobots, type RobotsRules } from "../robots";
+import { MAX_SITEMAP_FILES, readSitemap, type SitemapEntry } from "../sitemap";
+import { type JobPostingData, readJobPostingPage } from "./jsonld";
+import type { ConnectorContext, ConnectorResult } from "./types";
+
+/**
+ * Reads a careers site that no ATS connector, embedded board or Phenom probe claims, the way search
+ * engines do: its sitemap lists the job pages (with `lastmod`), and each job page carries schema.org
+ * `JobPosting` data for Google for Jobs. Everything is plain HTTP with an identifying User-Agent.
+ *
+ * Politeness: robots.txt is read before any other request to the host, and its `Disallow` rules,
+ * `Crawl-delay` and `Sitemap` lines are honored. Requests to a site are spaced (at least
+ * `DEFAULT_DELAY_MS`) and capped per scan. A 401/403/429/503 or a bot challenge ends the site's crawl
+ * with a warning: it is never retried or worked around.
+ *
+ * Job pages are fetched only when new, when their `lastmod` changed, or when their cached copy is due
+ * for a refresh; the rest come from the description cache, which holds the whole mapped posting.
+ */
+
+export const SITEMAP_SOURCE = "sitemap";
+
+/** `closed`: the site's robots.txt or a block says not to read it, so nothing else (the browser
+ *  render) should read it either. */
+export type SitemapJobsResult = ConnectorResult | { ok: false; warning: string; closed: true };
+
+/** Minimum spacing between two requests to one site. */
+const DEFAULT_DELAY_MS = 1_000;
+/** Requests to one site per scan (robots.txt, sitemaps and job pages together). */
+const MAX_REQUESTS = 80;
+/** Job pages fetched per site per scan; the rest wait for later scans. */
+const MAX_JOB_PAGES = 50;
+/** Per-site politeness: a slow `Crawl-delay` shrinks the request cap so one site never holds its
+ *  lane for much longer than this. It bounds one site, never the scan. */
+const SITE_TIME_BUDGET_MS = 3 * 60_000;
+/** Job pages in a row without `JobPosting` data, before any has it, that end the crawl. */
+const BARREN_LIMIT = 5;
+/** Candidate job URLs considered per site (boards list tens of thousands). */
+const MAX_CANDIDATES = 5_000;
+
+/** A path segment that names jobs, for sites whose careers page sits at the root. */
+const JOB_SEGMENT =
+  /(^|[/_.-])(jobs?|careers?|positions?|openings?|vacanc(y|ies)|opportunit(y|ies)|requisitions?|postings?)([/_.-]|$)/i;
+
+const HEADERS = { "user-agent": IDENTIFYING_USER_AGENT };
+
+/** Bodies that are a bot challenge, not the page. */
+const CHALLENGE_MARKERS = [
+  "cf-chl",
+  "challenge-platform",
+  "just a moment...",
+  "attention required! | cloudflare",
+  "captcha",
+];
+
+/** Statuses that mean "don't read this site": refused, throttled, or behind a challenge. */
+const BLOCKING_STATUSES = new Set([401, 403, 429, 503]);
+
+type Got =
+  | { kind: "ok"; body: string }
+  | { kind: "gone" }
+  | { kind: "failed"; reason: string }
+  | { kind: "skipped" };
+
+/** One site's polite request queue: robots rules, spacing and a request cap. */
+class SiteSession {
+  rules: RobotsRules = ALLOW_ALL;
+  /** Why the site stopped answering (a block or challenge); later requests are skipped. */
+  blocked: string | undefined;
+  capReached = false;
+  private requests = 0;
+  private lastAt: number | undefined;
+  private maxRequests = MAX_REQUESTS;
+  private delayMs = DEFAULT_DELAY_MS;
+
+  constructor(
+    private readonly host: string,
+    private readonly fetcher: Fetcher,
+    private readonly sleep: (ms: number) => Promise<void>,
+    private readonly clock: () => number,
+  ) {}
+
+  applyRobots(rules: RobotsRules): void {
+    this.rules = rules;
+    const crawlDelayMs = (rules.crawlDelaySec ?? 0) * 1_000;
+    this.delayMs = Math.max(DEFAULT_DELAY_MS, crawlDelayMs);
+    this.maxRequests = Math.min(MAX_REQUESTS, Math.floor(SITE_TIME_BUDGET_MS / this.delayMs));
+  }
+
+  /** Whether `url` is on this site and robots.txt lets us read it. */
+  mayRead(url: URL): boolean {
+    return url.hostname === this.host && this.rules.isAllowed(`${url.pathname}${url.search}`);
+  }
+
+  async get(rawUrl: string): Promise<Got> {
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch {
+      return { kind: "skipped" };
+    }
+    if (this.blocked || !this.mayRead(url)) return { kind: "skipped" };
+    if (this.requests >= this.maxRequests) {
+      this.capReached = true;
+      return { kind: "skipped" };
+    }
+    if (this.lastAt !== undefined) {
+      const wait = this.lastAt + this.delayMs - this.clock();
+      if (wait > 0) await this.sleep(wait);
+    }
+    this.requests += 1;
+    this.lastAt = this.clock();
+    let res: Awaited<ReturnType<Fetcher["fetch"]>>;
+    try {
+      res = await this.fetcher.fetch(url.href, { headers: HEADERS });
+    } catch (error) {
+      return { kind: "failed", reason: errorMessage(error) };
+    }
+    const body = res.bodyText;
+    if (BLOCKING_STATUSES.has(res.statusCode) || isChallenge(body)) {
+      this.blocked = BLOCKING_STATUSES.has(res.statusCode)
+        ? `answered ${res.statusCode}`
+        : "served a bot challenge";
+      return { kind: "skipped" };
+    }
+    if (res.statusCode === 404 || res.statusCode === 410) return { kind: "gone" };
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return { kind: "failed", reason: `unexpected status ${res.statusCode}` };
+    }
+    // A redirect off the site is not this site's page.
+    if (res.finalUrl && hostOf(res.finalUrl) !== this.host) {
+      return { kind: "failed", reason: "redirected off the site" };
+    }
+    return { kind: "ok", body };
+  }
+
+  async text(url: string): Promise<string | undefined> {
+    const got = await this.get(url);
+    return got.kind === "ok" ? got.body : undefined;
+  }
+}
+
+function isChallenge(body: string): boolean {
+  const head = body.slice(0, 20_000).toLowerCase();
+  return CHALLENGE_MARKERS.some((marker) => head.includes(marker));
+}
+
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The directory a careers page sits in: `/careers/` for `/careers` or `/careers/index.html`. */
+export function careersScope(careersUrl: URL): string {
+  const path = careersUrl.pathname;
+  const last = path.slice(path.lastIndexOf("/") + 1);
+  const dir = last.includes(".") ? path.slice(0, path.lastIndexOf("/") + 1) : path;
+  return dir.endsWith("/") ? dir : `${dir}/`;
+}
+
+/**
+ * Whether `url` may be one of the careers page's job pages: on its host, under its directory (when
+ * that's the site root, a path that names jobs), not the careers page itself, and allowed by robots.
+ */
+function inScope(url: URL, careers: URL, scope: string, session: SiteSession): boolean {
+  if (!session.mayRead(url)) return false;
+  if (url.pathname === careers.pathname || `${url.pathname}/` === scope) return false;
+  if (!url.pathname.startsWith(scope)) return false;
+  return scope !== "/" || JOB_SEGMENT.test(url.pathname);
+}
+
+type Candidate = { url: string; fingerprint: string };
+
+/** A sitemap entry's cache fingerprint: its `lastmod` (none: refreshed on the cache's age alone). */
+function fingerprintOf(entry: SitemapEntry): string {
+  return `sitemap\u0000${entry.lastmod ?? ""}`;
+}
+
+/** Cached job pages hold the whole mapped posting (or that the page had none), versioned. */
+const CACHE_PREFIX = "job-hunter:jobposting:v1:";
+
+type CachedPage = { none: true } | JobPostingData;
+
+export function encodeCachedPage(page: CachedPage): string {
+  return `${CACHE_PREFIX}${JSON.stringify(page)}`;
+}
+
+export function decodeCachedPage(description: string): CachedPage | undefined {
+  if (!description.startsWith(CACHE_PREFIX)) return undefined;
+  try {
+    const raw = JSON.parse(description.slice(CACHE_PREFIX.length)) as Record<string, unknown>;
+    if (raw.none === true) return { none: true };
+    if (typeof raw.title !== "string" || typeof raw.description !== "string") return undefined;
+    const date = (value: unknown) => {
+      if (typeof value !== "string") return undefined;
+      const parsed = new Date(value);
+      return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+    };
+    const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+    const postedAt = date(raw.postedAt);
+    const validThrough = date(raw.validThrough);
+    const organization = text(raw.organization);
+    const location = text(raw.location);
+    const identifier = text(raw.identifier);
+    return {
+      title: raw.title,
+      description: raw.description,
+      ...(organization ? { organization } : {}),
+      ...(location ? { location } : {}),
+      ...(typeof raw.remote === "boolean" ? { remote: raw.remote } : {}),
+      ...(postedAt ? { postedAt } : {}),
+      ...(validThrough ? { validThrough } : {}),
+      ...(identifier ? { identifier } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export type SitemapJobsOptions = {
+  /** Waits between requests (tests pass a fake). */
+  sleep?: (ms: number) => Promise<void>;
+  /** Clock for request spacing (default `Date.now`). */
+  clock?: () => number;
+};
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export class SitemapJobsConnector {
+  readonly source = SITEMAP_SOURCE;
+
+  constructor(private readonly options: SitemapJobsOptions = {}) {}
+
+  /**
+   * Read a careers site's job pages. `page` is the careers page discovery already fetched (its HTML
+   * supplies job links when the site has no usable sitemap). Never throws.
+   */
+  async fetchPostings(
+    page: CareersPage,
+    fetcher: Fetcher,
+    context: ConnectorContext = {},
+  ): Promise<SitemapJobsResult> {
+    let careers: URL;
+    try {
+      careers = new URL(page.finalUrl);
+    } catch {
+      return { ok: false, warning: `unrecognized careers page URL: ${page.finalUrl}` };
+    }
+    const host = careers.hostname;
+    const session = new SiteSession(
+      host,
+      fetcher,
+      this.options.sleep ?? defaultSleep,
+      this.options.clock ?? Date.now,
+    );
+
+    // robots.txt comes first, before any other request to the host.
+    const robots = await readRobots(session, careers.origin);
+    if (!robots.ok) return robots;
+    session.applyRobots(robots.rules);
+    if (!session.mayRead(careers)) {
+      return {
+        ok: false,
+        warning: "robots.txt disallows the careers page; not read",
+        closed: true,
+      };
+    }
+
+    const scope = careersScope(careers);
+    const fromSitemap = await this.sitemapCandidates(session, careers, scope, robots.rules);
+    if (session.blocked)
+      return { ok: false, warning: `site ${session.blocked}; not read`, closed: true };
+    const candidates = fromSitemap ?? linkCandidates(page, careers, scope, session);
+    if (candidates.length === 0) return { ok: true, postings: [] };
+
+    const fetchedAt = context.now?.() ?? new Date();
+    const cache = context.descriptionCache;
+    let cached = new Map<string, CachedDescription>();
+    if (cache) {
+      try {
+        cached = await cache.getDescriptions(candidates.map((c) => c.url));
+      } catch {
+        cached = new Map();
+      }
+    }
+    const plan = planDetailFetches(candidates, cached, fetchedAt);
+    const pages = new Map<string, CachedPage>();
+    for (const { job } of plan.reuse) {
+      const decoded = decodeCachedPage(cached.get(job.url)?.description ?? "");
+      if (decoded) pages.set(job.url, decoded);
+    }
+
+    const fresh: CachedDescriptionEntry[] = [];
+    // Postings known from earlier scans count as found: the site does carry JobPosting data.
+    let found = [...pages.values()].filter((p) => !("none" in p)).length;
+    let barren = 0;
+    let fetched = 0;
+    let noJobPosting = false;
+    for (const job of plan.fetch) {
+      if (fetched >= MAX_JOB_PAGES) {
+        session.capReached = true;
+        break;
+      }
+      // A site whose job pages carry no JobPosting data isn't one this connector can read.
+      if (found === 0 && barren >= BARREN_LIMIT) {
+        noJobPosting = true;
+        break;
+      }
+      const got = await session.get(job.url);
+      if (got.kind === "skipped") {
+        if (session.blocked || session.capReached) break;
+        continue;
+      }
+      fetched += 1;
+      if (got.kind === "gone") continue;
+      if (got.kind === "failed") continue;
+      const data = readJobPostingPage(got.body);
+      const entry: CachedPage = data ?? { none: true };
+      if (data) found += 1;
+      else barren += 1;
+      pages.set(job.url, entry);
+      fresh.push({
+        url: job.url,
+        fingerprint: job.fingerprint,
+        description: encodeCachedPage(entry),
+        fetchedAt,
+      });
+    }
+    // Jobs left unfetched (request cap or block) keep their cached copy when they have one.
+    for (const job of plan.fetch) {
+      if (pages.has(job.url)) continue;
+      const decoded = decodeCachedPage(cached.get(job.url)?.description ?? "");
+      if (decoded) pages.set(job.url, decoded);
+    }
+    if (cache && fresh.length > 0) {
+      try {
+        await cache.putDescriptions(fresh);
+      } catch {
+        // Best-effort: the next scan refetches.
+      }
+    }
+
+    const postings: JobPosting[] = [];
+    for (const { url } of candidates) {
+      const data = pages.get(url);
+      if (!data || "none" in data) continue;
+      // A closed posting isn't posted; its page lingering doesn't make it open.
+      if (data.validThrough && data.validThrough.getTime() < fetchedAt.getTime()) continue;
+      postings.push(toPosting(data, url, host, context.companyName, fetchedAt));
+    }
+
+    if (noJobPosting && postings.length === 0) {
+      return { ok: true, postings, partial: "job pages carry no JobPosting data" };
+    }
+    const left = plan.fetch.length - fetched;
+    const partial = joinPartial(
+      session.blocked ? `site ${session.blocked}; stopped reading job pages` : undefined,
+      session.capReached && left > 0 ? `${left} job pages left for later scans` : undefined,
+    );
+    return { ok: true, postings, ...(partial ? { partial } : {}) };
+  }
+
+  /** Job URLs from the site's sitemap: robots `Sitemap:` lines, then the two usual names. Null when
+   *  no sitemap lists any. */
+  private async sitemapCandidates(
+    session: SiteSession,
+    careers: URL,
+    scope: string,
+    rules: RobotsRules,
+  ): Promise<Candidate[] | null> {
+    const declared = rules.sitemaps.filter((url) => hostOf(url) === careers.hostname);
+    const urls = [
+      ...new Set([
+        ...declared,
+        `${careers.origin}/sitemap.xml`,
+        `${careers.origin}/sitemap_index.xml`,
+      ]),
+    ];
+    for (const url of urls) {
+      const read = await readSitemap(url, {
+        fetchText: (child) => session.text(child),
+        pickChildren: preferJobSitemaps,
+        shouldStop: () => Boolean(session.blocked),
+      });
+      if (session.blocked) return null;
+      if (!read.ok) continue;
+      const seen = new Set<string>();
+      const candidates: Candidate[] = [];
+      for (const entry of read.entries) {
+        const url = parseUrl(entry.loc);
+        if (!url || seen.has(url.href) || !inScope(url, careers, scope, session)) continue;
+        seen.add(url.href);
+        candidates.push({ url: url.href, fingerprint: fingerprintOf(entry) });
+        if (candidates.length >= MAX_CANDIDATES) break;
+      }
+      if (candidates.length > 0) return candidates;
+    }
+    return null;
+  }
+}
+
+/** An index with too many children to read: keep the ones whose name says they list jobs. */
+function preferJobSitemaps(children: SitemapEntry[]): SitemapEntry[] {
+  if (children.length <= MAX_SITEMAP_FILES) return children;
+  const jobs = children.filter(({ loc }) => JOB_SEGMENT.test(parseUrl(loc)?.pathname ?? ""));
+  return jobs.length > 0 ? jobs : children;
+}
+
+/** A URL without its fragment or empty query params (sitemaps often carry blank tracking params,
+ *  e.g. `?ccuid=&gh_src=`), so one job keeps one URL and one posting id. */
+function parseUrl(raw: string, base?: string): URL | undefined {
+  try {
+    const url = new URL(raw, base);
+    url.hash = "";
+    for (const [key, value] of [...url.searchParams]) {
+      if (value === "") url.searchParams.delete(key, value);
+    }
+    if (url.searchParams.size === 0) url.search = "";
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** With no sitemap, the careers page's own links to job pages on the site. */
+function linkCandidates(
+  page: CareersPage,
+  careers: URL,
+  scope: string,
+  session: SiteSession,
+): Candidate[] {
+  const seen = new Set<string>();
+  const out: Candidate[] = [];
+  for (const match of page.html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'#][^"']*)["']/gi)) {
+    const url = parseUrl((match[1] ?? "").replace(/&amp;/g, "&"), careers.href);
+    if (!url || !/^https?:$/.test(url.protocol) || seen.has(url.href)) continue;
+    if (!inScope(url, careers, scope, session)) continue;
+    seen.add(url.href);
+    out.push({ url: url.href, fingerprint: fingerprintOf({ loc: url.href }) });
+    if (out.length >= MAX_CANDIDATES) break;
+  }
+  return out;
+}
+
+/** Notes joined into one `partial`, or undefined when there are none. */
+function joinPartial(...notes: (string | undefined)[]): string | undefined {
+  const present = notes.filter((note): note is string => Boolean(note));
+  return present.length > 0 ? present.join("; ") : undefined;
+}
+
+type RobotsRead = { ok: true; rules: RobotsRules } | Extract<SitemapJobsResult, { ok: false }>;
+
+/** RFC 9309: a missing file (404/410 and other 4xx) allows everything; a block, a challenge or an
+ *  unreachable file means the site isn't read. */
+async function readRobots(session: SiteSession, origin: string): Promise<RobotsRead> {
+  const got = await session.get(`${origin}/robots.txt`);
+  if (got.kind === "ok") return { ok: true, rules: parseRobots(got.body) };
+  if (got.kind === "gone") return { ok: true, rules: ALLOW_ALL };
+  if (session.blocked)
+    return { ok: false, warning: `robots.txt ${session.blocked}; site not read`, closed: true };
+  const reason = got.kind === "failed" ? got.reason : "skipped";
+  // Other 4xx statuses mean there's no robots.txt to honor.
+  if (/^unexpected status 4\d\d$/.test(reason)) return { ok: true, rules: ALLOW_ALL };
+  return {
+    ok: false,
+    warning: `robots.txt unreachable (${reason}); site not read`,
+    closed: true,
+  };
+}
+
+function toPosting(
+  data: JobPostingData,
+  url: string,
+  host: string,
+  companyName: string | undefined,
+  fetchedAt: Date,
+): JobPosting {
+  return {
+    // The id hashes the host, not the display name, so renaming a company keeps its postings.
+    id: makePostingId({ company: host, title: data.title, url }),
+    company: companyName?.trim() || data.organization || host,
+    title: data.title,
+    url,
+    source: SITEMAP_SOURCE,
+    description:
+      data.description || (data.location ? `${data.title} — ${data.location}` : data.title),
+    ...(data.location ? { location: data.location } : {}),
+    ...(data.remote !== undefined ? { remote: data.remote } : {}),
+    ...(data.postedAt ? { postedAt: data.postedAt } : {}),
+    fetchedAt,
+  };
+}
