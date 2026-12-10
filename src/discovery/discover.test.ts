@@ -1089,6 +1089,53 @@ describe("discover time budget", () => {
     expect(warnings.some((w) => w.source === "directory" && w.message.includes("3/5"))).toBe(true);
   });
 
+  it("gives connectors the deadline, so a long crawl stops at the budget, not after it", async () => {
+    let clockMs = 0;
+    const api = "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/External/jobs";
+    const calls: string[] = [];
+    // Each request burns 10s; the Workday board lists 200 jobs over 10 pages.
+    const fetcher: Fetcher = {
+      async fetch(url, init) {
+        clockMs += 10_000;
+        calls.push(url);
+        if (url !== api) return { statusCode: 404, finalUrl: url, bodyText: "" };
+        const { offset } = JSON.parse(String(init?.body ?? "{}")) as { offset: number };
+        const jobPostings = Array.from({ length: 20 }, (_, i) => ({
+          title: `Role ${offset + i}`,
+          externalPath: `/job/Remote/Role_${offset + i}`,
+        }));
+        return {
+          statusCode: 200,
+          finalUrl: url,
+          bodyText: JSON.stringify({ total: 200, jobPostings }),
+        };
+      },
+    };
+    const { postings, warnings, truncated } = await discover({
+      fetcher,
+      renderer: new GaugedRenderer("", "", new Gauge()),
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([{ name: "Acme", url: "https://acme.wd1.myworkdayjobs.com/External" }]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      budgetMs: 25_000,
+      now: () => clockMs,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    // Pages at 10s, 20s and 30s; the check before the fourth sees the budget spent.
+    expect(calls).toHaveLength(3);
+    expect(postings).toHaveLength(60);
+    expect(warnings).toContainEqual({
+      source: "Acme",
+      message: "stopped at the scan's time budget",
+    });
+    // No lead was skipped, but the board was read only in part: the scan is truncated, so its
+    // liveness pass won't count the unread roles as missing.
+    expect(truncated).toBe(true);
+  });
+
   it("does not truncate (and keeps retrying) when no budget is set", async () => {
     const reader = new FakeSharedViewReader(
       airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),

@@ -11,7 +11,7 @@ import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
 import { detectPhenomSite } from "./connectors/phenom";
 import { phenomConnector } from "./connectors/registry";
-import type { ConnectorResult } from "./connectors/types";
+import type { ConnectorContext, ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
@@ -34,7 +34,8 @@ export type DiscoverDeps = {
   concurrency?: number;
   delayMs?: number;
   /** Optional wall-clock budget (ms) for the whole crawl. Once exceeded, discover stops starting new
-   *  leads and skips the retry pass, returning partial results with `truncated: true` and a warning —
+   *  leads, connectors that page (Phenom, Workday) stop partway, and the retry pass is skipped,
+   *  returning partial results with `truncated: true` and a warning —
    *  so a growing directory degrades to a partial feed instead of blowing a hard job timeout. The
    *  hosted worker sets this below its runner timeout; local scans leave it unset (no budget). */
   budgetMs?: number;
@@ -62,8 +63,9 @@ export type DiscoverResult = {
   /** Companies on hosts we don't scrape (LinkedIn/Indeed/…), surfaced for manual review. */
   skipped: CompanyLead[];
   /** True when the crawl stopped early because `budgetMs` was reached: some leads were not crawled
-   *  this run. They remain in `companies` (the directory diff is unaffected), but the caller should
-   *  skip the liveness re-check — "not seen this scan" no longer means "gone". */
+   *  this run, or a connector stopped partway through a board's list. Uncrawled leads remain in
+   *  `companies` (the directory diff is unaffected), but the caller should skip the liveness
+   *  re-check — "not seen this scan" no longer means "gone". */
   truncated: boolean;
 };
 
@@ -176,6 +178,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const { leads, warnings } = await collectLeads(deps);
   deps.onProgress?.({ kind: "leads", total: leads.length });
 
+  // What every connector gets: the lead's name, the description cache, and the budget, so a long
+  // crawl (Phenom, Workday) stops at it instead of only before the next lead starts.
+  const connectorContext = (lead: CompanyLead): ConnectorContext => ({
+    companyName: lead.company,
+    ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+    ...(deps.budgetMs !== undefined ? { pastDeadline: overBudget } : {}),
+  });
+
   const browser = new BrowserConnector();
   const byId = new Map<string, JobPosting>();
   let started = 0;
@@ -252,10 +262,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       phenomSites.set(base, site);
     }
     site.crawl ??= phenomConnector
-      .fetchPostings(base, fetcher, {
-        companyName: lead.company,
-        ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
-      })
+      .fetchPostings(base, fetcher, connectorContext(lead))
       .catch((error): ConnectorResult => ({ ok: false, warning: errorMessage(error) }));
     const result = await site.crawl;
     if (!result.ok) return result;
@@ -268,10 +275,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
 
   const crawlBoard = (resolved: ResolvedAts, lead: CompanyLead): Promise<ConnectorResult> => {
     if (resolved.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
-    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
-      companyName: lead.company,
-      ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
-    });
+    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, connectorContext(lead));
   };
 
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
@@ -323,6 +327,9 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
   // Leads we never attempted because the wall-clock budget ran out mid-crawl (a `null` result below).
   let skippedOverBudget = 0;
+  // Set when a connector stopped partway through a board at the deadline: its unread roles weren't
+  // seen this scan, which says nothing about whether they're gone.
+  let cutAtDeadline = false;
   try {
     const collected = await Promise.all(
       leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
@@ -367,6 +374,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         failed.push({ lead, result });
         continue;
       }
+      if (result.timedOut) cutAtDeadline = true;
       if (result.partial) warnings.push({ source: lead.company, message: result.partial });
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
@@ -428,6 +436,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         });
         continue;
       }
+      if (result.timedOut) cutAtDeadline = true;
       if (result.partial) warnings.push({ source: lead.company, message: result.partial });
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
@@ -486,8 +495,8 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     });
   }
 
-  const truncated = skippedOverBudget > 0;
-  if (truncated) {
+  const truncated = skippedOverBudget > 0 || cutAtDeadline;
+  if (skippedOverBudget > 0) {
     warnings.push({
       source: "directory",
       message: `Time budget reached — crawled ${started}/${leads.length} companies this run; the remaining ${skippedOverBudget} will be picked up next run.`,

@@ -15,6 +15,9 @@ export type FeedRetryOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** Also retry a request that failed outright (connection reset, timeout), not just a 429. */
   networkErrors?: boolean;
+  /** Retry no more once this returns true (the scan's time budget is spent): the last response or
+   *  error stands, instead of a backoff sleep past the deadline. */
+  giveUp?: () => boolean;
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -45,14 +48,16 @@ export async function fetchWithRetry(
       res = await fetcher.fetch(url, init);
     } catch (error) {
       const delay = delays[attempt];
-      if (!retry.networkErrors || delay === undefined) {
+      if (!retry.networkErrors || delay === undefined || retry.giveUp?.()) {
         return { ok: false, warning: `request failed: ${errorMessage(error)}` };
       }
       await sleep(delay);
       continue;
     }
     const delay = delays[attempt];
-    if (!RETRYABLE_STATUSES.has(res.statusCode) || delay === undefined) return { ok: true, res };
+    if (!RETRYABLE_STATUSES.has(res.statusCode) || delay === undefined || retry.giveUp?.()) {
+      return { ok: true, res };
+    }
     await sleep(delay);
   }
 }

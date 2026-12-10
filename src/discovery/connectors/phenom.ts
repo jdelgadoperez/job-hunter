@@ -11,7 +11,13 @@ import {
 } from "../description-cache";
 import { makePostingId } from "../posting-id";
 import { type FeedRetryOptions, fetchWithRetry } from "./fetch-feed";
-import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
+import {
+  type AtsConnector,
+  type ConnectorContext,
+  type ConnectorResult,
+  DEADLINE_NOTE,
+  joinPartial,
+} from "./types";
 
 /**
  * Phenom career sites (often on the employer's own domain, e.g. `careers.example.com/us/en`) have
@@ -193,18 +199,32 @@ export class PhenomConnector implements AtsConnector {
       return { ok: false, warning: `unrecognized Phenom site URL: ${baseUrl}` };
     }
 
-    const first = await this.listJobs(baseUrl, fetcher);
+    // Past the scan's time budget, stop requesting and post what's been read (see `partial` below).
+    const pastDeadline = context.pastDeadline ?? (() => false);
+    const retry: FeedRetryOptions = { ...this.retry, giveUp: pastDeadline };
+    const first = await this.listJobs(baseUrl, fetcher, retry, pastDeadline);
     if (!first.ok) return first;
+    // `timedOut`: the deadline cut the job list (roles missing). `detailsCut`: it only skipped job
+    // pages, so some postings carry a cached or teaser description.
+    let timedOut = first.timedOut === true;
+    let detailsCut = false;
     const listed = new Map(first.jobs.map((job) => [job.jobId, job]));
 
     // Search pages come back in a shifting order (jobs posted the same day swap places between
     // requests), so one pass repeats some jobs and never shows others. The sitemap lists every job
     // id: re-page while that's cheaper than fetching the missing jobs one by one, then fetch the rest.
-    const wanted = await readSitemapJobIds(baseUrl, fetcher);
+    const wanted = timedOut ? null : await readSitemapJobIds(baseUrl, fetcher, retry, pastDeadline);
+    // A sitemap dropped at the deadline can't recover what search missed: the list may be short.
+    if (!wanted && pastDeadline()) timedOut = true;
     let missing = wanted ? [...wanted].filter((id) => !listed.has(id)) : [];
     for (let pass = 1; pass < MAX_PASSES && missing.length > first.pages; pass += 1) {
-      const again = await this.listJobs(baseUrl, fetcher);
+      if (pastDeadline()) {
+        timedOut = true;
+        break;
+      }
+      const again = await this.listJobs(baseUrl, fetcher, retry, pastDeadline);
       if (!again.ok) break;
+      if (again.timedOut) timedOut = true;
       const before = listed.size;
       for (const job of again.jobs) if (!listed.has(job.jobId)) listed.set(job.jobId, job);
       // Nothing new: the rest are likely closed jobs the sitemap still lists; fetch them directly.
@@ -237,9 +257,14 @@ export class PhenomConnector implements AtsConnector {
     await Promise.all(
       gapIds.map((jobId) =>
         limit(async () => {
+          if (pastDeadline()) {
+            timedOut = true;
+            return;
+          }
           const detail = await fetchJobDetail(
             phenomJobUrl(baseUrl, { jobId, title: "job" }),
             fetcher,
+            retry,
           );
           if (detail === "gone") gone += 1;
           if (!detail || detail === "gone" || detail.job?.jobId !== jobId) return;
@@ -280,7 +305,12 @@ export class PhenomConnector implements AtsConnector {
     await Promise.all(
       toFetch.map((job) =>
         limit(async () => {
-          const detail = await fetchJobDetail(job.url, fetcher);
+          // A job left unfetched keeps its cached description or the list's teaser, as past the cap.
+          if (pastDeadline()) {
+            detailsCut = true;
+            return;
+          }
+          const detail = await fetchJobDetail(job.url, fetcher, retry);
           const description = typeof detail === "object" ? detail.description : undefined;
           if (description !== undefined) {
             fresh.push({ url: job.url, fingerprint: job.fingerprint, description, fetchedAt });
@@ -320,15 +350,23 @@ export class PhenomConnector implements AtsConnector {
       const gap = `${unlisted} of the sitemap's ${wanted.size} jobs weren't read this scan`;
       partial = first.partial ? `${gap} (${first.partial})` : gap;
     }
-    return { ok: true, postings, ...(partial ? { partial } : {}) };
+    partial = joinPartial(partial, timedOut || detailsCut ? DEADLINE_NOTE : undefined);
+    return {
+      ok: true,
+      postings,
+      ...(partial ? { partial } : {}),
+      ...(timedOut ? { timedOut: true } : {}),
+    };
   }
 
   /** One pass over the search results. The first page failing is a warning; a later one truncates. */
   private async listJobs(
     baseUrl: string,
     fetcher: Fetcher,
+    retry: FeedRetryOptions,
+    pastDeadline: () => boolean,
   ): Promise<
-    | { ok: true; jobs: PhenomJob[]; pages: number; partial?: string }
+    | { ok: true; jobs: PhenomJob[]; pages: number; partial?: string; timedOut?: true }
     | { ok: false; warning: string }
   > {
     const jobs: PhenomJob[] = [];
@@ -338,13 +376,18 @@ export class PhenomConnector implements AtsConnector {
     const failures: string[] = [];
     let page = 0;
     for (; page < MAX_PAGES; page += 1) {
+      // The first page always runs, so a started crawl yields something (at most one page past).
+      if (page > 0 && pastDeadline()) {
+        const partial = failures.length ? skippedPages(failures) : undefined;
+        return { ok: true, jobs, pages: page, timedOut: true, ...(partial ? { partial } : {}) };
+      }
       const from = page * PAGE_SIZE;
       const url = new URL("search-results", baseUrl);
       url.searchParams.set("from", String(from));
       url.searchParams.set("s", "1");
       // Large sites drop the odd connection mid-crawl, so search pages retry those too.
       const result = await fetchDdo(url.href, fetcher, PhenomSearch, {
-        ...this.retry,
+        ...retry,
         networkErrors: true,
       });
       if (!result.ok) {
@@ -354,7 +397,9 @@ export class PhenomConnector implements AtsConnector {
         failures.push(result.warning);
         failedInRow += 1;
         if (failedInRow >= MAX_FAILED_PAGES) {
-          return { ok: true, jobs, pages: page + 1, partial: skippedPages(failures) };
+          // A retry given up at the deadline can be what failed these pages.
+          const timedOut = pastDeadline() ? { timedOut: true as const } : {};
+          return { ok: true, jobs, pages: page + 1, partial: skippedPages(failures), ...timedOut };
         }
         continue;
       }
@@ -410,11 +455,16 @@ function stoppedEarly(pages: number, totalHits: number | undefined): string {
 
 /** Every job id in the site's sitemap (`sitemap.xml`, or `sitemap_index.xml` and its children);
  *  null when there is none or it can't be read. */
-async function readSitemapJobIds(baseUrl: string, fetcher: Fetcher): Promise<Set<string> | null> {
+async function readSitemapJobIds(
+  baseUrl: string,
+  fetcher: Fetcher,
+  retry: FeedRetryOptions,
+  pastDeadline: () => boolean,
+): Promise<Set<string> | null> {
   const host = new URL(baseUrl).hostname;
   const jobPrefix = new URL("job/", baseUrl).href;
   for (const name of ["sitemap.xml", "sitemap_index.xml"]) {
-    const top = await fetchText(new URL(name, baseUrl).href, fetcher);
+    const top = await fetchText(new URL(name, baseUrl).href, fetcher, retry);
     if (top === undefined) continue;
     const bodies = [top];
     if (/<sitemapindex[\s>]/i.test(top)) {
@@ -429,7 +479,8 @@ async function readSitemapJobIds(baseUrl: string, fetcher: Fetcher): Promise<Set
       // Too many files to read: a partial id list would hide jobs as "complete", so don't use one.
       if (children.length > MAX_SITEMAP_FILES) return null;
       for (const child of children) {
-        const body = await fetchText(child, fetcher);
+        if (pastDeadline()) return null; // an incomplete list would look like missing jobs
+        const body = await fetchText(child, fetcher, retry);
         if (body === undefined) return null; // an incomplete list would look like missing jobs
         bodies.push(body);
       }
@@ -462,8 +513,12 @@ function safeDecode(value: string): string {
   }
 }
 
-async function fetchText(url: string, fetcher: Fetcher): Promise<string | undefined> {
-  const fetched = await fetchWithRetry(fetcher, url, { headers: PAGE_HEADERS });
+async function fetchText(
+  url: string,
+  fetcher: Fetcher,
+  retry: FeedRetryOptions,
+): Promise<string | undefined> {
+  const fetched = await fetchWithRetry(fetcher, url, { headers: PAGE_HEADERS }, retry);
   if (!fetched.ok) return undefined;
   const { statusCode, bodyText } = fetched.res;
   return statusCode >= 200 && statusCode < 300 ? bodyText : undefined;
@@ -499,8 +554,9 @@ function staleFor(cached: ReadonlyMap<string, CachedDescription>, job: JobRef): 
 async function fetchJobDetail(
   url: string,
   fetcher: Fetcher,
+  retry: FeedRetryOptions,
 ): Promise<{ job?: PhenomJob; description?: string } | "gone" | undefined> {
-  const result = await fetchDdo(url, fetcher, PhenomJobDetail);
+  const result = await fetchDdo(url, fetcher, PhenomJobDetail, retry);
   if (!result.ok) return result.status === 404 || result.status === 410 ? "gone" : undefined;
   const job = result.data.jobDetail.data.job;
   if (!job) return "gone";

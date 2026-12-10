@@ -8,9 +8,14 @@ import {
   planDetailFetches,
 } from "../description-cache";
 import { makePostingId } from "../posting-id";
-import { fetchFeed } from "./fetch-feed";
+import { type FeedRetryOptions, fetchFeed } from "./fetch-feed";
 import { WorkdayFeed, WorkdayJobDetail } from "./schemas";
-import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
+import {
+  type AtsConnector,
+  type ConnectorContext,
+  type ConnectorResult,
+  DEADLINE_NOTE,
+} from "./types";
 
 const PAGE_SIZE = 20;
 const MAX_PAGES = 10; // bound a single company to ~200 roles
@@ -68,8 +73,16 @@ export class WorkdayConnector implements AtsConnector {
     const wd = parseWorkdayUrl(careersUrl);
     if (!wd) return { ok: false, warning: `unrecognized Workday URL: ${careersUrl}` };
 
-    const listResult = await this.listJobs(wd, fetcher);
+    // Past the scan's time budget, stop requesting and post what's been read, flagged partial.
+    const pastDeadline = context.pastDeadline ?? (() => false);
+    // No 429 backoff sleeps past the deadline either.
+    const retry: FeedRetryOptions = { giveUp: pastDeadline };
+    const listResult = await this.listJobs(wd, fetcher, retry, pastDeadline);
     if (!listResult.ok) return listResult;
+    // `timedOut`: the deadline cut the job list (roles missing). `detailsCut`: it only skipped detail
+    // fetches, so some postings carry a cached or title-only description.
+    const timedOut = listResult.timedOut === true;
+    let detailsCut = false;
 
     const fetchedAt = context.now?.() ?? new Date();
     // Offset paging can return a job twice if the list shifts mid-crawl; keep the first copy so a
@@ -102,14 +115,19 @@ export class WorkdayConnector implements AtsConnector {
     await Promise.all(
       plan.fetch.map((job) =>
         limit(async () => {
-          const description = await this.fetchDescription(wd, job, fetcher);
+          // A failed (or, past the budget, skipped) refresh of an unchanged job keeps its cached
+          // description rather than degrading to title + location.
+          const prior = cached.get(job.url);
+          const stale = prior?.fingerprint === job.fingerprint ? prior.description : undefined;
+          if (pastDeadline()) {
+            detailsCut = true;
+            descriptions.set(job.url, stale ?? fallbackDescription(job));
+            return;
+          }
+          const description = await this.fetchDescription(wd, job, fetcher, retry);
           if (description !== undefined) {
             fresh.push({ url: job.url, fingerprint: job.fingerprint, description, fetchedAt });
           }
-          // A failed refresh of an unchanged job keeps its cached description rather than
-          // degrading to title + location.
-          const prior = cached.get(job.url);
-          const stale = prior?.fingerprint === job.fingerprint ? prior.description : undefined;
           descriptions.set(job.url, description ?? stale ?? fallbackDescription(job));
         }),
       ),
@@ -136,28 +154,41 @@ export class WorkdayConnector implements AtsConnector {
         }) satisfies JobPosting,
     );
 
-    return { ok: true, postings };
+    return {
+      ok: true,
+      postings,
+      ...(timedOut || detailsCut ? { partial: DEADLINE_NOTE } : {}),
+      ...(timedOut ? { timedOut: true } : {}),
+    };
   }
 
   /** Page through the CXS jobs list, collecting job refs (title + path + location). */
   private async listJobs(
     wd: WorkdaySite,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: WorkdayJobRef[] } | { ok: false; warning: string }> {
+    retry: FeedRetryOptions,
+    pastDeadline: () => boolean,
+  ): Promise<
+    { ok: true; jobs: WorkdayJobRef[]; timedOut?: true } | { ok: false; warning: string }
+  > {
     const apiUrl = `https://${wd.host}/wday/cxs/${wd.tenant}/${wd.site}/jobs`;
     const jobs: WorkdayJobRef[] = [];
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
+      // The first page always runs, so a started crawl yields something (at most one page past).
+      if (page > 0 && pastDeadline()) return { ok: true, jobs, timedOut: true };
       const offset = page * PAGE_SIZE;
       const init: FetchInit = {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json", ...UA_HEADERS },
         body: JSON.stringify({ appliedFacets: {}, limit: PAGE_SIZE, offset, searchText: "" }),
       };
-      const result = await fetchFeed(fetcher, apiUrl, WorkdayFeed, init);
+      const result = await fetchFeed(fetcher, apiUrl, WorkdayFeed, init, retry);
       if (!result.ok) {
         // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, jobs };
+        if (page === 0) return result;
+        // A retry given up at the deadline can be what failed this page: the list is cut by it.
+        return pastDeadline() ? { ok: true, jobs, timedOut: true } : { ok: true, jobs };
       }
 
       for (const job of result.data.jobPostings) {
@@ -183,9 +214,11 @@ export class WorkdayConnector implements AtsConnector {
     wd: WorkdaySite,
     job: WorkdayJobRef,
     fetcher: Fetcher,
+    retry: FeedRetryOptions,
   ): Promise<string | undefined> {
     const detailUrl = `https://${wd.host}/wday/cxs/${wd.tenant}/${wd.site}${job.externalPath}`;
-    const result = await fetchFeed(fetcher, detailUrl, WorkdayJobDetail, { headers: UA_HEADERS });
+    const init = { headers: UA_HEADERS };
+    const result = await fetchFeed(fetcher, detailUrl, WorkdayJobDetail, init, retry);
     if (!result.ok) return undefined;
     return result.data.jobPostingInfo.jobDescription?.trim() || undefined;
   }

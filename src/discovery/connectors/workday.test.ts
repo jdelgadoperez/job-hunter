@@ -76,6 +76,70 @@ describe("WorkdayConnector", () => {
     expect(second?.description).toBe("Product Manager");
   });
 
+  it("stops paging and skips detail fetches at the scan's deadline, flagged partial", async () => {
+    const calls: string[] = [];
+    const page = (offset: number) =>
+      JSON.stringify({
+        total: 100,
+        jobPostings: Array.from({ length: 20 }, (_, i) => ({
+          title: `Role ${offset + i}`,
+          externalPath: `/job/Remote/Role_${offset + i}`,
+        })),
+      });
+    const fetcher = {
+      async fetch(url: string, init?: { body?: string }) {
+        calls.push(url);
+        if (url === API) {
+          const { offset } = JSON.parse(init?.body ?? "{}") as { offset: number };
+          return { statusCode: 200, finalUrl: url, bodyText: page(offset) };
+        }
+        return { statusCode: 200, finalUrl: url, bodyText: DETAIL_1_BODY };
+      },
+    };
+    // The deadline passes after the second list page.
+    const pastDeadline = () => calls.filter((u) => u === API).length >= 2;
+    const result = await new WorkdayConnector().fetchPostings(CAREERS, fetcher, { pastDeadline });
+    if (!result.ok) throw new Error(result.warning);
+    expect(result.postings).toHaveLength(40);
+    expect(calls).toHaveLength(2); // two list pages, no detail fetches
+    expect(result.postings[0]?.description).toBe("Role 0");
+    expect(result.partial).toBe("stopped at the scan's time budget");
+    expect(result.timedOut).toBe(true);
+  });
+
+  it("flags a later list page that fails at the deadline as cut, not complete", async () => {
+    let past = false;
+    const fetcher = {
+      async fetch(url: string, init?: { body?: string }) {
+        const { offset } = JSON.parse(init?.body ?? "{}") as { offset?: number };
+        if (url === API && offset === 0) {
+          past = true; // the deadline passes while the first page is read
+          const jobPostings = Array.from({ length: 20 }, (_, i) => ({
+            title: `Role ${i}`,
+            externalPath: `/job/Remote/Role_${i}`,
+          }));
+          return {
+            statusCode: 200,
+            finalUrl: url,
+            bodyText: JSON.stringify({ total: 40, jobPostings }),
+          };
+        }
+        return { statusCode: 429, finalUrl: url, bodyText: "" };
+      },
+    };
+    // The check before page 2 is still inside the budget; the 429 on it isn't retried past it.
+    let checks = 0;
+    const pastDeadline = () => {
+      if (!past) return false;
+      checks += 1;
+      return checks > 1;
+    };
+    const result = await new WorkdayConnector().fetchPostings(CAREERS, fetcher, { pastDeadline });
+    if (!result.ok) throw new Error(result.warning);
+    expect(result.postings).toHaveLength(20);
+    expect(result.timedOut).toBe(true);
+  });
+
   it("warns for an unrecognized Workday URL", async () => {
     const result = await new WorkdayConnector().fetchPostings(
       "https://x.com/y",

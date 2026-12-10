@@ -1,7 +1,7 @@
 import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { fetchFeed, formatIssuePath } from "./fetch-feed";
+import { fetchFeed, fetchWithRetry, formatIssuePath } from "./fetch-feed";
 
 const URL = "https://ats.example/feed";
 const Schema = z.object({ jobs: z.array(z.object({ title: z.string() })) });
@@ -45,6 +45,34 @@ describe("fetchFeed", () => {
     });
     expect(result).toEqual({ ok: false, warning: "unexpected status 429" });
     expect(fetcher.calls).toBe(3);
+  });
+
+  it("stops retrying once giveUp says the scan's deadline has passed", async () => {
+    const neverSleep = async () => {
+      throw new Error("should not sleep past the deadline");
+    };
+    const throttled = scripted([THROTTLED]);
+    const result = await fetchFeed(throttled, URL, Schema, undefined, {
+      sleep: neverSleep,
+      giveUp: () => true,
+    });
+    expect(result).toEqual({ ok: false, warning: "unexpected status 429" });
+    expect(throttled.calls).toBe(1);
+
+    let calls = 0;
+    const dropping: Fetcher = {
+      fetch: async () => {
+        calls += 1;
+        throw new Error("socket hang up");
+      },
+    };
+    const dropped = await fetchWithRetry(dropping, URL, undefined, {
+      networkErrors: true,
+      sleep: neverSleep,
+      giveUp: () => true,
+    });
+    expect(dropped).toEqual({ ok: false, warning: "request failed: socket hang up" });
+    expect(calls).toBe(1);
   });
 
   it("does not retry other failures", async () => {

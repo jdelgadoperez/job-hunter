@@ -223,6 +223,60 @@ describe("PhenomConnector", () => {
     expect(result.postings.filter((p) => p.description === "<p>Full</p>")).toHaveLength(200);
   });
 
+  it("stops paging at the scan's deadline and returns what it read, flagged partial", async () => {
+    const fetcher = new RouteFetcher({});
+    fetcher.fetch = async (url: string) => {
+      fetcher.calls.push(url);
+      const from = Number(new URL(url).searchParams.get("from") ?? "-1");
+      if (from >= 0) return ok(searchPage([job(`R-${from}`, `Role ${from}`)], 1_000_000));
+      return ok(detailPage("<p>Full</p>"));
+    };
+    // The deadline passes once three search pages have been requested.
+    const pastDeadline = () =>
+      fetcher.calls.filter((u) => u.includes("search-results")).length >= 3;
+    const result = await connector.fetchPostings(BASE, fetcher, { now, pastDeadline });
+    if (!result.ok) throw new Error(result.warning);
+    expect(result.postings).toHaveLength(3);
+    expect(result.partial).toBe("stopped at the scan's time budget");
+    expect(result.timedOut).toBe(true);
+    // No sitemap read and no job pages once the deadline has passed.
+    expect(fetcher.calls).toHaveLength(3);
+    expect(result.postings[0]?.description).toContain("Teaser for Role 0");
+  });
+
+  it("skips job pages once the deadline passes mid-fetch", async () => {
+    const jobs = Array.from({ length: 6 }, (_, i) => job(`R-${i}`, `Role ${i}`));
+    const fetcher = new RouteFetcher({
+      [search(0)]: ok(searchPage(jobs, 6)),
+      ...Object.fromEntries(
+        jobs.map((j) => [
+          `${BASE}job/${j.jobId}/${j.title.replace(" ", "-")}`,
+          ok(detailPage("<p>Full</p>")),
+        ]),
+      ),
+    });
+    let detailBudget = 2;
+    const pastDeadline = () => {
+      const pages = fetcher.calls.filter((u) => u.includes("/job/")).length;
+      return pages >= detailBudget;
+    };
+    const cut = await connector.fetchPostings(BASE, fetcher, { now, pastDeadline });
+    if (!cut.ok) throw new Error(cut.warning);
+    expect(cut.postings).toHaveLength(6);
+    expect(fetcher.calls.filter((u) => u.includes("/job/"))).toHaveLength(2);
+    expect(cut.postings.filter((p) => p.description === "<p>Full</p>")).toHaveLength(2);
+    expect(cut.partial).toBe("stopped at the scan's time budget");
+    // Every listed job is still posted, so the scan isn't truncated by this.
+    expect(cut.timedOut).toBeUndefined();
+
+    // Without a deadline in reach, the same site is read whole and nothing is flagged.
+    detailBudget = Number.POSITIVE_INFINITY;
+    const whole = await connector.fetchPostings(BASE, fetcher, { now, pastDeadline });
+    if (!whole.ok) throw new Error(whole.warning);
+    expect(whole.partial).toBeUndefined();
+    expect(whole.timedOut).toBeUndefined();
+  });
+
   it("reads jobs whose optional fields are null", async () => {
     const fetcher = new RouteFetcher({
       [search(0)]: ok(
