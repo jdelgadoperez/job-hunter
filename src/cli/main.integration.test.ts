@@ -167,6 +167,21 @@ describe("main dispatch", () => {
     repo.close();
   });
 
+  it("seeds the skill dictionary on a fresh install, so profile matches beyond the fallback list", async () => {
+    // Kafka and Datadog aren't in the engineering-only fallback list, only in the bundled seed.
+    h.resumeText = "Ran Kafka pipelines and Datadog monitors.";
+    try {
+      await runCli("profile", "/tmp/cv.md");
+    } finally {
+      h.resumeText = "Experienced with TypeScript and React.";
+    }
+    expect(logged()).not.toContain("No skills found");
+    const repo = openDb();
+    expect(repo.getSkillDictionary().length).toBeGreaterThan(100);
+    expect(repo.getLatestProfile()?.skills).toEqual(expect.arrayContaining(["kafka", "datadog"]));
+    repo.close();
+  });
+
   it("reports an empty list before any scan, on stderr not stdout", async () => {
     await runCli("list");
     expect(stderrLogged()).toContain("No matches yet");
