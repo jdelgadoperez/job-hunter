@@ -127,6 +127,7 @@ describe("parseJobFeed escaping (#230)", () => {
   it("tolerates double-escaped text, except it never invents angle brackets", () => {
     expect(first("<title>R&amp;amp;D &amp;#8211; Lead</title>")?.title).toBe("R&D – Lead");
     expect(first("<title>A &amp;lt;b&amp;gt;</title>")?.title).toBe("A &lt;b&gt;");
+    expect(first("<title>A &amp;#60;b&amp;#x3E;</title>")?.title).toBe("A &#60;b&#x3E;");
   });
 
   it("normalizes whitespace in plain-text fields", () => {

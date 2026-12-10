@@ -24,15 +24,18 @@ const ENTITIES: Record<string, string> = {
   nbsp: " ",
 };
 
+/** Decode XML/HTML entities. `keep` names decoded characters to leave escaped as written. */
 function decodeEntities(text: string, keep: ReadonlySet<string> = new Set()): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
-    if (keep.has(code.toLowerCase())) return whole;
+    let decoded: string | undefined;
     if (code[0] === "#") {
       const n =
         code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+      decoded = Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
+    } else {
+      decoded = ENTITIES[code.toLowerCase()];
     }
-    return ENTITIES[code.toLowerCase()] ?? whole;
+    return decoded === undefined || keep.has(decoded) ? whole : decoded;
   });
 }
 
@@ -41,9 +44,6 @@ function textOf(raw: string): string {
   const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(raw);
   return (cdata ? (cdata[1] ?? "") : decodeEntities(raw)).trim();
 }
-
-/** Entities a plain-text field keeps after its XML decode (see `plainField`). */
-const KEEP_ESCAPED = new Set(["lt", "gt"]);
 
 /** HTML to plain text: block tags become line breaks, other tags are dropped. */
 export function plainText(html: string): string {
@@ -81,6 +81,9 @@ function child(block: string, names: string[]): string | undefined {
   return el ? textOf(el.inner) : undefined;
 }
 
+/** Characters a plain-text field's second decode leaves escaped, named or numeric (see `plainField`). */
+const KEEP_ESCAPED: ReadonlySet<string> = new Set(["<", ">"]);
+
 /**
  * A field that holds plain text (title, company, location), read so that each layer of escaping is
  * undone once (#230). Two cases carry HTML and go through `plainText`, as before: CDATA (whose
@@ -89,8 +92,9 @@ function child(block: string, names: string[]): string | undefined {
  * `<Remote>` in a title is kept as text.
  *
  * Feeds that escape their text twice (`R&amp;amp;D`, `&amp;#8217;`) are tolerated on purpose: after
- * the XML decode, entities are decoded a second time, except `&lt;`/`&gt;`, which are kept as
- * written. A title can then show a literal `&lt;` but never gains angle brackets the feed didn't send.
+ * the XML decode, entities are decoded a second time, except those for `<` and `>` (`&lt;`,
+ * `&#60;`, `&#x3e;`…), which are kept as written. A title can then show a literal `&lt;`, but it
+ * never gains angle brackets the feed didn't send.
  */
 function plainField(el: RawElement | undefined): string | undefined {
   if (!el) return undefined;
@@ -101,6 +105,11 @@ function plainField(el: RawElement | undefined): string | undefined {
     ? plainText(once)
     : decodeEntities(once, KEEP_ESCAPED).replace(/\s+/g, " ").trim();
   return text || undefined;
+}
+
+/** The first matching child element read as a plain-text field (see `plainField`). */
+function field(block: string, names: string[]): string | undefined {
+  return plainField(element(block, names));
 }
 
 /** The raw inner markup of the first `<name>` element (not decoded), e.g. Atom's `<author>`. */
@@ -159,7 +168,7 @@ export function parseJobFeed(xml: string, feedUrl: string): { title?: string; it
   const head = xml.split(new RegExp(String.raw`<${tag}\b`, "i"))[0] ?? "";
   const items: FeedItem[] = [];
   for (const block of blocks) {
-    const title = plainField(element(block, ["title"]));
+    const title = field(block, ["title"]);
     const link = isAtom ? atomLink(block) : child(block, ["link"]);
     // A `<guid>` is often an opaque id ("8812"), so it only stands in for a missing link when it is
     // already an absolute URL; resolving it against the feed URL would invent a broken link.
@@ -173,15 +182,11 @@ export function parseJobFeed(xml: string, feedUrl: string): { title?: string; it
     const description = plainText(
       child(block, ["encoded", "content", "description", "summary"]) ?? "",
     );
-    const company = plainField(
-      element(block, ["company", "employer", "hiringOrganization", "companyName"]),
-    );
-    const author = plainField(
-      isAtom
-        ? element(innerOf(block, "author") ?? "", ["name"])
-        : element(block, ["creator", "author"]),
-    );
-    const location = plainField(element(block, ["location", "joblocation", "city", "region"]));
+    const company = field(block, ["company", "employer", "hiringOrganization", "companyName"]);
+    const author = isAtom
+      ? field(innerOf(block, "author") ?? "", ["name"])
+      : field(block, ["creator", "author"]);
+    const location = field(block, ["location", "joblocation", "city", "region"]);
     const dateText = child(block, ["pubDate", "published", "updated", "date"]);
     const date = dateText ? new Date(dateText) : undefined;
     items.push({
@@ -193,7 +198,7 @@ export function parseJobFeed(xml: string, feedUrl: string): { title?: string; it
       ...(date && !Number.isNaN(date.getTime()) ? { postedAt: date } : {}),
     });
   }
-  const feedTitle = plainField(element(head, ["title"]));
+  const feedTitle = field(head, ["title"]);
   return { ...(feedTitle ? { title: feedTitle } : {}), items };
 }
 
