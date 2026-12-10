@@ -168,6 +168,43 @@ describe("runProfile", () => {
     repo.close();
   });
 
+  it("warns that the dictionary is empty when nothing could be extracted from it", async () => {
+    const repo = newRepo();
+    const out = capture();
+    const built = await runProfile(
+      { repo, readResume: async () => "Ran the front desk." },
+      "/tmp/cv.txt",
+      out.log,
+    );
+    expect(built.skills).toEqual([]);
+    expect(out.lines.join("\n")).toContain("the skill dictionary is empty");
+    repo.close();
+  });
+
+  it("warns about the resume when a seeded dictionary finds no skills", async () => {
+    const repo = newRepo();
+    repo.seedSkills([{ name: "typescript", category: "engineering" }]);
+    const out = capture();
+    await runProfile(
+      { repo, readResume: async () => "Ran the front desk." },
+      "/tmp/cv.txt",
+      out.log,
+    );
+    const text = out.lines.join("\n");
+    expect(text).toContain("No skills found in this resume");
+    expect(text).not.toContain("dictionary is empty");
+    repo.close();
+  });
+
+  it("doesn't warn when skills were found", async () => {
+    const repo = newRepo();
+    repo.seedSkills([{ name: "typescript", category: "engineering" }]);
+    const out = capture();
+    await runProfile({ repo, readResume: async () => "TypeScript." }, "/tmp/cv.txt", out.log);
+    expect(out.lines.join("\n")).not.toContain("No skills found");
+    repo.close();
+  });
+
   it("adds Claude's pass when given a client and lists skills the dictionary lacks", async () => {
     const repo = newRepo();
     repo.seedSkills([{ name: "typescript", category: "engineering" }]);

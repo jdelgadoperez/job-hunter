@@ -1,4 +1,5 @@
 import skillAdditions from "@app/domain/data/skill-additions.json";
+import skillSeed from "@app/domain/data/skill-seed.json";
 import { ANTHROPIC_KEY_SETTING } from "@app/matching/settings-keys";
 import { buildProfile } from "@app/profile/build-profile";
 import { resumeDictionary, withoutOffPackUnknowns } from "@app/profile/resume-dictionary";
@@ -53,6 +54,23 @@ export function seedSkillDictionary(
 ): number {
   repo.seedSkills(skills);
   return repo.getSkillDictionary().length;
+}
+
+/**
+ * Make sure the skill dictionary is ready before anything reads it: seed it from the bundled
+ * `skill-seed.json` when it's empty (a fresh install that hasn't run setup, which would otherwise
+ * parse resumes against the small engineering-only fallback), then apply any newer curated
+ * additions. Idempotent: a seeded dictionary is never re-seeded, so the user's edits stay. Returns
+ * how many skills were seeded (0 when the dictionary already had some).
+ */
+export function prepareSkillDictionary(
+  repo: Repository,
+  seed: { name: string; category: string }[] = skillSeed.skills,
+  additions: SkillAdditions = skillAdditions,
+): number {
+  const seeded = repo.getSkillDictionary().length === 0 ? seedSkillDictionary(repo, seed) : 0;
+  topUpSkillDictionary(repo, additions);
+  return seeded;
 }
 
 /**

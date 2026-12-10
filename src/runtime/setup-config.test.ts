@@ -4,6 +4,7 @@ import { Repository } from "@app/storage/repository";
 import { describe, expect, it } from "vitest";
 import {
   applyConfig,
+  prepareSkillDictionary,
   SKILL_ADDITIONS_VERSION_SETTING,
   type SkillAdditions,
   seedSkillDictionary,
@@ -125,6 +126,43 @@ describe("topUpSkillDictionary", () => {
     seedSkillDictionary(repo, skillSeed.skills);
     topUpSkillDictionary(repo);
     expect(repo.listSkillAliases()).toHaveLength(skillAdditions.aliases.length);
+    repo.close();
+  });
+});
+
+describe("prepareSkillDictionary", () => {
+  const additions: SkillAdditions = {
+    version: 2,
+    skills: [{ name: "nestjs", category: "engineering", since: 2 }],
+    aliases: [],
+  };
+
+  it("seeds an empty dictionary, then applies the curated additions", () => {
+    const repo = newRepo();
+    const seeded = prepareSkillDictionary(
+      repo,
+      [{ name: "kubernetes", category: "engineering" }],
+      additions,
+    );
+    expect(seeded).toBe(1);
+    expect(repo.getSkillDictionary()).toEqual(["kubernetes", "nestjs"]);
+    repo.close();
+  });
+
+  it("leaves a seeded dictionary and the user's edits alone", () => {
+    const repo = newRepo();
+    seedSkillDictionary(repo, [{ name: "terraform", category: "engineering" }]);
+    expect(
+      prepareSkillDictionary(repo, [{ name: "kubernetes", category: "engineering" }], additions),
+    ).toBe(0);
+    expect(repo.getSkillDictionary()).not.toContain("kubernetes");
+    repo.close();
+  });
+
+  it("seeds the bundled dictionary by default", () => {
+    const repo = newRepo();
+    expect(prepareSkillDictionary(repo)).toBe(skillSeed.skills.length);
+    expect(prepareSkillDictionary(repo)).toBe(0);
     repo.close();
   });
 });

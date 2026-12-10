@@ -142,6 +142,15 @@ export async function runProfile(
         (profile.parsedWith === "ai" ? " (keywords + Claude)." : "."),
     ),
   );
+  if (profile.skills.length === 0) {
+    log(
+      style.warn(
+        deps.repo.getSkillDictionary().length === 0
+          ? "No skills found: the skill dictionary is empty. Run `npm run setup` to seed it, then run `job-hunter profile` again."
+          : "No skills found in this resume. Check that the file has readable text (a scanned PDF has none) and lists your skills, or add missing skills in the dashboard's Skills tab.",
+      ),
+    );
+  }
   const unknown = profile.unknownSkills ?? [];
   if (unknown.length > 0) {
     log(
