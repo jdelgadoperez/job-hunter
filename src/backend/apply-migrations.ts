@@ -54,12 +54,13 @@ export async function listPendingMigrations(
  * so re-applying is safe even if a version is somehow half-recorded. A migration that throws aborts
  * the run (its transaction rolls back) — better to stop loudly than crawl into a half-migrated schema.
  * If the ledger itself can't be read (permissions, or a database predating the CLI) we log and skip
- * auto-migrate rather than block a possibly-healthy database.
+ * auto-migrate rather than block a possibly-healthy database, and return `null` so the caller
+ * doesn't report the schema as checked (#223). Otherwise returns the versions applied.
  */
 export async function applyPendingMigrations(
   sql: Sql,
   opts: { migrations?: Migration[]; log?: (message: string) => void } = {},
-): Promise<string[]> {
+): Promise<string[] | null> {
   const log = opts.log ?? console.log;
   let pending: Migration[];
   try {
@@ -69,7 +70,7 @@ export async function applyPendingMigrations(
       `[scanner] could not read the migration ledger (${errorMessage(error)}); ` +
         "skipping auto-migrate.",
     );
-    return [];
+    return null;
   }
   for (const migration of pending) {
     await sql.begin(async (tx) => {
@@ -81,4 +82,15 @@ export async function applyPendingMigrations(
     log(`[scanner] applied migration ${migration.version}_${migration.name}`);
   }
   return pending.map((m) => m.version);
+}
+
+/**
+ * The worker's one-line summary of `applyPendingMigrations`, or undefined when the ledger read was
+ * skipped: that case already logged why, and "schema up to date" would contradict it (#223).
+ */
+export function migrationSummary(applied: string[] | null): string | undefined {
+  if (applied === null) return undefined;
+  return applied.length > 0
+    ? `[scanner] applied ${applied.length} pending migration(s).`
+    : "[scanner] schema up to date.";
 }
