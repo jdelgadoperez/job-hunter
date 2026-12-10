@@ -12,6 +12,9 @@ name: Docs & Wiki
 
 on:
   pull_request:
+    # labeled/unlabeled/edited re-run the docs gate when the `skip-docs` label or a `[skip docs]`
+    # title tag is added to (or removed from) an open PR; the default types would wait for a push.
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   push:
     branches: [main]
 
@@ -62,6 +65,10 @@ jobs:
           echo "Docs gate satisfied."
 
   wiki-links:
+    # Only code changes can break a repo→wiki link; skip the label/title-only events.
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(fromJSON('["opened", "synchronize", "reopened"]'), github.event.action)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
