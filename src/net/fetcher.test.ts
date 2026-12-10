@@ -1,3 +1,4 @@
+import type { Dispatcher } from "undici";
 import { describe, expect, it, test, vi } from "vitest";
 import { FakeFetcher, type FetchImpl, HttpFetcher } from "./fetcher";
 import type { AllowedUrl } from "./ssrf-guard";
@@ -83,6 +84,47 @@ describe("HttpFetcher redirect loop", () => {
     // TOCTOU). Without pinning, the underlying fetch would re-resolve DNS independently.
     const passedInit = fetchImpl.mock.calls[0]?.[1] as { dispatcher?: unknown };
     expect(passedInit.dispatcher).toBeDefined();
+  });
+
+  test("destroys each hop's pinned dispatcher once the hop is done (#231)", async () => {
+    const assertAllowed = vi.fn(
+      async (url: string): Promise<AllowedUrl> => ({
+        hostname: new URL(url).hostname,
+        addresses: [{ address: "93.184.216.34", family: 4 }],
+      }),
+    );
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(response(302, "", "https://public.example/next"))
+      .mockResolvedValueOnce(response(200, "ok"));
+    const f = new HttpFetcher(1000, {
+      fetchImpl: fetchImpl as unknown as FetchImpl,
+      assertAllowed,
+    });
+    await f.fetch("https://public.example/");
+    const dispatchers = fetchImpl.mock.calls.map(
+      (call) => (call[1] as { dispatcher: Dispatcher & { destroyed: boolean } }).dispatcher,
+    );
+    expect(dispatchers).toHaveLength(2);
+    expect(dispatchers[0]).not.toBe(dispatchers[1]);
+    for (const d of dispatchers) expect(d.destroyed).toBe(true);
+  });
+
+  test("destroys the pinned dispatcher when the request fails", async () => {
+    const assertAllowed = vi.fn(
+      async (url: string): Promise<AllowedUrl> => ({
+        hostname: new URL(url).hostname,
+        addresses: [{ address: "93.184.216.34", family: 4 }],
+      }),
+    );
+    const fetchImpl = vi.fn().mockRejectedValueOnce(new Error("socket hang up"));
+    const f = new HttpFetcher(1000, {
+      fetchImpl: fetchImpl as unknown as FetchImpl,
+      assertAllowed,
+    });
+    await expect(f.fetch("https://public.example/")).rejects.toThrow(/hang up/);
+    const passed = fetchImpl.mock.calls[0]?.[1] as { dispatcher: { destroyed: boolean } };
+    expect(passed.dispatcher.destroyed).toBe(true);
   });
 
   test("does not pin (no dispatcher) when the host is an IP literal", async () => {
