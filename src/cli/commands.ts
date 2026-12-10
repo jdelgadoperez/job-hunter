@@ -146,7 +146,7 @@ export async function runProfile(
     log(
       style.warn(
         deps.repo.getSkillDictionary().length === 0
-          ? "No skills found: the skill dictionary is empty, so only a short built-in list of engineering skills was checked. Run `npm run setup` to restore the bundled dictionary, then run `job-hunter profile` again."
+          ? "No skills found: the skill dictionary is empty, so only a short built-in list of engineering skills was checked. Restarting job-hunter re-seeds an empty dictionary."
           : "No skills found in this resume. Check that the file has readable text (a scanned PDF has none) and lists your skills, or add missing skills in the dashboard's Skills tab.",
       ),
     );
