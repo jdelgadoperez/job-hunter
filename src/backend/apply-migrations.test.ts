@@ -5,6 +5,7 @@ import {
   listPendingMigrations,
   loadMigrations,
   type Migration,
+  migrationSummary,
 } from "./apply-migrations";
 
 /**
@@ -67,7 +68,7 @@ describe("applyPendingMigrations", () => {
     expect(events.recorded).toEqual(["20260627222515", "20260706023908"]);
   });
 
-  test("logs and skips (returns []) when the migration ledger can't be read", async () => {
+  test("logs and skips (returns null) when the migration ledger can't be read", async () => {
     const logged: string[] = [];
     const { sql, events } = fakeSql(
       [],
@@ -78,9 +79,20 @@ describe("applyPendingMigrations", () => {
       log: (m) => logged.push(m),
     });
 
-    expect(applied).toEqual([]);
+    expect(applied).toBeNull();
     expect(events.ranSql).toEqual([]);
     expect(logged[0]).toMatch(/could not read the migration ledger/);
+  });
+});
+
+describe("migrationSummary", () => {
+  test("never says the schema is up to date when the ledger read was skipped (#223)", () => {
+    expect(migrationSummary(null)).toBeUndefined();
+  });
+
+  test("reports an up-to-date schema or how many migrations were applied", () => {
+    expect(migrationSummary([])).toBe("[scanner] schema up to date.");
+    expect(migrationSummary(["1", "2"])).toBe("[scanner] applied 2 pending migration(s).");
   });
 });
 
