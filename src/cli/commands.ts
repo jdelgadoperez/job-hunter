@@ -298,7 +298,7 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
         deps.packAreas,
       )
     : await sourceFromFullCrawl(discoverDeps, onProgress);
-  const { companies, recoveredFromFeed, truncated } = sourced;
+  const { companies, recoveredFromFeed } = sourced;
   const { postings, warnings, failedFeedSources } =
     scope === "retry" || !deps.boardFeeds?.length
       ? { ...sourced, failedFeedSources: new Set<string>() }
@@ -340,11 +340,9 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   // expired immediately when confirmed gone (404 / removed from the board), rather than waiting for
   // the consecutive-miss heuristic. "unknown" (unreachable) is left for that heuristic backstop.
   // A scoped retry refreshes only the companies it crawled; it must not re-check or expire the
-  // postings of companies it never looked at (that treats "not seen this scan" as "gone"). A
-  // budget-truncated full crawl is the same situation — some companies weren't crawled — so it also
-  // skips the re-check rather than expiring the roles of companies it simply ran out of time to visit.
+  // postings of companies it never looked at (that treats "not seen this scan" as "gone").
   const expired =
-    scope === "full" && !truncated
+    scope === "full"
       ? (await recheckLiveness(repo, scanId, deps.discoverDeps.fetcher, onProgress)) +
         (await repo.expireStalePostings(scanId))
       : 0;
@@ -408,9 +406,6 @@ type SourceResult = {
   companies: CompanyLead[];
   warnings: Warning[];
   recoveredFromFeed?: CompanyRef[];
-  /** A full crawl that stopped early on its wall-clock budget (see `discover`): don't re-check the
-   *  liveness of postings "not seen this scan" — some companies simply weren't crawled this run. */
-  truncated?: boolean;
 };
 
 /** Full local crawl: the directory sources + tracked companies (today's default behavior). */
@@ -422,12 +417,11 @@ async function sourceFromFullCrawl(
     postings,
     warnings,
     companies = [],
-    truncated,
   } = await discover({
     ...discoverDeps,
     onProgress,
   });
-  return { postings, companies, warnings, truncated };
+  return { postings, companies, warnings };
 }
 
 /**

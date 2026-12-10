@@ -22,22 +22,12 @@ import { runScannerOnce } from "./run-once";
  * (Fly.io/Railway cron or a GitHub Action) can invoke it on an interval. Crawls with a real browser +
  * live network, so it must run in a container with Chromium — never a serverless function.
  *
- * Env: DATABASE_URL (service-role Postgres connection, required); JOB_HUNTER_SCAN_BUDGET_MS (optional, overrides the
- * wall-clock crawl budget below); JOB_HUNTER_POSTING_RETENTION_DAYS (optional, days to keep expired
- * postings before deleting them; default 30, 0 disables); JOB_HUNTER_USAJOBS_API_KEY and
+ * Env: DATABASE_URL (service-role Postgres connection, required); JOB_HUNTER_POSTING_RETENTION_DAYS
+ * (optional, days to keep expired postings before deleting them; default 30, 0 disables);
+ * JOB_HUNTER_USAJOBS_API_KEY and
  * JOB_HUNTER_USAJOBS_EMAIL (optional, both needed to read USAJobs for the field packs). See
  * docs/backend/worker-runbook.md.
  */
-
-/**
- * Wall-clock budget for the crawl, kept safely under the scheduler's job timeout (100 min in the
- * GitHub Action). Generous on purpose: the Workday lane is rate-limited (2 boards at a time, with
- * 429 backoff), so completeness wins over speed; the repo is public, so runner minutes are free. The directory grows over time, so an unbounded crawl eventually overruns the
- * timeout and gets hard-killed with nothing persisted. With a budget, discover stops early and the
- * worker still writes what it gathered — a partial feed this run, the rest picked up next run.
- */
-const DEFAULT_BUDGET_MS = 75 * 60 * 1000;
-const crawlBudgetMs = Number(process.env.JOB_HUNTER_SCAN_BUDGET_MS) || DEFAULT_BUDGET_MS;
 
 /**
  * How long an expired posting is kept before the worker deletes it. Expired rows are never served
@@ -94,7 +84,6 @@ async function main(): Promise<void> {
         // The shared directory sources, plus companies an operator added through the private admin
         // view (`submitted_companies`). Last in order, so a directory lead wins a URL collision.
         sources: [...LEAD_SOURCES, new SubmittedCompaniesSource(submittedCompaniesQuery(sql))],
-        budgetMs: crawlBudgetMs,
       },
       onProgress: (event) => console.log(`[scanner] ${formatProgress(event)}`),
     });

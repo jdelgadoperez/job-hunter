@@ -33,13 +33,6 @@ export type DiscoverDeps = {
   onProgress?: (event: ScanProgressEvent) => void;
   concurrency?: number;
   delayMs?: number;
-  /** Optional wall-clock budget (ms) for the whole crawl. Once exceeded, discover stops starting new
-   *  leads and skips the retry pass, returning partial results with `truncated: true` and a warning —
-   *  so a growing directory degrades to a partial feed instead of blowing a hard job timeout. The
-   *  hosted worker sets this below its runner timeout; local scans leave it unset (no budget). */
-  budgetMs?: number;
-  /** Injectable clock for the budget (default `Date.now`); tests drive it to force truncation. */
-  now?: () => number;
   /** Settings reader for key-gated lead sources (threaded to each source). */
   settings: SettingsReader;
   /** Lead sources to run; defaults to the production registry. Injected for tests. */
@@ -61,10 +54,6 @@ export type DiscoverResult = {
   companies: CompanyLead[];
   /** Companies on hosts we don't scrape (LinkedIn/Indeed/…), surfaced for manual review. */
   skipped: CompanyLead[];
-  /** True when the crawl stopped early because `budgetMs` was reached: some leads were not crawled
-   *  this run. They remain in `companies` (the directory diff is unaffected), but the caller should
-   *  skip the liveness re-check — "not seen this scan" no longer means "gone". */
-  truncated: boolean;
 };
 
 const DEFAULT_CONCURRENCY = 4;
@@ -80,8 +69,8 @@ const DISPOSE_TIMEOUT_MS = 15_000;
 
 type Lane = {
   limit: ReturnType<typeof pLimit>;
-  /** Spaces lead starts by `delayMs`; resolves `false` once the budget is spent. */
-  waitTurn: () => Promise<boolean>;
+  /** Spaces lead starts by `delayMs`. */
+  waitTurn: () => Promise<void>;
 };
 
 /** Which crawl lane a lead runs in: its ATS connector's source, else the browser fallback. Hosts we
@@ -165,13 +154,6 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const concurrency = Math.max(1, deps.concurrency ?? DEFAULT_CONCURRENCY);
   const delayMs = deps.delayMs ?? DEFAULT_DELAY_MS;
 
-  // Wall-clock budget: a safety valve so the crawl always finishes and persists within the runner's
-  // job timeout instead of being hard-killed mid-crawl. Started here so it bounds the whole run.
-  const now = deps.now ?? Date.now;
-  const startedAt = now();
-  const overBudget = (): boolean =>
-    deps.budgetMs !== undefined && now() - startedAt >= deps.budgetMs;
-
   deps.onProgress?.({ kind: "directory" });
   const { leads, warnings } = await collectLeads(deps);
   deps.onProgress?.({ kind: "leads", total: leads.length });
@@ -182,26 +164,15 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
 
   // Space request *starts* by delayMs without holding a concurrency slot during the
   // wait, so the cap bounds in-flight requests rather than serializing the dead time.
-  //
-  // Returns `false` when the budget is spent so the caller skips the lead without crawling. The
-  // budget check runs INSIDE the serialized gate chain (right before the sleep), not eagerly at
-  // call time: all leads' turns are queued up front, so an eager check would still read a
-  // not-yet-exhausted clock and chain a `delayMs` sleep for every remaining lead once the budget
-  // blows — burning minutes of dead sleep past the budget. Checking within the chain means each
-  // turn sees the clock advanced by the fetches that already ran, and over-budget turns resolve
-  // immediately with no sleep.
   const makeLane = (cap: number): Lane => {
     let gate = Promise.resolve();
     return {
       limit: pLimit(cap),
       waitTurn: () => {
-        const next = gate.then(async () => {
-          if (overBudget()) return false;
+        gate = gate.then(async () => {
           if (delayMs > 0) await sleep(delayMs);
-          return true;
         });
-        gate = next.then(() => undefined);
-        return next;
+        return gate;
       },
     };
   };
@@ -307,9 +278,8 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       ? { ok: true, postings: [] }
       : await laneByKey(board.connector.source).limit(() => crawlBoard(board, lead));
     // A redirect means the page is the board. An embed is a reading of the page, so when its board
-    // fails or is empty the page is still rendered, as before (unless the scan is out of time).
+    // fails or is empty the page is still rendered, as before.
     if (board.signal === "redirect" || (result.ok && result.postings.length > 0)) return result;
-    if (overBudget()) return result;
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
     if (result.ok) return { ok: true, postings };
     // The render found what the board couldn't: keep the board's failure visible as a warning.
@@ -321,48 +291,32 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
-  // Leads we never attempted because the wall-clock budget ran out mid-crawl (a `null` result below).
-  let skippedOverBudget = 0;
   try {
     const collected = await Promise.all(
-      leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
-        // `null` result === skipped because the budget is spent (distinct from a crawl failure).
-        // lane.waitTurn() itself skips the politeness sleep once the budget is spent, so remaining leads
-        // don't burn `delayMs` each past the deadline.
+      leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
         const lane = laneFor(lead);
-        if (!(await lane.waitTurn())) {
-          return { lead, result: null };
-        }
-        return lane.limit(
-          async (): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
-            if (overBudget()) {
-              return { lead, result: null };
-            }
-            started += 1;
-            deps.onProgress?.({
-              kind: "company",
-              name: lead.company,
-              // Same-named employers can appear under several distinct boards; the host disambiguates
-              // them in the progress line (e.g. "LawnStarter (boards.greenhouse.io)").
-              host: hostnameOf(lead.careersUrl),
-              index: started,
-              total: leads.length,
-            });
-            try {
-              return { lead, result: await fetchLead(lead) };
-            } catch (error) {
-              return { lead, result: { ok: false, warning: errorMessage(error) } };
-            }
-          },
-        );
+        await lane.waitTurn();
+        return lane.limit(async (): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
+          started += 1;
+          deps.onProgress?.({
+            kind: "company",
+            name: lead.company,
+            // Same-named employers can appear under several distinct boards; the host disambiguates
+            // them in the progress line (e.g. "LawnStarter (boards.greenhouse.io)").
+            host: hostnameOf(lead.careersUrl),
+            index: started,
+            total: leads.length,
+          });
+          try {
+            return { lead, result: await fetchLead(lead) };
+          } catch (error) {
+            return { lead, result: { ok: false, warning: errorMessage(error) } };
+          }
+        });
       }),
     );
 
     for (const { lead, result } of collected) {
-      if (result === null) {
-        skippedOverBudget += 1;
-        continue;
-      }
       if (!result.ok) {
         failed.push({ lead, result });
         continue;
@@ -373,53 +327,41 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       }
     }
 
-    // Retry the failed leads once — unless the budget is spent (skip the expensive, slow second pass)
-    // or a lead is explicitly skip-listed. Unlike the main pass, the retry pass emits progress too, so
-    // a long retry over hundreds of failures is visible in the logs rather than a silent stall.
+    // Retry the failed leads once, unless a lead is explicitly skip-listed. Unlike the main pass, the
+    // retry pass emits progress too, so a long retry over hundreds of failures is visible in the logs
+    // rather than a silent stall.
     const skipRetryFor = deps.skipRetryFor ?? new Set<string>();
-    const toRetry = overBudget()
-      ? []
-      : failed.filter(({ lead }) => !skipRetryFor.has(normalizeCareersUrl(lead.careersUrl)));
+    const toRetry = failed.filter(
+      ({ lead }) => !skipRetryFor.has(normalizeCareersUrl(lead.careersUrl)),
+    );
     // Failed Phenom crawls are dropped so the retry pass crawls those sites again.
     for (const site of phenomSites.values()) {
       if (site.leads.size === 0) delete site.crawl;
     }
     let retryStarted = 0;
-    // Leads we entered the retry pass for but abandoned because the budget ran out mid-pass. They
-    // fall through to the main-pass-warning loop below so they keep their original failure reason.
-    const retryAbandoned = new Set<string>();
     const retried = await Promise.all(
-      toRetry.map(
-        async ({ lead }): Promise<{ lead: CompanyLead; result: ConnectorResult | null }> => {
-          // Same budget-aware wait as the main pass: if the budget is spent partway through the retry
-          // pass, lane.waitTurn() returns false without sleeping. `null` === abandoned; the lead keeps its
-          // main-pass warning (surfaced by the loop below).
-          const lane = laneFor(lead);
-          if (!(await lane.waitTurn())) {
-            retryAbandoned.add(normalizeCareersUrl(lead.careersUrl));
-            return { lead, result: null };
-          }
-          return lane.limit(async (): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
-            retryStarted += 1;
-            deps.onProgress?.({
-              kind: "company",
-              name: lead.company,
-              host: hostnameOf(lead.careersUrl),
-              index: retryStarted,
-              total: toRetry.length,
-            });
-            try {
-              return { lead, result: await fetchLead(lead) };
-            } catch (error) {
-              return { lead, result: { ok: false, warning: errorMessage(error) } };
-            }
+      toRetry.map(async ({ lead }): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
+        const lane = laneFor(lead);
+        await lane.waitTurn();
+        return lane.limit(async (): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
+          retryStarted += 1;
+          deps.onProgress?.({
+            kind: "company",
+            name: lead.company,
+            host: hostnameOf(lead.careersUrl),
+            index: retryStarted,
+            total: toRetry.length,
           });
-        },
-      ),
+          try {
+            return { lead, result: await fetchLead(lead) };
+          } catch (error) {
+            return { lead, result: { ok: false, warning: errorMessage(error) } };
+          }
+        });
+      }),
     );
     const retriedUrls = new Set(toRetry.map(({ lead }) => normalizeCareersUrl(lead.careersUrl)));
     for (const { lead, result } of retried) {
-      if (result === null) continue; // budget-abandoned — handled by the main-pass-warning loop below
       if (!result.ok) {
         warnings.push({
           source: lead.company,
@@ -448,11 +390,9 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       }
       if (site.partial) warnings.push({ source: owner.company, message: site.partial });
     }
-    // Anything not retried (skip-listed, or skipped/abandoned because the budget ran out) keeps its
-    // main-pass warning so the failure is still surfaced.
+    // Anything not retried (skip-listed) keeps its main-pass warning so the failure is still surfaced.
     for (const { lead, result } of failed) {
-      const key = normalizeCareersUrl(lead.careersUrl);
-      if (retriedUrls.has(key) && !retryAbandoned.has(key)) continue;
+      if (retriedUrls.has(normalizeCareersUrl(lead.careersUrl))) continue;
       warnings.push({
         source: lead.company,
         message: result.warning,
@@ -486,13 +426,5 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     });
   }
 
-  const truncated = skippedOverBudget > 0;
-  if (truncated) {
-    warnings.push({
-      source: "directory",
-      message: `Time budget reached — crawled ${started}/${leads.length} companies this run; the remaining ${skippedOverBudget} will be picked up next run.`,
-    });
-  }
-
-  return { postings: [...byId.values()], warnings, companies: leads, skipped, truncated };
+  return { postings: [...byId.values()], warnings, companies: leads, skipped };
 }
