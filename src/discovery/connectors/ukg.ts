@@ -2,6 +2,7 @@ import type { JobPosting } from "@app/domain/types";
 import type { Fetcher, FetchInit } from "@app/net/fetcher";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { pagedReadEnd } from "./paging";
 import { UkgFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -51,6 +52,8 @@ export class UkgConnector implements AtsConnector {
     const apiUrl = `${board.origin}/${board.tenant}/JobBoard/${board.jobBoardId}/JobBoardView/LoadSearchResults`;
     const fetchedAt = new Date();
     const postings: JobPosting[] = [];
+    // The total the first page reports (see `pagedReadEnd`).
+    let total: number | undefined;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const skip = page * PAGE_SIZE;
@@ -89,11 +92,14 @@ export class UkgConnector implements AtsConnector {
         });
       }
 
-      const fetched = skip + result.data.opportunities.length;
-      const total = result.data.totalCount;
-      const done =
-        result.data.opportunities.length === 0 || (total !== undefined && fetched >= total);
-      if (done) return { ok: true, postings };
+      if (page === 0) total = result.data.totalCount;
+      const end = pagedReadEnd({
+        pageLength: result.data.opportunities.length,
+        fetched: skip + result.data.opportunities.length,
+        total,
+      });
+      if (end.kind === "done") return { ok: true, postings };
+      if (end.kind === "partial") return { ok: true, postings, partial: end.reason };
     }
 
     // Ran out of pages before the board did: the list is cut short.

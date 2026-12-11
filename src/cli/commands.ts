@@ -688,10 +688,13 @@ async function expireClosedPostings(
     }
     if (ctx.scope === "retry") continue;
     // A board that was crawled but not read in full (it failed or was cut short) can't say the
-    // posting is gone, and a re-check would hit the same board. A rendered careers page is never a
-    // full read, so its missing postings get the URL re-check below instead.
+    // posting is gone, and a board re-check would hit the same board. Postings with no board
+    // re-check (a rendered careers page, Workday, UKG, Phenom) get the URL re-check below instead,
+    // which reads a different endpoint.
     const crawledBoard =
-      companyId !== undefined && posting.source !== "browser" && crawled.has(companyId);
+      companyId !== undefined &&
+      Object.hasOwn(connectorBySource, posting.source) &&
+      crawled.has(companyId);
     if (fromBoard && companyId !== undefined && (crawledBoard || fresh.has(companyId))) continue;
     const sourceDown =
       ctx.failedFeedSources.has(posting.source) || (ctx.mainSourceFailed && fromBoard);

@@ -103,7 +103,11 @@ describe("WorkdayConnector", () => {
 
   describe("cut-short lists", () => {
     // Serves `total` jobs, 20 per page, failing (503) from page `failFrom` on.
-    const pagedFetcher = (total: number, failFrom = Number.POSITIVE_INFINITY): Fetcher => ({
+    const pagedFetcher = (
+      total: number,
+      failFrom = Number.POSITIVE_INFINITY,
+      laterTotal?: number,
+    ): Fetcher => ({
       async fetch(url: string, init?: FetchInit): Promise<FetchResponse> {
         if (url !== API) return { statusCode: 404, finalUrl: url, bodyText: "" };
         const { offset } = JSON.parse(init?.body ?? "{}") as { offset: number };
@@ -113,7 +117,10 @@ describe("WorkdayConnector", () => {
           title: `Role ${offset + i}`,
           externalPath: `/job/Remote/Role_${offset + i}`,
         }));
-        return { statusCode: 200, finalUrl: url, bodyText: JSON.stringify({ total, jobPostings }) };
+        // Workday reports the real total only on the first page; later pages can say 0.
+        const reported = offset > 0 && laterTotal !== undefined ? laterTotal : total;
+        const body = JSON.stringify({ total: reported, jobPostings });
+        return { statusCode: 200, finalUrl: url, bodyText: body };
       },
     });
 
@@ -129,6 +136,16 @@ describe("WorkdayConnector", () => {
       if (!result.ok) throw new Error(result.warning);
       expect(result.postings).toHaveLength(1_000);
       expect(result.partial).toMatch(/stopped after 50 pages/);
+    });
+
+    it("keeps paging when later pages report a total of 0", async () => {
+      const result = await new WorkdayConnector().fetchPostings(
+        CAREERS,
+        pagedFetcher(65, Infinity, 0),
+      );
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(65);
+      expect(result.partial).toBeUndefined();
     });
 
     it("reads a whole board as complete", async () => {

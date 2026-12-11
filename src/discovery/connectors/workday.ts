@@ -9,6 +9,7 @@ import {
 } from "../description-cache";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { pagedReadEnd } from "./paging";
 import { WorkdayFeed, WorkdayJobDetail } from "./schemas";
 import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
 
@@ -148,6 +149,8 @@ export class WorkdayConnector implements AtsConnector {
   > {
     const apiUrl = `https://${wd.host}/wday/cxs/${wd.tenant}/${wd.site}/jobs`;
     const jobs: WorkdayJobRef[] = [];
+    // Workday reports the real total only on the first page (later pages say 0).
+    let total: number | undefined;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const offset = page * PAGE_SIZE;
@@ -173,11 +176,14 @@ export class WorkdayConnector implements AtsConnector {
         });
       }
 
-      const fetched = offset + result.data.jobPostings.length;
-      const done =
-        result.data.jobPostings.length === 0 ||
-        (result.data.total !== undefined && fetched >= result.data.total);
-      if (done) return { ok: true, jobs };
+      if (page === 0) total = result.data.total;
+      const end = pagedReadEnd({
+        pageLength: result.data.jobPostings.length,
+        fetched: offset + result.data.jobPostings.length,
+        total,
+      });
+      if (end.kind === "done") return { ok: true, jobs };
+      if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };
     }
 
     // Ran out of pages before the board did: the list is cut short.

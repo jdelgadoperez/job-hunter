@@ -171,14 +171,18 @@ evidence:
     A `404`/`410`, or a body matching a known "this job has closed" marker, means **expired**. A
     healthy `2xx` means **still live**. Anything else is **inconclusive**.
 
-Inconclusive postings stay open. A company crawled this run whose read failed or was cut short has
-its postings left alone, as does a company an incremental scan skipped.
+Inconclusive postings stay open. A company crawled this run whose board read failed or was cut short
+has its postings left alone when the board itself is what a re-check would read (Greenhouse, Lever,
+Ashby, …). Workday, UKG and Phenom postings, and rendered careers-page postings, get the per-URL
+re-check instead. A company an incremental scan skipped is left alone.
 
 **Known limits.** Because nothing expires without evidence, a few postings can stay open longer than
 the job does:
 
-- A company whose board keeps failing, or keeps getting cut short, keeps its postings until a read
-  succeeds in full. The scan warns about the board each time.
+- A company whose Greenhouse, Lever, Ashby (or similar) board keeps failing, or keeps getting cut
+  short, keeps its postings until a read succeeds in full. The scan warns about the board each time.
+- A paged board read ends early ("listed 40 of 60") when a page comes back empty before the total
+  the first page reported. Nothing missing from it expires off that read.
 - A company that moved off an ATS onto its own careers page keeps its old ATS postings while the old
   board can't be read.
 - A company whose careers page leads to a board that now lists no jobs at all keeps its old postings:

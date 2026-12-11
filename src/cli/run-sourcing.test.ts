@@ -601,6 +601,14 @@ describe("runSourcing — expiry", () => {
     expect(expired).toEqual(["wd"]);
   });
 
+  it("re-checks a Workday posting by URL when its company's read didn't finish", async () => {
+    // Workday has no board re-check, so holding it would keep it open for as long as the board
+    // read keeps failing. Its own URL is checked instead (here a 404: gone).
+    const { store, expired } = fakeStore({ notSeen: [stored("wd", { source: "workday" })] });
+    await runSourcing({ repo: store, discoverDeps: discoverDeps({}, [ACME]) });
+    expect(expired).toEqual(["wd"]);
+  });
+
   it("keeps a company's postings when its board can't be read this scan", async () => {
     const { store, expired } = fakeStore({ notSeen: [stored("maybe")] });
     await runSourcing({ repo: store, discoverDeps: discoverDeps({}, [ACME]) });

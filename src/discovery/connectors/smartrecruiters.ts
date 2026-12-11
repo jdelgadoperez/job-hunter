@@ -3,6 +3,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { pagedReadEnd } from "./paging";
 import { SmartRecruitersDetail, SmartRecruitersFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -61,6 +62,8 @@ export class SmartRecruitersConnector implements AtsConnector {
     { ok: true; jobs: SmartRecruitersJobRef[]; partial?: string } | { ok: false; warning: string }
   > {
     const jobs: SmartRecruitersJobRef[] = [];
+    // The total the first page reports (see `pagedReadEnd`).
+    let total: number | undefined;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const offset = page * PAGE_SIZE;
@@ -82,10 +85,14 @@ export class SmartRecruitersConnector implements AtsConnector {
         });
       }
 
-      const fetched = offset + result.data.content.length;
-      const total = result.data.totalFound;
-      const done = result.data.content.length === 0 || (total !== undefined && fetched >= total);
-      if (done) return { ok: true, jobs };
+      if (page === 0) total = result.data.totalFound;
+      const end = pagedReadEnd({
+        pageLength: result.data.content.length,
+        fetched: offset + result.data.content.length,
+        total,
+      });
+      if (end.kind === "done") return { ok: true, jobs };
+      if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };
     }
 
     // Ran out of pages before the board did: the list is cut short.
