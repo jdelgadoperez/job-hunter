@@ -24,20 +24,14 @@ import {
   ScorePill,
 } from "../components/ui";
 import { formatAbsoluteTime, formatCount, formatRelativeTime } from "../format";
-import { useLatestScan, useMatchAction, useMatches, useProfile } from "../hooks";
-
-/** How long typing in the search box or dragging the score slider waits before re-querying. */
-const INPUT_DEBOUNCE_MS = 250;
-
-/** `value` once it has stopped changing for `ms`. */
-function useDebounced<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
+import {
+  INPUT_DEBOUNCE_MS,
+  useDebounced,
+  useLatestScan,
+  useMatchAction,
+  useMatches,
+  useProfile,
+} from "../hooks";
 
 // Semantic glyphs for each research link. lucide dropped brand marks, so these are generic icons
 // (people/reviews/funding/site) — the aria-label + title carry the actual meaning.
@@ -271,7 +265,9 @@ export function Matches() {
   // The slider's position updates live; the query follows once it stops moving, so dragging across
   // ten steps sends one request instead of ten (or twenty, with the Applied count).
   const [minScoreInput, setMinScoreInput] = useState<number>(SCORE_THRESHOLDS.relevant);
-  const minScore = useDebounced(minScoreInput, INPUT_DEBOUNCE_MS);
+  const [minScore, setMinScore] = useState<number>(SCORE_THRESHOLDS.relevant);
+  const settledMinScore = useDebounced(minScoreInput, INPUT_DEBOUNCE_MS);
+  useEffect(() => setMinScore(settledMinScore), [settledMinScore]);
   const [includeExpired, setIncludeExpired] = useState(false);
   const [includeDismissed, setIncludeDismissed] = useState(false);
   const [remoteOnly, setRemoteOnly] = useState(false);
@@ -284,11 +280,10 @@ export function Matches() {
   // The controlled input value (updates per keystroke) vs the term that drives the query. The query
   // follows once typing pauses, like the Applications search; Enter or blur applies it at once.
   const [searchInput, setSearchInput] = useState("");
-  const [committedSearch, setCommittedSearch] = useState<string | undefined>(undefined);
-  const debouncedSearch = useDebounced(searchInput, INPUT_DEBOUNCE_MS);
-  useEffect(() => setCommittedSearch(debouncedSearch.trim() || undefined), [debouncedSearch]);
-  const commitSearch = () => setCommittedSearch(searchInput.trim() || undefined);
-  const search = committedSearch;
+  const [search, setSearch] = useState<string | undefined>(undefined);
+  const settledSearch = useDebounced(searchInput, INPUT_DEBOUNCE_MS);
+  useEffect(() => setSearch(settledSearch.trim() || undefined), [settledSearch]);
+  const commitSearch = () => setSearch(searchInput.trim() || undefined);
   // In the Applied view (onlyApplied) the include*/expired flags are meaningless — the server shows
   // exactly the applied set (expired included) — so we send only the filters that still apply. This
   // keeps the key identical to the Applied-count query (real dedup) and avoids leaking a stale
@@ -319,7 +314,10 @@ export function Matches() {
     search,
     hideUnlicensed,
   });
-  const appliedCount = appliedCountSource.data?.length ?? 0;
+  // No number while that query is failing: "Applied 0" would read as a fact.
+  const appliedCount = appliedCountSource.isError
+    ? null
+    : (appliedCountSource.data?.length ?? null);
 
   // Country dropdown options are derived from the main query rather than a separate fetch. Selecting
   // a country narrows the main query (and thus the countries present in it), so we accumulate every
@@ -387,7 +385,9 @@ export function Matches() {
   // Resets every filter to its default value in one action. minScore goes back to the "relevant"
   // floor (not 0) so clearing filters mirrors the initial mount state, not a maximally-broad one.
   const clearFilters = () => {
+    // Both the slider and the query value, so the cleared query goes out once, not twice.
     setMinScoreInput(SCORE_THRESHOLDS.relevant);
+    setMinScore(SCORE_THRESHOLDS.relevant);
     setIncludeExpired(false);
     setIncludeDismissed(false);
     setRemoteOnly(false);
@@ -396,7 +396,7 @@ export function Matches() {
     setOnlyApplied(false);
     setHideUnlicensed(false);
     setSearchInput("");
-    setCommittedSearch(undefined);
+    setSearch(undefined);
   };
   const latestScan = useLatestScan();
   const neverScanned = latestScan.isSuccess && latestScan.data === null;
@@ -475,7 +475,10 @@ export function Matches() {
               pressed={onlyApplied}
               onClick={() => setOnlyApplied((v) => !v)}
             >
-              Applied <span className="num text-faint">{formatCount(appliedCount)}</span>
+              Applied{" "}
+              {appliedCount === null ? null : (
+                <span className="num text-faint">{formatCount(appliedCount)}</span>
+              )}
             </Button>
           </div>
         </div>
@@ -536,7 +539,7 @@ export function Matches() {
         </div>
       </div>
 
-      {matches.data && matches.data.length > 0 ? (
+      {matches.data && matches.data.length > 0 && !matches.isError ? (
         <p className="num text-sm text-muted">
           Showing{" "}
           <span className="font-semibold text-fg">
@@ -587,12 +590,16 @@ export function Matches() {
           ) : filtersAreActive ? (
             "No matches at these filters. Try lowering the minimum score or clearing filters."
           ) : (
-            "No matches at the default minimum score. Lower it to see weaker matches."
+            "No matches at the default filters. Lower the minimum score, or show expired or dismissed roles."
           )}
         </Empty>
       ) : (
         <>
-          <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-border bg-surface">
+          {/* While a filter change loads, the previous list stays up, faded, until the new one lands. */}
+          <ul
+            aria-busy={matches.isPlaceholderData}
+            className={`divide-y divide-rule overflow-hidden rounded-lg border border-border bg-surface transition-opacity ${matches.isPlaceholderData ? "opacity-60" : ""}`}
+          >
             {visibleMatches.map((m) => (
               <MatchCard
                 key={m.posting.id}

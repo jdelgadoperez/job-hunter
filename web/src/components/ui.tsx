@@ -228,7 +228,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed border-active px-4 py-6 text-center text-sm text-muted">
+    <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted">
       {children}
     </p>
   );

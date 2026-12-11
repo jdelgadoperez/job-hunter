@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import {
   type ApplicationFilters,
   type ApplicationInput,
@@ -11,6 +12,19 @@ import {
   type SettingsUpdate,
   type UserAction,
 } from "./api";
+
+/** How long typing in a search box or dragging a slider waits before re-querying. */
+export const INPUT_DEBOUNCE_MS = 250;
+
+/** `value` once it has stopped changing for `ms`. */
+export function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
 
 export function useMatches(minScore: number, filters: MatchFilters = {}) {
   return useQuery({

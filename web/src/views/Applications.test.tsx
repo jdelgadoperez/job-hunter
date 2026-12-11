@@ -97,6 +97,26 @@ describe("Applications view", () => {
     expect(await screen.findByText("Acme — Staff Engineer")).toBeInTheDocument();
   });
 
+  it("keeps the list and offers a retry when a refresh fails", async () => {
+    let fail = false;
+    mockFetch((url) => {
+      if (url.includes("/stats")) return STATS;
+      return fail ? { error: "database is locked" } : [app()];
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(createElement(QueryClientProvider, { client: qc }, createElement(Applications)));
+    expect(await screen.findByText("Acme — Staff Engineer")).toBeInTheDocument();
+
+    fail = true;
+    await qc.refetchQueries({ queryKey: ["applications"] });
+    expect(await screen.findByText(/couldn't refresh applications/i)).toBeInTheDocument();
+    expect(screen.getByText("Acme — Staff Engineer")).toBeInTheDocument();
+
+    fail = false;
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(/couldn't refresh/i)).toBeNull());
+  });
+
   it("shows an empty state", async () => {
     mockFetch((url) => (url.includes("/stats") ? { active: {}, archived: {} } : []));
     renderView();

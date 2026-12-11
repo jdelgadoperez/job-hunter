@@ -123,12 +123,16 @@ export function App() {
   // Phone-width navigation: a full-screen sheet opened from the top bar. Rendered only while open,
   // so the sidebar's buttons are the only nav buttons in the DOM the rest of the time.
   const [menuOpen, setMenuOpen] = useState(false);
-  const choose = (t: Tab) => {
-    selectTab(t);
-    setMenuOpen(false);
-  };
   const menuButton = useRef<HTMLButtonElement>(null);
   const menuSheet = useRef<HTMLDivElement>(null);
+  // Where focus goes when the menu closes: back to the menu button, or to the new view after a
+  // tab was picked from it.
+  const focusAfterMenu = useRef<"button" | "main">("button");
+  const choose = (t: Tab) => {
+    selectTab(t);
+    focusAfterMenu.current = "main";
+    setMenuOpen(false);
+  };
 
   // The browser tab names the view, so history entries and tab strips are distinguishable.
   useEffect(() => {
@@ -140,15 +144,25 @@ export function App() {
   // can't wander into content the sheet covers.
   useEffect(() => {
     if (!menuOpen) return;
+    focusAfterMenu.current = "button";
     menuSheet.current?.querySelector<HTMLElement>("button")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMenuOpen(false);
     };
+    // The sheet and its button only exist below the lg breakpoint: widening the window past it
+    // closes the menu, or the inert page behind it would stay unusable with no way to close it.
+    const wide = window.matchMedia?.("(min-width: 1024px)");
+    const onWide = () => {
+      if (wide?.matches) setMenuOpen(false);
+    };
     document.addEventListener("keydown", onKey);
+    wide?.addEventListener("change", onWide);
     const button = menuButton.current;
     return () => {
       document.removeEventListener("keydown", onKey);
-      button?.focus();
+      wide?.removeEventListener("change", onWide);
+      if (focusAfterMenu.current === "main") document.getElementById("main")?.focus();
+      else button?.focus();
     };
   }, [menuOpen]);
 
@@ -158,12 +172,15 @@ export function App() {
           navigate away from it. */}
       <button
         type="button"
+        inert={menuOpen}
         onClick={() => document.getElementById("main")?.focus()}
         className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm font-medium text-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-3 focus:ring-ring/30"
       >
         Skip to content
       </button>
-      <UpdateBanner version={version.data} />
+      <div inert={menuOpen}>
+        <UpdateBanner version={version.data} />
+      </div>
 
       {/* Phone top bar: the product, the current view, and the menu button. */}
       <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-border bg-canvas px-4 lg:hidden">

@@ -1,3 +1,6 @@
+// The dashboard imports this file directly (web/src/company-links.ts), so keep it pure: no Node
+// APIs and no `@app/*` imports, or the web build breaks.
+
 // Trailing legal/HQ tokens that add noise to a company search rather than identifying it. Kept
 // deliberately narrow: `corp`/`co` are excluded because they're frequently part of the real name
 // (e.g. "Acme Corp"), whereas `inc`/`llc`/`ltd`/`gmbh`/`hq` are almost always boilerplate.

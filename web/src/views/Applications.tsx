@@ -18,11 +18,13 @@ import {
 } from "../components/ui";
 import { formatCount, statusLabel } from "../format";
 import {
+  INPUT_DEBOUNCE_MS,
   useAddApplicationNote,
   useApplicationStats,
   useApplications,
   useArchiveApplication,
   useCreateApplication,
+  useDebounced,
   useRemoveApplication,
   useUpdateApplication,
 } from "../hooks";
@@ -275,12 +277,14 @@ export function Applications() {
   const [archived, setArchived] = useState(false);
   const [status, setStatus] = useState<ApplicationStatus | undefined>(undefined);
   const [search, setSearch] = useState("");
+  // The list follows the search box once typing pauses, like the Matches search.
+  const settledSearch = useDebounced(search, INPUT_DEBOUNCE_MS).trim();
   const [adding, setAdding] = useState(false);
   const stats = useApplicationStats();
   const apps = useApplications({
     archived,
     ...(status ? { status } : {}),
-    ...(search.trim() ? { search: search.trim() } : {}),
+    ...(settledSearch ? { search: settledSearch } : {}),
   });
 
   const counts = archived ? stats.data?.archived : stats.data?.active;
@@ -347,11 +351,29 @@ export function Applications() {
         </Button>
       </div>
 
+      {apps.isError && apps.data ? (
+        // A failed refresh keeps the list it already has.
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-md bg-pill-negative-bg px-3 py-2 text-sm text-pill-negative-ink"
+        >
+          <span>Couldn't refresh applications, showing the last results.</span>
+          <Button variant="ghost" onClick={() => void apps.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
       {apps.isLoading ? (
         <Loading label="Loading applications…" />
-      ) : apps.error ? (
-        <ErrorNote error={apps.error} />
-      ) : apps.data && apps.data.length > 0 ? (
+      ) : !apps.data ? (
+        <div className="space-y-2">
+          <ErrorNote error={apps.error} />
+          <Button variant="secondary" onClick={() => void apps.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : apps.data.length > 0 ? (
         <ul className="divide-y divide-rule rounded-lg border border-border bg-surface">
           {apps.data.map((app) => (
             <ApplicationRow key={app.id} app={app} />

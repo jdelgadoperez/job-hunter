@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -176,5 +176,35 @@ describe("App accessibility", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(button);
     expect(document.getElementById("main")?.closest("[inert]")).toBeNull();
+  });
+
+  it("closes the phone menu when the window widens past the breakpoint", async () => {
+    mockAllEndpoints();
+    let onChange: (() => void) | undefined;
+    const query = {
+      matches: false,
+      addEventListener: (_: string, cb: () => void) => {
+        onChange = cb;
+      },
+      removeEventListener: () => {},
+    };
+    vi.stubGlobal("matchMedia", () => query);
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+
+    query.matches = true;
+    act(() => onChange?.());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.getElementById("main")?.closest("[inert]")).toBeNull();
+  });
+
+  it("moves focus to the new view when a tab is picked from the phone menu", async () => {
+    mockAllEndpoints();
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const dialog = screen.getByRole("dialog", { name: "Menu" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Matches" }));
+    expect(document.activeElement?.id).toBe("main");
   });
 });

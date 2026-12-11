@@ -243,7 +243,7 @@ describe("Matches empty state", () => {
     renderMatches();
 
     await waitFor(() =>
-      expect(screen.getByText(/no matches at the default minimum score/i)).toBeInTheDocument(),
+      expect(screen.getByText(/no matches at the default filters/i)).toBeInTheDocument(),
     );
   });
 
@@ -474,7 +474,7 @@ describe("Matches count header", () => {
     renderMatches();
 
     await waitFor(() =>
-      expect(screen.getByText(/no matches at the default minimum score/i)).toBeInTheDocument(),
+      expect(screen.getByText(/no matches at the default filters/i)).toBeInTheDocument(),
     );
     expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
   });
