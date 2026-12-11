@@ -606,9 +606,37 @@ describe("runSourcing — expiry", () => {
         },
       },
     };
+    const directoryOpts: unknown[] = [];
+    store.recordDirectory = (_id, _companies, opts) => {
+      directoryOpts.push(opts);
+      return { newCompanies: [], removedCompanies: [] };
+    };
     const outcome = await runSourcing({ repo: store, discoverDeps: deps });
     expect(expired).toEqual([]);
     expect(outcome.failedLeadSources).toEqual(["airtable"]);
+    // Nor does it report every company as removed.
+    expect(directoryOpts).toEqual([{ computeRemoved: false }]);
+  });
+
+  it("re-checks a missing rendered-page posting instead of expiring it off the page", async () => {
+    const OWN = { name: "Own", url: "https://own.example.com/careers" };
+    const gone = stored("gone", {
+      company: "own",
+      url: "https://own.example.com/jobs/9",
+      source: "browser",
+      companyId: makeCompanyId(OWN.url),
+    });
+    const kept = stored("kept", {
+      company: "own",
+      url: "https://own.example.com/jobs/8",
+      source: "browser",
+      companyId: makeCompanyId(OWN.url),
+    });
+    const { store, expired } = fakeStore({ notSeen: [gone, kept] });
+    // The page itself renders nothing; job 8's own page still answers, job 9's is a 404.
+    const routes = { "https://own.example.com/jobs/8": "<html><body>Apply now</body></html>" };
+    await runSourcing({ repo: store, discoverDeps: discoverDeps(routes, [OWN]) });
+    expect(expired).toEqual(["gone"]);
   });
 
   it("re-checks a posting of a company no longer in the directory, expiring it only when confirmed", async () => {

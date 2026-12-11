@@ -1178,6 +1178,16 @@ describe("discover — complete reads and failed sources", () => {
     expect(result.completeCompanyIds.size).toBe(0);
   });
 
+  it("doesn't count a rendered careers page as a complete read even when it lists jobs", async () => {
+    // A rendered page may show only its first jobs ("load more", paging).
+    const result = await discover({
+      ...deps([{ name: "Own", url: "https://own.example.com/careers" }], {}),
+      renderer: { render: async () => JSONLD_HTML },
+    });
+    expect(result.postings.length).toBeGreaterThan(0);
+    expect(result.completeCompanyIds.size).toBe(0);
+  });
+
   it("reports a directory that couldn't be read as a failed lead source", async () => {
     const reader = {
       read: async () => {

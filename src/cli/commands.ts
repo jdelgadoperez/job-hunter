@@ -314,7 +314,8 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   const diff = await repo.recordDirectory(
     scanId,
     companies.map((c) => ({ careersUrl: c.careersUrl, name: c.company })),
-    { computeRemoved: scope === "full" },
+    // A directory that couldn't be read would list every company as removed, so skip it then too.
+    { computeRemoved: scope === "full" && !mainSourceFailed },
   );
 
   // Enrich each posting with a normalized country derived from its location string — but only when
@@ -637,7 +638,7 @@ const RECHECK_TIGHT_CONCURRENCY = 2;
 /** Whether a posting came from crawling a company's own board (an ATS connector or its rendered
  *  careers page), as opposed to a multi-company feed. Only these can be judged by a company read. */
 function isBoardSource(source: string): boolean {
-  return source === "browser" || source in connectorBySource;
+  return source === "browser" || Object.hasOwn(connectorBySource, source);
 }
 
 type ExpiryContext = {
@@ -657,8 +658,8 @@ type ExpiryContext = {
  * Expire the postings this scan shows are no longer open, and only those. For each live posting the
  * scan didn't see:
  * - its company's board was read in full this run: it's no longer listed, so it's expired;
- * - its company was crawled but the read failed or was cut short, or an incremental scan skipped the
- *   company as recently crawled: left alone;
+ * - its company's ATS board was crawled but the read failed or was cut short, or an incremental scan
+ *   skipped the company as recently crawled: left alone;
  * - its source was down this run (a failed feed, the directory, the shared feed) and it was fetched
  *   within `FEED_OUTAGE_GRACE_DAYS`: left alone;
  * - anything else (a company no longer listed in the directory, a role dropped from a feed) gets a
@@ -686,9 +687,12 @@ async function expireClosedPostings(
       continue;
     }
     if (ctx.scope === "retry") continue;
-    if (fromBoard && companyId !== undefined && (crawled.has(companyId) || fresh.has(companyId))) {
-      continue;
-    }
+    // A board that was crawled but not read in full (it failed or was cut short) can't say the
+    // posting is gone, and a re-check would hit the same board. A rendered careers page is never a
+    // full read, so its missing postings get the URL re-check below instead.
+    const crawledBoard =
+      companyId !== undefined && posting.source !== "browser" && crawled.has(companyId);
+    if (fromBoard && companyId !== undefined && (crawledBoard || fresh.has(companyId))) continue;
     const sourceDown =
       ctx.failedFeedSources.has(posting.source) || (ctx.mainSourceFailed && fromBoard);
     if (sourceDown && posting.fetchedAt.getTime() >= holdSince) continue;
@@ -727,7 +731,7 @@ async function recheckLiveness(
   const tightLimit = pLimit(RECHECK_TIGHT_CONCURRENCY);
   const expiredCounts = await Promise.all(
     [...groups.values()].map((group) => {
-      const tight = group.source === "workday" || !(group.source in connectorBySource);
+      const tight = group.source === "workday" || !Object.hasOwn(connectorBySource, group.source);
       return (tight ? tightLimit : limit)(async () => {
         const signals = await fetchLivenessSignalsForBoard(
           group.source,

@@ -157,11 +157,12 @@ evidence:
 
 - **Its company's board was read in full this run** and the posting isn't on it. "In full" means the
   read succeeded and wasn't cut short: a later page that failed, or a board bigger than the
-  connector's page cap, makes the read `partial`, and nothing absent from a partial read expires. A
-  rendered careers page that found no jobs at all doesn't count either, since an empty render can
-  be a render that failed.
+  connector's page cap, makes the read `partial`, and nothing absent from a partial read expires.
+  Only an ATS board counts: a rendered careers page never does, since it may show only its first
+  jobs or have failed to render.
 - **A liveness re-check confirms it's gone**, for a posting whose company wasn't crawled this run
-  (it left the directory, or it came from a feed that dropped it):
+  (it left the directory, or it came from a feed that dropped it), or that a rendered careers page
+  no longer shows:
   - **ATS-backed postings** (Greenhouse, Lever, Ashby, …): the connector re-reads the whole board. If
     the read is complete and the posting isn't on it, it's **expired**. A failed or partial read is
     **inconclusive**.

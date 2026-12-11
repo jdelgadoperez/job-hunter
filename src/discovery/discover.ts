@@ -303,14 +303,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
-  // Leads whose whole job list was read (see `DiscoverResult.completeCompanyIds`). A rendered page
-  // that found nothing may be a render that failed quietly, so it doesn't count; an ATS board that
-  // answered with no jobs does.
+  // Leads whose whole job list was read (see `DiscoverResult.completeCompanyIds`). Only an ATS
+  // board's own list counts, even when it answered with no jobs. A rendered careers page never does:
+  // it may show only the first jobs ("load more", paging) or have failed to render quietly.
   const completeCompanyIds = new Set<string>();
   const noteRead = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
     if (result.partial) return;
     const lane = laneKey(lead.careersUrl);
-    if (result.postings.length === 0 && (lane === "browser" || lane === "unscrapable")) return;
+    if (lane === "browser" || lane === "unscrapable") return;
     completeCompanyIds.add(makeCompanyId(lead.careersUrl));
   };
   try {
