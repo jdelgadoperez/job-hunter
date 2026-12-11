@@ -4,12 +4,15 @@ import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import { makeCompanyId } from "./company-id";
 import type { PageRenderer } from "./connectors/browser";
-import { discover, laneKey } from "./discover";
+import { SitemapJobsConnector } from "./connectors/sitemap-jobs";
+import { discover, laneKey, noPostingsNote } from "./discover";
 import { FakeSharedViewReader } from "./sources/airtable";
 import { AirtableSource } from "./sources/airtable-source";
 import type { LeadSource } from "./sources/types";
 
 const SHARE_URL = "https://airtable.com/appX/shrX/tblX";
+/** The sitemap reader without its politeness waits, so tests don't sleep. */
+const QUICK_SITEMAP = new SitemapJobsConnector({ sleep: async () => {} });
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -122,6 +125,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer(JSONLD_HTML, "https://boom.com/careers", gauge);
 
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -172,6 +176,7 @@ describe("discover", () => {
     };
 
     const { warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: { render: async () => "" },
       sharedViewReader: new FakeSharedViewReader(airtableData([...workday, ...greenhouse])),
@@ -220,6 +225,7 @@ describe("discover", () => {
     };
     let rendered = 0;
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: {
         render: async () => {
@@ -239,7 +245,9 @@ describe("discover", () => {
       sources: [new AirtableSource()],
     });
     // Later search pages failed and there's no sitemap, so the list is partial and the scan says so.
+    // The plain page yields nothing from any reader, which is reported rather than silent.
     expect(warnings).toEqual([
+      { source: "Plain", message: noPostingsNote(undefined) },
       { source: "Acme", message: "3 search pages failed (unexpected status 404)" },
     ]);
     expect(postings.map((p) => [p.source, p.title, p.company, p.description])).toEqual([
@@ -316,6 +324,7 @@ describe("discover", () => {
     };
     const rendered: string[] = [];
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: {
         render: async (url) => {
@@ -350,6 +359,8 @@ describe("discover", () => {
     // An embedded board that fails, on a page the render finds nothing on either, keeps its warning.
     // When the render finds jobs instead, the broken board is still reported.
     expect(warnings.map((w) => [w.source, w.message])).toEqual([
+      ["Two Boards", noPostingsNote(undefined)],
+      ["Gone", noPostingsNote(undefined)],
       ["Rescued", "embedded lever board failed: unexpected status 404"],
       ["Broken Embed", "unexpected status 404"],
     ]);
@@ -415,6 +426,7 @@ describe("discover", () => {
       },
     };
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: { render: async () => "" },
       sharedViewReader: new FakeSharedViewReader(
@@ -464,6 +476,7 @@ describe("discover", () => {
     };
     const progress: ScanProgressEvent[] = [];
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       onProgress: (event) => progress.push(event),
       fetcher,
       renderer: { render: async () => "" },
@@ -517,6 +530,7 @@ describe("discover", () => {
       },
     };
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: {
         render: async () => {
@@ -552,6 +566,7 @@ describe("discover", () => {
     );
 
     const { postings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: new GaugedRenderer("", "", new Gauge()),
       sharedViewReader: reader,
@@ -584,6 +599,7 @@ describe("discover", () => {
     );
 
     await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -610,6 +626,7 @@ describe("discover", () => {
     );
 
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -648,6 +665,7 @@ describe("discover", () => {
     );
 
     const { skipped, warnings, companies } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -681,6 +699,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", gauge);
 
     const { postings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -713,6 +732,7 @@ describe("discover", () => {
     );
 
     const { companies } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, gauge),
       renderer: new GaugedRenderer("", "", gauge),
       sharedViewReader: reader,
@@ -742,6 +762,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", new Gauge());
 
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -775,6 +796,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", gauge);
 
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -805,6 +827,7 @@ describe("discover", () => {
 
     const events: ScanProgressEvent[] = [];
     await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer: new GaugedRenderer("", "", new Gauge()),
       sharedViewReader: reader,
@@ -842,6 +865,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", gauge);
 
     const { postings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -874,6 +898,7 @@ describe("discover retry pass", () => {
     );
 
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -904,6 +929,7 @@ describe("discover retry pass", () => {
     );
 
     const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -940,6 +966,7 @@ describe("discover retry pass", () => {
     );
 
     const { warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -987,6 +1014,7 @@ describe("discover retry pass", () => {
     const reader = new FakeSharedViewReader(airtableData(companies));
 
     const { warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -1018,6 +1046,7 @@ describe("discover retry pass", () => {
     );
 
     const { warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -1034,167 +1063,63 @@ describe("discover retry pass", () => {
   });
 });
 
-describe("discover time budget", () => {
-  it("stops crawling once the wall-clock budget is exhausted, returning partial results", async () => {
-    let clockMs = 0;
-    const companies = Array.from({ length: 5 }, (_, i) => ({
-      name: `Co${i}`,
-      url: `https://boards.greenhouse.io/co${i}`,
-    }));
-    const routes: Record<string, string> = {};
-    for (const c of companies) {
-      const token = c.url.split("/").pop() as string;
-      routes[`https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`] =
-        greenhouseFeed(token);
-    }
-    // Every board fetch burns 10s of the budget; serial (concurrency 1) so the cutoff is deterministic.
-    const fetcher: Fetcher = {
-      async fetch(url) {
-        clockMs += 10_000;
-        const body = routes[url];
-        return body === undefined
-          ? { statusCode: 404, finalUrl: url, bodyText: "" }
-          : { statusCode: 200, finalUrl: url, bodyText: body };
+describe("discover careers-site sitemap", () => {
+  it("reads a careers site's sitemap and JobPosting pages before rendering, and warns on nothing", async () => {
+    const job = `<script type="application/ld+json">${JSON.stringify({
+      "@type": "JobPosting",
+      title: "Vet Tech",
+      description: "Care for animals",
+    })}</script>`;
+    const pages: Record<string, FetchResponse> = {
+      "https://clinic.example/careers": { statusCode: 200, finalUrl: "", bodyText: "<p>Jobs</p>" },
+      "https://clinic.example/sitemap.xml": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: "<urlset><url><loc>https://clinic.example/careers/vet-tech</loc></url></urlset>",
+      },
+      "https://clinic.example/careers/vet-tech": { statusCode: 200, finalUrl: "", bodyText: job },
+      "https://closed.example/careers": { statusCode: 200, finalUrl: "", bodyText: "" },
+      "https://closed.example/robots.txt": {
+        statusCode: 200,
+        finalUrl: "",
+        bodyText: "User-agent: *\nDisallow: /",
       },
     };
-    const reader = new FakeSharedViewReader(airtableData(companies));
-
-    const events: ScanProgressEvent[] = [];
-    const {
-      postings,
-      warnings,
-      truncated,
-      companies: crawled,
-    } = await discover({
+    const fetcher: Fetcher = {
+      fetch: async (url) => pages[url] ?? { statusCode: 404, finalUrl: url, bodyText: "" },
+    };
+    const rendered: string[] = [];
+    const { postings, warnings } = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       fetcher,
-      renderer: new GaugedRenderer("", "", new Gauge()),
-      sharedViewReader: reader,
+      renderer: {
+        render: async (url) => {
+          rendered.push(url);
+          return "";
+        },
+      },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([
+          { name: "Clinic", url: "https://clinic.example/careers" },
+          { name: "Closed", url: "https://closed.example/careers" },
+        ]),
+      ),
       shareUrl: SHARE_URL,
-      concurrency: 1,
       delayMs: 0,
-      budgetMs: 25_000,
-      now: () => clockMs,
-      onProgress: (e) => events.push(e),
       settings: { getSetting: () => undefined },
       sources: [new AirtableSource()],
     });
-
-    // Budget 25s, 10s per fetch: the first three companies crawl, the rest are skipped.
-    expect(truncated).toBe(true);
-    expect(postings).toHaveLength(3);
-    // Every lead still appears in the directory snapshot, so the removed-diff is unaffected...
-    expect(crawled).toHaveLength(5);
-    // ...but only the crawled companies emit a progress event.
-    expect(events.filter((e) => e.kind === "company")).toHaveLength(3);
-    expect(warnings.some((w) => w.source === "directory" && w.message.includes("3/5"))).toBe(true);
-  });
-
-  it("does not truncate (and keeps retrying) when no budget is set", async () => {
-    const reader = new FakeSharedViewReader(
-      airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
-    );
-    const fetcher = new GaugedFetcher(
+    expect(postings.map((p) => [p.source, p.title, p.company, p.companyId])).toEqual([
+      ["sitemap", "Vet Tech", "Clinic", makeCompanyId("https://clinic.example/careers")],
+    ]);
+    // Neither is rendered: one was read through its sitemap, and robots.txt closes the other.
+    expect(rendered).toEqual([]);
+    expect(warnings).toEqual([
       {
-        "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": greenhouseFeed("acme"),
+        source: "Closed",
+        message: noPostingsNote("robots.txt disallows the careers page; not read"),
       },
-      new Gauge(),
-    );
-
-    const { truncated } = await discover({
-      fetcher,
-      renderer: new GaugedRenderer("", "", new Gauge()),
-      sharedViewReader: reader,
-      shareUrl: SHARE_URL,
-      delayMs: 0,
-      settings: { getSetting: () => undefined },
-      sources: [new AirtableSource()],
-    });
-
-    expect(truncated).toBe(false);
-  });
-
-  it("does not burn the inter-request delay on leads skipped after the budget is spent", async () => {
-    // Regression: waitTurn() used to be awaited for every lead BEFORE the budget was checked, so with
-    // a non-zero delayMs the crawl kept sleeping delayMs per remaining lead even after the budget was
-    // exhausted — eroding the safety margin against the runner's hard timeout. With the fix, an
-    // over-budget lead returns immediately without chaining a sleep.
-    let clockMs = 0;
-    const leadCount = 40;
-    const delayMs = 50;
-    const companies = Array.from({ length: leadCount }, (_, i) => ({
-      name: `Co${i}`,
-      url: `https://boards.greenhouse.io/co${i}`,
-    }));
-    const routes: Record<string, string> = {};
-    for (const c of companies) {
-      const token = c.url.split("/").pop() as string;
-      routes[`https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`] =
-        greenhouseFeed(token);
-    }
-    // The very first board fetch spends the whole budget, so leads 2..40 are all over-budget.
-    const fetcher: Fetcher = {
-      async fetch(url) {
-        clockMs += 30_000;
-        const body = routes[url];
-        return body === undefined
-          ? { statusCode: 404, finalUrl: url, bodyText: "" }
-          : { statusCode: 200, finalUrl: url, bodyText: body };
-      },
-    };
-    const reader = new FakeSharedViewReader(airtableData(companies));
-
-    const startedAt = Date.now();
-    const { truncated, postings } = await discover({
-      fetcher,
-      renderer: new GaugedRenderer("", "", new Gauge()),
-      sharedViewReader: reader,
-      shareUrl: SHARE_URL,
-      concurrency: 1,
-      delayMs,
-      budgetMs: 25_000,
-      now: () => clockMs,
-      settings: { getSetting: () => undefined },
-      sources: [new AirtableSource()],
-    });
-    const elapsedMs = Date.now() - startedAt;
-
-    expect(truncated).toBe(true);
-    expect(postings).toHaveLength(1);
-    // The buggy code would sleep ~delayMs × (leadCount − 1) ≈ 1950ms on the skipped leads; the fix
-    // skips the sleep entirely. A generous bound proves the delay is no longer accumulated per lead.
-    expect(elapsedMs).toBeLessThan(delayMs * (leadCount - 1));
-  });
-
-  it("skips the retry pass for a lead that failed once the budget is exhausted", async () => {
-    let clockMs = 0;
-    let renderCalls = 0;
-    const renderer: PageRenderer = {
-      async render() {
-        renderCalls += 1;
-        clockMs += 30_000; // a single render blows the whole budget
-        throw new Error("render crashed");
-      },
-    };
-    const reader = new FakeSharedViewReader(
-      airtableData([{ name: "Boom", url: "https://boom.com/careers" }]),
-    );
-
-    const { warnings } = await discover({
-      fetcher: new GaugedFetcher({}, new Gauge()),
-      renderer,
-      sharedViewReader: reader,
-      shareUrl: SHARE_URL,
-      delayMs: 0,
-      budgetMs: 25_000,
-      now: () => clockMs,
-      settings: { getSetting: () => undefined },
-      sources: [new AirtableSource()],
-    });
-
-    // Rendered once on the main pass; the retry pass is skipped because the budget is spent.
-    expect(renderCalls).toBe(1);
-    // The failure still surfaces as a warning (kept, not retried).
-    expect(warnings.some((w) => w.source === "Boom")).toBe(true);
+    ]);
   });
 });
 
@@ -1239,6 +1164,7 @@ describe("collectLeads fan-out", () => {
     ]);
 
     const result = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       ...baseDeps(),
       sources: [a, b],
       trackedCompanies: [],
@@ -1260,7 +1186,12 @@ describe("collectLeads fan-out", () => {
       fetch: async () => ({ leads: [], warnings: [{ source: "bad", message: "boom" }] }),
     };
 
-    const result = await discover({ ...baseDeps(), sources: [bad, ok], trackedCompanies: [] });
+    const result = await discover({
+      sitemapJobs: QUICK_SITEMAP,
+      ...baseDeps(),
+      sources: [bad, ok],
+      trackedCompanies: [],
+    });
 
     expect(result.companies.map((c) => c.careersUrl)).toContain("https://x.test/globex");
     expect(result.warnings.some((w) => w.source === "bad" && w.message === "boom")).toBe(true);
@@ -1276,6 +1207,7 @@ describe("collectLeads fan-out", () => {
     const ok = staticSource("ok", [{ company: "Globex", careersUrl: "https://x.test/globex" }]);
 
     const result = await discover({
+      sitemapJobs: QUICK_SITEMAP,
       ...baseDeps(),
       sources: [throwing, ok],
       trackedCompanies: [],

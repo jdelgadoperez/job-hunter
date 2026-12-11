@@ -138,3 +138,107 @@ export function extractJsonLdPostings(
   }
   return postings;
 }
+
+/** What a job page's `JobPosting` says about the job, for connectors that read one job per page. */
+export type JobPostingData = {
+  title: string;
+  description: string;
+  /** The hiring organization's name, when given. */
+  organization?: string;
+  location?: string;
+  remote?: boolean;
+  postedAt?: Date;
+  /** When the posting closes (`validThrough`). */
+  validThrough?: Date;
+  /** The employer's own id for the job (`identifier.value`, or a plain string). */
+  identifier?: string;
+};
+
+function readDate(value: unknown): Date | undefined {
+  const text = asString(value);
+  if (!text) return undefined;
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function readName(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined;
+  if (value && typeof value === "object")
+    return asString((value as JsonLdNode).name)?.trim() || undefined;
+  return undefined;
+}
+
+/** A place as display text: "Austin, TX, US" from a PostalAddress, or a plain name. */
+function readPlace(place: unknown): string | undefined {
+  if (!place || typeof place !== "object") return readName(place);
+  const node = place as JsonLdNode;
+  const address = node.address;
+  if (address && typeof address === "object") {
+    const a = address as JsonLdNode;
+    const parts = [a.addressLocality, a.addressRegion, readName(a.addressCountry)]
+      .map((part) => (typeof part === "string" ? part.trim() : undefined))
+      .filter((part): part is string => Boolean(part));
+    if (parts.length > 0) return [...new Set(parts)].join(", ");
+  }
+  return typeof address === "string" ? address.trim() || readName(node) : readName(node);
+}
+
+function asList(value: unknown): unknown[] {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+/** Every place a posting names: its job locations, or for a remote job where applicants may live. */
+function readPlaces(node: JsonLdNode, remote: boolean | undefined): string | undefined {
+  const places = asList(node.jobLocation).map(readPlace);
+  const applicantAreas = asList(node.applicantLocationRequirements).map(readPlace);
+  const named = [...places, ...(remote || places.every((p) => !p) ? applicantAreas : [])].filter(
+    (place): place is string => Boolean(place),
+  );
+  if (named.length === 0) return remote ? "Remote" : undefined;
+  const joined = [...new Set(named)].join("; ");
+  return remote && !/remote/i.test(joined) ? `Remote (${joined})` : joined;
+}
+
+function readIdentifier(value: unknown): string | undefined {
+  if (typeof value === "string" || typeof value === "number")
+    return String(value).trim() || undefined;
+  if (value && typeof value === "object") {
+    const id = (value as JsonLdNode).value;
+    return typeof id === "string" || typeof id === "number"
+      ? String(id).trim() || undefined
+      : undefined;
+  }
+  return undefined;
+}
+
+/** The first titled `JobPosting` on a job page, mapped; undefined when the page has none. */
+export function readJobPostingPage(html: string): JobPostingData | undefined {
+  for (const node of jobPostingNodes(html)) {
+    const title = asString(node.title)?.trim();
+    if (!title) continue;
+    const remote = readJobLocationType(node);
+    const organization = readName(node.hiringOrganization);
+    const location = readPlaces(node, remote);
+    const postedAt = readDate(node.datePosted);
+    const validThrough = readDate(node.validThrough);
+    const identifier = readIdentifier(node.identifier);
+    return {
+      title,
+      description: asString(node.description)?.trim() ?? "",
+      ...(organization ? { organization } : {}),
+      ...(location ? { location } : {}),
+      ...(remote !== undefined ? { remote } : {}),
+      ...(postedAt ? { postedAt } : {}),
+      ...(validThrough ? { validThrough } : {}),
+      ...(identifier ? { identifier } : {}),
+    };
+  }
+  return undefined;
+}
+
+/** Whether a page's `JobPosting` says the job has closed (`validThrough` before `now`). */
+export function isJobPostingClosed(html: string, now: Date): boolean {
+  const validThrough = readJobPostingPage(html)?.validThrough;
+  return validThrough !== undefined && validThrough.getTime() < now.getTime();
+}
