@@ -122,3 +122,15 @@ describe("extractJsonLdDescription", () => {
     expect(extractJsonLdDescription(noDesc)).toBeUndefined();
   });
 });
+
+describe("extractJsonLdPostings — posted date", () => {
+  it("reads datePosted as postedAt, and ignores an unparseable one", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify([
+      { "@type": "JobPosting", title: "Dated", datePosted: "2026-11-04" },
+      { "@type": "JobPosting", title: "Undated", datePosted: "sometime" },
+    ])}</script>`;
+    const [dated, undated] = extractJsonLdPostings(html, PAGE_URL, "Acme");
+    expect(dated?.postedAt?.toISOString()).toBe("2026-11-04T00:00:00.000Z");
+    expect(undated?.postedAt).toBeUndefined();
+  });
+});

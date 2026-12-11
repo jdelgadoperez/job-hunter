@@ -1,5 +1,5 @@
 import type { Fetcher } from "@app/net/fetcher";
-import { fetchAtsPostings } from "./ats-feed";
+import { fetchAtsPostings, toDate, validateJobs } from "./ats-feed";
 import { AshbyFeed, AshbyJob } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -16,14 +16,6 @@ export function ashbyRemote(
   return isRemote ?? undefined;
 }
 
-/** The feed's jobs that parse; a job missing its title/URL (or with a mistyped field) is skipped. */
-function validJobs(feed: AshbyFeed): AshbyJob[] {
-  return feed.jobs.flatMap((job) => {
-    const parsed = AshbyJob.safeParse(job);
-    return parsed.success ? [parsed.data] : [];
-  });
-}
-
 export class AshbyConnector implements AtsConnector {
   readonly source = "ashby";
 
@@ -33,13 +25,14 @@ export class AshbyConnector implements AtsConnector {
       boardToken,
       url: `https://api.ashbyhq.com/posting-api/job-board/${boardToken}`,
       schema: AshbyFeed,
-      jobs: validJobs,
+      jobs: (feed) => validateJobs(AshbyJob, feed.jobs),
       map: (job) => ({
         title: job.title,
         url: job.jobUrl,
         description: job.descriptionPlain ?? "",
         location: job.location ?? undefined,
         remote: ashbyRemote(job.workplaceType, job.isRemote),
+        postedAt: toDate(job.publishedAt),
       }),
     });
   }

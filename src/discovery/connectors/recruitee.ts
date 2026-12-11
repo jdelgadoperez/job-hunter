@@ -1,5 +1,5 @@
 import type { Fetcher } from "@app/net/fetcher";
-import { fetchAtsPostings } from "./ats-feed";
+import { fetchAtsPostings, toDate } from "./ats-feed";
 import { RecruiteeFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -25,6 +25,7 @@ export class RecruiteeConnector implements AtsConnector {
         url: offer.careers_url,
         description: offer.description ?? "",
         location: offer.location,
+        postedAt: toDate(offer.published_at),
       }),
     });
   }

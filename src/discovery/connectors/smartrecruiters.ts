@@ -2,6 +2,7 @@ import type { JobPosting } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
+import { toDate } from "./ats-feed";
 import { fetchFeed } from "./fetch-feed";
 import { SmartRecruitersDetail, SmartRecruitersFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
@@ -11,7 +12,7 @@ const PAGE_SIZE = 100;
 const MAX_PAGES = 10; // bound a single company to ~1000 roles
 const DETAIL_CONCURRENCY = 6; // per-company cap on the follow-up description fetches
 
-type SmartRecruitersJobRef = { id: string; title: string; location?: string };
+type SmartRecruitersJobRef = { id: string; title: string; location?: string; postedAt?: Date };
 
 /**
  * Connector for SmartRecruiters-hosted boards (`careers.smartrecruiters.com/{slug}`). SmartRecruiters
@@ -44,6 +45,7 @@ export class SmartRecruitersConnector implements AtsConnector {
             source: this.source,
             description,
             location: job.location,
+            ...(job.postedAt ? { postedAt: job.postedAt } : {}),
             fetchedAt,
           } satisfies JobPosting;
         }),
@@ -74,6 +76,7 @@ export class SmartRecruitersConnector implements AtsConnector {
           id: posting.id,
           title: posting.name,
           location: posting.location?.fullLocation,
+          postedAt: toDate(posting.releasedDate),
         });
       }
 

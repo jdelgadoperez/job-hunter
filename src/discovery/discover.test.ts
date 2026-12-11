@@ -1124,3 +1124,37 @@ describe("collectLeads fan-out", () => {
     ).toBe(true);
   });
 });
+
+describe("discover — description text", () => {
+  it("stores a board's escaped-HTML description as plain text", async () => {
+    const api = "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true";
+    const body = JSON.stringify({
+      jobs: [
+        {
+          title: "Engineer",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/1",
+          content: "&lt;p&gt;Build &amp;amp; ship&amp;nbsp;caf&amp;eacute; tools.&lt;/p&gt;",
+        },
+      ],
+    });
+    const fetcher: Fetcher = {
+      async fetch(url: string): Promise<FetchResponse> {
+        return url === api
+          ? { statusCode: 200, finalUrl: url, bodyText: body }
+          : { statusCode: 404, finalUrl: url, bodyText: "" };
+      },
+    };
+    const { postings } = await discover({
+      fetcher,
+      renderer: { render: async () => "<html></html>" },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    expect(postings.map((p) => p.description)).toEqual(["Build & ship café tools."]);
+  });
+});

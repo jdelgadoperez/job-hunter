@@ -12,7 +12,30 @@ type MappedJob = {
   description: string;
   location?: string;
   remote?: boolean;
+  postedAt?: Date;
 };
+
+/** A feed's jobs validated one by one: the ones that parse, and how many didn't. */
+export type ValidatedJobs<Job> = { jobs: Job[]; dropped: number };
+
+/** Validate raw job entries one by one, so one malformed job is skipped instead of the board. */
+export function validateJobs<Job>(
+  schema: ZodType<Job>,
+  raw: readonly unknown[],
+): ValidatedJobs<Job> {
+  const jobs = raw.flatMap((entry) => {
+    const parsed = schema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return { jobs, dropped: raw.length - jobs.length };
+}
+
+/** A date string or epoch-ms number as a Date, or undefined when absent or unreadable. */
+export function toDate(value: string | number | null | undefined): Date | undefined {
+  if (value === null || value === undefined || value === "") return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
 
 /**
  * Shared body for the JSON-feed ATS connectors (Greenhouse/Lever/Ashby): fetch + validate the feed,
@@ -27,7 +50,8 @@ export async function fetchAtsPostings<Feed, Job>(
     boardToken: string;
     url: string;
     schema: ZodType<Feed>;
-    jobs: (feed: Feed) => Job[];
+    /** The feed's jobs; return `validateJobs(…)` to skip malformed ones (the read is then partial). */
+    jobs: (feed: Feed) => Job[] | ValidatedJobs<Job>;
     map: (job: Job) => MappedJob;
   },
 ): Promise<ConnectorResult> {
@@ -35,7 +59,13 @@ export async function fetchAtsPostings<Feed, Job>(
   if (!result.ok) return result;
 
   const fetchedAt = new Date();
-  const postings: JobPosting[] = opts.jobs(result.data).map((job) => {
+  const listed = opts.jobs(result.data);
+  const { jobs, dropped } = Array.isArray(listed) ? { jobs: listed, dropped: 0 } : listed;
+  // Nothing readable at all is a broken feed, not an empty board.
+  if (jobs.length === 0 && dropped > 0) {
+    return { ok: false, warning: `none of the ${dropped} job(s) in the response could be read` };
+  }
+  const postings: JobPosting[] = jobs.map((job) => {
     const mapped = opts.map(job);
     return {
       id: makePostingId({ company: opts.boardToken, title: mapped.title, url: mapped.url }),
@@ -46,8 +76,11 @@ export async function fetchAtsPostings<Feed, Job>(
       description: mapped.description,
       ...(mapped.location !== undefined ? { location: mapped.location } : {}),
       ...(mapped.remote !== undefined ? { remote: mapped.remote } : {}),
+      ...(mapped.postedAt !== undefined ? { postedAt: mapped.postedAt } : {}),
       fetchedAt,
     } satisfies JobPosting;
   });
+  // A skipped job may still be open, so the list isn't a full one.
+  if (dropped > 0) return { ok: true, postings, partial: `${dropped} job(s) couldn't be read` };
   return { ok: true, postings };
 }

@@ -8,30 +8,36 @@ import { z } from "zod";
  */
 
 // Greenhouse — https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true
-const GreenhouseJob = z
+// Optional fields are `nullish`, and jobs are validated one by one in the connector, so a job with a
+// `null` field (or a malformed one) doesn't fail the whole board.
+export const GreenhouseJob = z
   .object({
     title: z.string(),
     absolute_url: z.string(),
-    content: z.string().optional(),
-    location: z.object({ name: z.string().optional() }).passthrough().optional(),
+    content: z.string().nullish(),
+    location: z.object({ name: z.string().nullish() }).passthrough().nullish(),
+    first_published: z.string().nullish(),
   })
   .passthrough();
+export type GreenhouseJob = z.infer<typeof GreenhouseJob>;
 
-export const GreenhouseFeed = z.object({ jobs: z.array(GreenhouseJob) }).passthrough();
+export const GreenhouseFeed = z.object({ jobs: z.array(z.unknown()) }).passthrough();
 export type GreenhouseFeed = z.infer<typeof GreenhouseFeed>;
 
-// Lever — https://api.lever.co/v0/postings/{token}?mode=json (a bare array)
-const LeverPosting = z
+// Lever — https://api.lever.co/v0/postings/{token}?mode=json (a bare array). Same per-job approach.
+export const LeverPosting = z
   .object({
     text: z.string(),
     hostedUrl: z.string(),
-    descriptionPlain: z.string().optional(),
-    categories: z.object({ location: z.string().optional() }).passthrough().optional(),
-    workplaceType: z.string().optional(),
+    descriptionPlain: z.string().nullish(),
+    categories: z.object({ location: z.string().nullish() }).passthrough().nullish(),
+    workplaceType: z.string().nullish(),
+    createdAt: z.number().nullish(),
   })
   .passthrough();
+export type LeverPosting = z.infer<typeof LeverPosting>;
 
-export const LeverFeed = z.array(LeverPosting);
+export const LeverFeed = z.array(z.unknown());
 export type LeverFeed = z.infer<typeof LeverFeed>;
 
 // Ashby — https://api.ashbyhq.com/posting-api/job-board/{token}
@@ -44,6 +50,7 @@ export const AshbyJob = z
     location: z.string().nullish(),
     isRemote: z.boolean().nullish(),
     workplaceType: z.string().nullish(),
+    publishedAt: z.string().nullish(),
   })
   .passthrough();
 export type AshbyJob = z.infer<typeof AshbyJob>;
@@ -119,6 +126,7 @@ const RecruiteeOffer = z
     careers_url: z.string(),
     description: z.string().optional(),
     location: z.string().optional(),
+    published_at: z.string().nullish(),
   })
   .passthrough();
 
@@ -133,6 +141,7 @@ const SmartRecruitersPosting = z
     id: z.string(),
     name: z.string(),
     location: z.object({ fullLocation: z.string().optional() }).passthrough().optional(),
+    releasedDate: z.string().nullish(),
   })
   .passthrough();
 

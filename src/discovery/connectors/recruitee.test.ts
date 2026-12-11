@@ -59,3 +59,23 @@ describe("RecruiteeConnector", () => {
     expect((await new RecruiteeConnector().fetchPostings(SLUG, fetcher)).ok).toBe(false);
   });
 });
+
+describe("RecruiteeConnector — posted date", () => {
+  it("reads published_at as postedAt", async () => {
+    const feed = {
+      offers: [
+        {
+          title: "Engineer",
+          careers_url: "https://petalmd.recruitee.com/o/engineer",
+          published_at: "2026-11-05 09:30:00 UTC",
+        },
+      ],
+    };
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new RecruiteeConnector().fetchPostings(SLUG, fetcher);
+    if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
+    expect(result.postings[0]?.postedAt?.toISOString()).toBe("2026-11-05T09:30:00.000Z");
+  });
+});
