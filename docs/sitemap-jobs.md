@@ -23,7 +23,8 @@ reader, the page is not rendered either: that would work around the site's answe
   5xx or unreachable file means the site isn't read.
 - **Identifying User-Agent:** `job-hunter/1 (+https://github.com/jdelgadoperez/job-hunter)`.
 - **Spacing and per-site caps:** at least 1 second between requests to a site (longer when
-  `Crawl-delay` says so), and at most 80 requests and 50 job pages per site per scan. A long
+  `Crawl-delay` says so), and at most 80 requests and 50 job pages per site per scan (a field pack's
+  board sets its own page cap, plus 30 requests for robots.txt and sitemaps). A long
   `Crawl-delay` lowers the request cap so one site doesn't hold its lane for more than a few
   minutes. Pages over a cap are read on later scans. The scan itself has no time limit.
 - **Blocks:** a 401, 403, 429 or 503, or a bot-challenge page, ends the site's crawl with a warning.

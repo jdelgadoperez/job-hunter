@@ -19,6 +19,8 @@ export type PackBoard = {
   sitemaps?: string[];
   /** Job pages fetched per scan; the rest wait for later scans. */
   maxJobPages: number;
+  /** The terms read: where, when, and whether they allow republishing. `republish` is a record for
+   *  people; no code reads it, and the hosted scanner reads no boards either way. */
   terms: { url: string; readOn: string; republish: boolean };
 };
 
@@ -31,9 +33,10 @@ export function packBoardSource(packId: string): string {
   return `pack-board:${packId}`;
 }
 
-/** Lowercase words of a URL's path, the slug words a role keyword is matched against. */
-function pathWords(url: URL): Set<string> {
-  let path = url.pathname;
+/** Lowercase words of a URL's path after `prefix` (the board's job directory), the slug words a
+ *  role keyword is matched against. */
+function pathWords(url: URL, prefix: string): Set<string> {
+  let path = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) : url.pathname;
   try {
     path = decodeURIComponent(path);
   } catch {
@@ -52,8 +55,8 @@ function pathWords(url: URL): Set<string> {
  * the path. Boards list tens of thousands of jobs, so this picks the few worth fetching before any
  * job page is requested.
  */
-export function slugMatchesRoles(url: URL, roleKeywords: readonly string[]): boolean {
-  const words = pathWords(url);
+export function slugMatchesRoles(url: URL, roleKeywords: readonly string[], prefix = "/"): boolean {
+  const words = pathWords(url, prefix);
   return roleKeywords.some((keyword) => {
     const wanted = keyword
       .toLowerCase()
@@ -66,6 +69,8 @@ export function slugMatchesRoles(url: URL, roleKeywords: readonly string[]): boo
 /** One pack board read as a posting feed: its postings carry `pack-board:<pack>` as their source. */
 export class PackBoardFeed implements PostingFeed {
   readonly source: string;
+  /** The board's job directory, left out of the words a role is matched against. */
+  private readonly prefix: string;
 
   constructor(
     private readonly board: PackBoard,
@@ -76,6 +81,7 @@ export class PackBoardFeed implements PostingFeed {
     private readonly reader = new SitemapJobsConnector(),
   ) {
     this.source = packBoardSource(packId);
+    this.prefix = new URL(board.url).pathname;
   }
 
   async fetch(): Promise<PostingFeedResult> {
@@ -90,7 +96,7 @@ export class PackBoardFeed implements PostingFeed {
     }
     const options: SiteReadOptions = {
       ...(this.board.sitemaps ? { sitemaps: this.board.sitemaps } : {}),
-      acceptUrl: (url) => slugMatchesRoles(url, this.roleKeywords),
+      acceptUrl: (url) => slugMatchesRoles(url, this.roleKeywords, this.prefix),
       maxJobPages: this.board.maxJobPages,
       source: this.source,
     };

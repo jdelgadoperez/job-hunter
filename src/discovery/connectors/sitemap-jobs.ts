@@ -431,6 +431,9 @@ export class SitemapJobsConnector {
       });
       if (session.blocked) return null;
       if (!read.ok) continue;
+      // The caller named this sitemap as the site's job list: it's the answer even when none of its
+      // jobs are wanted, rather than a cue to read every other sitemap the site has.
+      const named = first.includes(url);
       const seen = new Set<string>();
       const candidates: Candidate[] = [];
       for (const entry of read.entries) {
@@ -440,7 +443,7 @@ export class SitemapJobsConnector {
         candidates.push({ url: url.href, fingerprint: fingerprintOf(entry) });
         if (candidates.length >= MAX_CANDIDATES) break;
       }
-      if (candidates.length > 0) return candidates;
+      if (candidates.length > 0 || named) return candidates;
     }
     return null;
   }

@@ -53,6 +53,12 @@ describe("slugMatchesRoles", () => {
     expect(slugMatchesRoles(url, ["Registered Nurse"])).toBe(true);
     expect(slugMatchesRoles(url, ["surgeon", "ICU nurse"])).toBe(true);
   });
+  it("leaves the board's job directory out of the words", () => {
+    const board = new URL(`${ORIGIN}/job/1/nurse-manager/`);
+    expect(slugMatchesRoles(board, ["job"], "/job/")).toBe(false);
+    expect(slugMatchesRoles(board, ["nurse manager"], "/job/")).toBe(true);
+  });
+
   it("doesn't match on part of a keyword, a part-word or no keywords", () => {
     expect(slugMatchesRoles(url, ["nurse practitioner"])).toBe(false);
     expect(slugMatchesRoles(url, ["nur"])).toBe(false);
@@ -104,6 +110,28 @@ describe("PackBoardFeed", () => {
       { source: "Example Board", message: "1 job pages left for later scans" },
     ]);
     expect(feed.source).toBe(packBoardSource("healthcare"));
+  });
+
+  it("stops at the board's own sitemap when none of its jobs match, and filters before any cap", async () => {
+    const many = Array.from({ length: 5_001 }, (_, i) => `${ORIGIN}/jobs/${i}/physical-therapist/`);
+    const fetcher = new RouteFetcher({
+      ...routes,
+      [`${ORIGIN}/robots.txt`]: ok(`Sitemap: ${ORIGIN}/sitemap.xml`),
+      [`${ORIGIN}/sitemap_jobs.xml`]: ok(urlset([...many, `${ORIGIN}/jobs/9/registered-nurse/`])),
+      [`${ORIGIN}/sitemap.xml`]: ok(urlset([`${ORIGIN}/jobs/1/registered-nurse-er/`])),
+      [`${ORIGIN}/jobs/9/registered-nurse/`]: ok(jobPage("RN", "Mercy Hospital")),
+    });
+    const feed = (roles: string[]) =>
+      new PackBoardFeed(board, "healthcare", roles, fetcher, undefined, quickReader());
+
+    // The one match comes after 5,001 others: the filter runs before the candidate cap.
+    expect((await feed(["registered nurse"]).fetch()).postings.map((p) => p.title)).toEqual(["RN"]);
+
+    fetcher.calls.length = 0;
+    const none = await feed(["surgeon"]).fetch();
+    expect(none).toEqual({ postings: [], warnings: [] });
+    // Nothing after the board's own sitemap: not robots' other sitemaps, not the usual names.
+    expect(fetcher.calls).toEqual([`${ORIGIN}/robots.txt`, `${ORIGIN}/sitemap_jobs.xml`]);
   });
 
   it("isn't read without role keywords", async () => {
