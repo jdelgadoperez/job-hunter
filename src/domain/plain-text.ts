@@ -19,15 +19,19 @@ export function decodeEntities(text: string, keep: ReadonlySet<string> = new Set
   });
 }
 
-// Only real HTML element names count as tags, so text like `List<T>` or `Vec<u8>` survives.
+// Deciding whether a description is HTML at all: only real element names count, so plain text
+// like `List<T>` or `Vec<u8>` isn't mistaken for markup.
 const TAG_NAMES =
-  "a|abbr|article|aside|b|big|blockquote|body|br|button|caption|center|cite|code|col|colgroup|dd|" +
-  "del|div|dl|dt|em|figcaption|figure|font|footer|h[1-6]|head|header|hr|html|i|iframe|img|ins|" +
-  "label|li|link|main|mark|meta|nav|noscript|o:p|ol|p|picture|pre|q|s|script|section|small|" +
-  "source|span|" +
-  "strike|strong|style|sub|sup|svg|table|tbody|td|tfoot|th|thead|title|tr|tt|u|ul|video|wbr";
+  "a|abbr|address|article|aside|b|big|blockquote|body|br|button|caption|center|cite|code|col|" +
+  "colgroup|dd|del|details|div|dl|dt|em|figcaption|figure|font|footer|h[1-6]|head|header|hr|html|" +
+  "i|iframe|img|ins|kbd|label|li|link|main|mark|meta|nav|noscript|o:p|ol|p|picture|pre|q|s|" +
+  "script|section|small|source|span|strike|strong|style|sub|summary|sup|svg|table|tbody|td|" +
+  "tfoot|th|thead|time|title|tr|tt|u|ul|video|wbr";
 const HTML_TAG = new RegExp(`<\\/?(?:${TAG_NAMES})(?:\\s[^>]*)?\\/?>`, "i");
 const ESCAPED_TAG = new RegExp(`&lt;\\/?(?:${TAG_NAMES})(?:\\s|&gt;|\\/)`, "i");
+// Stripping known HTML: every element, namespaced (Word's `<o:p>`, `<st1:place>`) and custom ones
+// too. Text that merely looks like a tag would have been escaped (`&lt;T&gt;`) in real HTML.
+const ANY_TAG = /<\/?[a-z][\w:-]*(?:\s[^>]*)?\/?>/gi;
 
 /** Collapse runs of spaces (non-breaking ones included) and trim; line breaks are kept. */
 function tidySpaces(text: string): string {
@@ -47,7 +51,7 @@ export function plainText(html: string): string {
         .replace(/<!--[\s\S]*?-->/g, "")
         .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
         .replace(/<\s*(br|\/p|\/div|\/li|\/h\d|\/ul|\/ol|\/tr)\b[^>]*>/gi, "\n")
-        .replace(new RegExp(HTML_TAG.source, "gi"), ""),
+        .replace(ANY_TAG, ""),
     ),
   );
 }

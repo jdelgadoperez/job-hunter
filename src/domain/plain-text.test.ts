@@ -24,6 +24,14 @@ describe("plainText", () => {
     expect(plainText("<style>p{}</style><p>Hi<!-- x --></p><script>x()</script>")).toBe("Hi");
   });
 
+  it("strips every element, including unlisted, namespaced and custom ones", () => {
+    expect(
+      plainText(
+        "<p>x <time datetime=1>y</time> <st1:place>Paris</st1:place> <x-foo a=b>z</x-foo></p>",
+      ),
+    ).toBe("x y Paris z");
+  });
+
   it("ignores line breaks inside comments and doesn't treat </pre> as </p>", () => {
     expect(plainText("<p>A<!-- <br> --> B</p><pre>x</pre>y")).toBe("A B\nxy");
   });
