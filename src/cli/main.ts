@@ -141,6 +141,8 @@ export async function runScanCommand(
         boardFeeds: resolveScanFeeds(repo, fetcher, {
           packAreas: fieldPackAreas(repo),
           hybrid: Boolean(feed),
+          roleKeywords: profile.roleKeywords,
+          descriptionCache: repo,
         }),
         scope: scanScope,
         ...(freshnessHours !== undefined ? { freshnessHours } : {}),

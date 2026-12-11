@@ -74,7 +74,9 @@ real browser, no live network.
 - **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,
   user-added RSS/Atom job-board feeds (`job-board-feed.ts`, stored in the `jobBoardFeeds`
   setting; local scans only, see `docs/job-board-feeds.md`), and field packs' multi-company feeds
-  (`pack-feeds.ts`: Jobicy, and USAJobs with a key; the hosted scanner reads every pack's).
+  (`pack-feeds.ts`: Jobicy, and USAJobs with a key; the hosted scanner reads every pack's), and
+  field packs' job boards read through their sitemap (`pack-boards.ts`, local scans only, picked
+  by the profile's role keywords; a board is listed only after its terms are read).
 - **`src/discovery/search-links.ts`** — "boards to check": search URLs, filled from the profile,
   for boards job-hunter can't read (`sources/data/search-links.json`, `docs/boards-to-check.md`).
   The server never requests these boards; the user's browser opens the links.

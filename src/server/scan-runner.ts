@@ -45,6 +45,8 @@ export function createScanRunner(repo: Repository) {
             boardFeeds: resolveScanFeeds(repo, fetcher, {
               packAreas: fieldPackAreas(repo),
               hybrid: Boolean(feed),
+              roleKeywords: profile.roleKeywords,
+              descriptionCache: repo,
             }),
             scope,
             // An incremental scan skips companies re-crawled within the freshness window; a full scan

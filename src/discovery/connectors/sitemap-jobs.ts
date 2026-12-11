@@ -35,10 +35,10 @@ export type SitemapJobsResult = ConnectorResult | { ok: false; warning: string; 
 
 /** Minimum spacing between two requests to one site. */
 const DEFAULT_DELAY_MS = 1_000;
-/** Requests to one site per scan (robots.txt, sitemaps and job pages together). */
-const MAX_REQUESTS = 80;
 /** Job pages fetched per site per scan; the rest wait for later scans. */
 const MAX_JOB_PAGES = 50;
+/** Requests per site per scan on top of its job pages: robots.txt and sitemaps. */
+const OVERHEAD_REQUESTS = 30;
 /** Per-site politeness, not a scan limit: a slow `Crawl-delay` lowers the request cap to what fits
  *  in this span of spaced requests, so one slow site can't hold its lane for long. */
 const CRAWL_DELAY_SPAN_MS = 3 * 60_000;
@@ -79,7 +79,7 @@ class SiteSession {
   capReached = false;
   private requests = 0;
   private lastAt: number | undefined;
-  private maxRequests = MAX_REQUESTS;
+  private maxRequests: number;
   private delayMs = DEFAULT_DELAY_MS;
 
   constructor(
@@ -87,13 +87,17 @@ class SiteSession {
     private readonly fetcher: Fetcher,
     private readonly sleep: (ms: number) => Promise<void>,
     private readonly clock: () => number,
-  ) {}
+    /** Requests to the site per scan (robots.txt, sitemaps and job pages together). */
+    private readonly requestCap: number,
+  ) {
+    this.maxRequests = requestCap;
+  }
 
   applyRobots(rules: RobotsRules): void {
     this.rules = rules;
     const crawlDelayMs = (rules.crawlDelaySec ?? 0) * 1_000;
     this.delayMs = Math.max(DEFAULT_DELAY_MS, crawlDelayMs);
-    this.maxRequests = Math.min(MAX_REQUESTS, Math.floor(CRAWL_DELAY_SPAN_MS / this.delayMs));
+    this.maxRequests = Math.min(this.requestCap, Math.floor(CRAWL_DELAY_SPAN_MS / this.delayMs));
   }
 
   /** Whether `url` is on this site and robots.txt lets us read it. */
@@ -236,6 +240,21 @@ export type SitemapJobsOptions = {
   clock?: () => number;
 };
 
+/**
+ * How to read one site beyond the defaults: what a field pack's job board sets (see
+ * `feed/pack-boards.ts`). A careers page read during discovery passes none of these.
+ */
+export type SiteReadOptions = {
+  /** Sitemaps to read first, before robots.txt's `Sitemap:` lines and the usual names. */
+  sitemaps?: readonly string[];
+  /** Keeps only the job URLs this accepts, before any cap applies (a board's role pre-filter). */
+  acceptUrl?: (url: URL) => boolean;
+  /** Job pages fetched per scan (default 50); the request cap grows with it. */
+  maxJobPages?: number;
+  /** The `source` stamped on the postings (default `"sitemap"`). */
+  source?: string;
+};
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class SitemapJobsConnector {
@@ -251,6 +270,7 @@ export class SitemapJobsConnector {
     page: CareersPage,
     fetcher: Fetcher,
     context: ConnectorContext = {},
+    read: SiteReadOptions = {},
   ): Promise<SitemapJobsResult> {
     let careers: URL;
     try {
@@ -264,6 +284,7 @@ export class SitemapJobsConnector {
       fetcher,
       this.options.sleep ?? defaultSleep,
       this.options.clock ?? Date.now,
+      (read.maxJobPages ?? MAX_JOB_PAGES) + OVERHEAD_REQUESTS,
     );
 
     // robots.txt comes first, before any other request to the host.
@@ -279,10 +300,18 @@ export class SitemapJobsConnector {
     }
 
     const scope = careersScope(careers);
-    const fromSitemap = await this.sitemapCandidates(session, careers, scope, robots.rules);
+    const accept = (url: URL) =>
+      inScope(url, careers, scope, session) && (read.acceptUrl?.(url) ?? true);
+    const fromSitemap = await this.sitemapCandidates(
+      session,
+      careers,
+      robots.rules,
+      accept,
+      read.sitemaps ?? [],
+    );
     if (session.blocked)
       return { ok: false, warning: `site ${session.blocked}; not read`, closed: true };
-    const candidates = fromSitemap ?? linkCandidates(page, careers, scope, session);
+    const candidates = fromSitemap ?? linkCandidates(page, careers, accept);
     if (candidates.length === 0) return { ok: true, postings: [] };
 
     const fetchedAt = context.now?.() ?? new Date();
@@ -309,7 +338,7 @@ export class SitemapJobsConnector {
     let fetched = 0;
     let noJobPosting = false;
     for (const job of plan.fetch) {
-      if (fetched >= MAX_JOB_PAGES) {
+      if (fetched >= (read.maxJobPages ?? MAX_JOB_PAGES)) {
         session.capReached = true;
         break;
       }
@@ -359,7 +388,9 @@ export class SitemapJobsConnector {
       if (!data || "none" in data) continue;
       // A closed posting isn't posted; its page lingering doesn't make it open.
       if (data.validThrough && data.validThrough.getTime() < fetchedAt.getTime()) continue;
-      postings.push(toPosting(data, url, host, context.companyName, fetchedAt));
+      postings.push(
+        toPosting(data, url, host, context.companyName, fetchedAt, read.source ?? SITEMAP_SOURCE),
+      );
     }
 
     if (noJobPosting && postings.length === 0) {
@@ -373,15 +404,18 @@ export class SitemapJobsConnector {
     return { ok: true, postings, ...(partial ? { partial } : {}) };
   }
 
-  /** Job URLs from the site's sitemap: robots `Sitemap:` lines, then the two usual names. Null when
-   *  no sitemap lists any. */
+  /** Job URLs from the site's sitemap: the caller's, then robots `Sitemap:` lines, then the two
+   *  usual names. Null when no sitemap lists any. */
   private async sitemapCandidates(
     session: SiteSession,
     careers: URL,
-    scope: string,
     rules: RobotsRules,
+    accept: (url: URL) => boolean,
+    first: readonly string[],
   ): Promise<Candidate[] | null> {
-    const declared = rules.sitemaps.filter((url) => hostOf(url) === careers.hostname);
+    const declared = [...first, ...rules.sitemaps].filter(
+      (url) => hostOf(url) === careers.hostname,
+    );
     const urls = [
       ...new Set([
         ...declared,
@@ -401,7 +435,7 @@ export class SitemapJobsConnector {
       const candidates: Candidate[] = [];
       for (const entry of read.entries) {
         const url = parseUrl(entry.loc);
-        if (!url || seen.has(url.href) || !inScope(url, careers, scope, session)) continue;
+        if (!url || seen.has(url.href) || !accept(url)) continue;
         seen.add(url.href);
         candidates.push({ url: url.href, fingerprint: fingerprintOf(entry) });
         if (candidates.length >= MAX_CANDIDATES) break;
@@ -439,15 +473,14 @@ function parseUrl(raw: string, base?: string): URL | undefined {
 function linkCandidates(
   page: CareersPage,
   careers: URL,
-  scope: string,
-  session: SiteSession,
+  accept: (url: URL) => boolean,
 ): Candidate[] {
   const seen = new Set<string>();
   const out: Candidate[] = [];
   for (const match of page.html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'#][^"']*)["']/gi)) {
     const url = parseUrl((match[1] ?? "").replace(/&amp;/g, "&"), careers.href);
     if (!url || !/^https?:$/.test(url.protocol) || seen.has(url.href)) continue;
-    if (!inScope(url, careers, scope, session)) continue;
+    if (!accept(url)) continue;
     seen.add(url.href);
     out.push({ url: url.href, fingerprint: fingerprintOf({ loc: url.href }) });
     if (out.length >= MAX_CANDIDATES) break;
@@ -487,6 +520,7 @@ function toPosting(
   host: string,
   companyName: string | undefined,
   fetchedAt: Date,
+  source: string,
 ): JobPosting {
   return {
     // The id hashes the host, not the display name, so renaming a company keeps its postings.
@@ -494,7 +528,7 @@ function toPosting(
     company: companyName?.trim() || data.organization || host,
     title: data.title,
     url,
-    source: SITEMAP_SOURCE,
+    source,
     description:
       data.description || (data.location ? `${data.title} — ${data.location}` : data.title),
     ...(data.location ? { location: data.location } : {}),
