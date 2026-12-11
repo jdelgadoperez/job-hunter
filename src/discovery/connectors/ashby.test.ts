@@ -74,6 +74,8 @@ describe("AshbyConnector", () => {
     expect(engineer && "location" in engineer).toBe(false);
     expect(engineer && "remote" in engineer).toBe(false);
     expect(designer?.remote).toBe(true);
+    // The skipped job may still be open, so this isn't a full list of the board.
+    expect(result.partial).toBe("1 job(s) couldn't be read");
   });
 
   it("fails for a non-200 status", async () => {

@@ -90,6 +90,7 @@ export class SmartRecruitersConnector implements AtsConnector {
         pageLength: result.data.content.length,
         fetched: offset + result.data.content.length,
         total,
+        distinct: new Set(jobs.map((job) => job.id)).size,
       });
       if (end.kind === "done") return { ok: true, jobs };
       if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };

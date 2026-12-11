@@ -184,7 +184,9 @@ the job does:
 - A paged board read ends early ("listed 40 of 60") when a page comes back empty before the total
   the first page reported. Nothing missing from it expires off that read. A board whose reported
   total over-counts (or a Phenom site whose shifting search order hides some jobs, when it has no
-  sitemap) therefore never reads as complete, and its postings expire only through a re-check.
+  sitemap) therefore never reads as complete, and its postings expire only through a re-check. The
+  same goes for a list where a job showed up on two pages (the order shifted, so another was missed)
+  and an Ashby board with a job that couldn't be read.
 - A company that moved off an ATS onto its own careers page keeps its old ATS postings while the old
   board can't be read.
 - A company whose careers page leads to a board that now lists no jobs at all keeps its old postings:

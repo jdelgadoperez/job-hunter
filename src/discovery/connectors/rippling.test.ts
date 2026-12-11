@@ -94,6 +94,41 @@ describe("RipplingConnector", () => {
     expect(designer?.description).toBe("Designer");
     const engineer = result.postings.find((p) => p.title === "Engineer");
     expect(engineer?.description).toBe("Engineer — Remote");
+    expect(result.partial).toBeUndefined();
+  });
+
+  it("reads a list as partial when a job repeats across pages or it ends early", async () => {
+    const page = (n: number) =>
+      `https://ats.rippling.com/api/v2/board/${SLUG}/jobs?page=${n}&pageSize=50`;
+    const job = (id: string) => ({
+      id,
+      name: id,
+      url: `https://ats.rippling.com/${SLUG}/jobs/${id}`,
+    });
+    const respond = (body: unknown) => ({
+      statusCode: 200,
+      finalUrl: "",
+      bodyText: JSON.stringify(body),
+    });
+
+    // "a" shows up on both pages, so some other job was never listed.
+    const shifted = new FakeFetcher({
+      [page(0)]: respond({ items: [job("a")], totalPages: 2 }),
+      [page(1)]: respond({ items: [job("a")], totalPages: 2 }),
+    });
+    const repeated = await new RipplingConnector().fetchPostings(SLUG, shifted);
+    if (!repeated.ok) throw new Error(repeated.warning);
+    expect(repeated.postings).toHaveLength(1);
+    expect(repeated.partial).toBe("1 job(s) repeated across pages");
+
+    // An empty page before the last page the first one reported.
+    const short = new FakeFetcher({
+      [page(0)]: respond({ items: [job("a")], totalPages: 3 }),
+      [page(1)]: respond({ items: [], totalPages: 0 }),
+    });
+    const ended = await new RipplingConnector().fetchPostings(SLUG, short);
+    if (!ended.ok) throw new Error(ended.warning);
+    expect(ended.partial).toBe("ended at page 2 of 3");
   });
 
   it("fails (not empty) for a malformed list feed", async () => {

@@ -97,6 +97,7 @@ export class UkgConnector implements AtsConnector {
         pageLength: result.data.opportunities.length,
         fetched: skip + result.data.opportunities.length,
         total,
+        distinct: new Set(postings.map((posting) => posting.id)).size,
       });
       if (end.kind === "done") return { ok: true, postings };
       if (end.kind === "partial") return { ok: true, postings, partial: end.reason };

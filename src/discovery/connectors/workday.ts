@@ -181,6 +181,7 @@ export class WorkdayConnector implements AtsConnector {
         pageLength: result.data.jobPostings.length,
         fetched: offset + result.data.jobPostings.length,
         total,
+        distinct: new Set(jobs.map((job) => job.externalPath)).size,
       });
       if (end.kind === "done") return { ok: true, jobs };
       if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };

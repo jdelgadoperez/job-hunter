@@ -88,6 +88,10 @@ export class RipplingConnector implements AtsConnector {
     { ok: true; jobs: RipplingJobRef[]; partial?: string } | { ok: false; warning: string }
   > {
     const jobs: RipplingJobRef[] = [];
+    const seen = new Set<string>();
+    let repeats = 0;
+    // The page count the first page reports.
+    let totalPages: number | undefined;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const url = `${API_BASE}/${slug}/jobs?page=${page}&pageSize=${PAGE_SIZE}`;
@@ -100,7 +104,14 @@ export class RipplingConnector implements AtsConnector {
           : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      if (page === 0) totalPages = result.data.totalPages;
       for (const job of result.data.items) {
+        // A job on two pages means the order shifted between them, so another job was missed.
+        if (seen.has(job.id)) {
+          repeats += 1;
+          continue;
+        }
+        seen.add(job.id);
         jobs.push({
           id: job.id,
           title: job.name,
@@ -110,10 +121,15 @@ export class RipplingConnector implements AtsConnector {
         });
       }
 
-      const totalPages = result.data.totalPages;
-      const done =
-        result.data.items.length === 0 || (totalPages !== undefined && page + 1 >= totalPages);
-      if (done) return { ok: true, jobs };
+      const empty = result.data.items.length === 0;
+      if (!empty && !(totalPages !== undefined && page + 1 >= totalPages)) continue;
+      // The list ended: early (an empty page before the reported last one), or with repeats.
+      if (empty && totalPages !== undefined && page < totalPages) {
+        return { ok: true, jobs, partial: `ended at page ${page + 1} of ${totalPages}` };
+      }
+      if (repeats > 0)
+        return { ok: true, jobs, partial: `${repeats} job(s) repeated across pages` };
+      return { ok: true, jobs };
     }
 
     // Ran out of pages before the board did: the list is cut short.

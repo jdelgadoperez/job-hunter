@@ -14,13 +14,16 @@ export function pagedReadEnd(opts: {
   fetched: number;
   /** The total the first page reported, if any. */
   total: number | undefined;
+  /** Distinct jobs read so far. When the board's order shifts between pages, one job shows up
+   *  twice and another never does, so page positions can reach the total with jobs missing. */
+  distinct: number;
 }): PageEnd {
-  const { pageLength, fetched, total } = opts;
-  if (total !== undefined && total > 0 && fetched >= total) return { kind: "done" };
-  if (pageLength > 0) return { kind: "more" };
-  // An empty page ends the list. Short of the reported total, it ended early.
-  if (total !== undefined && fetched < total) {
-    return { kind: "partial", reason: `listed ${fetched} of ${total}` };
+  const { pageLength, fetched, total, distinct } = opts;
+  const finished = (total !== undefined && total > 0 && fetched >= total) || pageLength === 0;
+  if (!finished) return { kind: "more" };
+  // The list ended. Fewer distinct jobs than the first page counted means some were missed.
+  if (total !== undefined && distinct < total) {
+    return { kind: "partial", reason: `listed ${distinct} of ${total}` };
   }
   return { kind: "done" };
 }
