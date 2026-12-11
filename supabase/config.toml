@@ -1,5 +1,6 @@
 # Supabase project config. The migrations in supabase/migrations/ are the single source of truth for
-# the shared-feed schema and are applied to the hosted database by CI (.github/workflows/migrate.yml)
-# via `supabase db push --db-url "$SUPABASE_DB_URL"`. Only project_id is needed for that flow;
-# `supabase start` (local dev) fills in everything else from the CLI defaults.
+# the shared-feed schema. They're applied to the hosted database by the worker's own runner
+# (`npm run migrate` with DATABASE_URL: the scanner at startup, and .github/workflows/migrate.yml on
+# merge), and CI applies them to a local `supabase db start` database on every PR. Only project_id is
+# set here; the CLI defaults fill in everything else.
 project_id = "hhikmneqnygzighbksao"

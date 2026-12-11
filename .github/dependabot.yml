@@ -23,3 +23,11 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # Keeps the scanner image's base (Dockerfile.scanner `FROM node:…`) current.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
