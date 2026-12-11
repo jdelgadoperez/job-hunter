@@ -39,9 +39,9 @@ const DEFAULT_DELAY_MS = 1_000;
 const MAX_REQUESTS = 80;
 /** Job pages fetched per site per scan; the rest wait for later scans. */
 const MAX_JOB_PAGES = 50;
-/** Per-site politeness: a slow `Crawl-delay` shrinks the request cap so one site never holds its
- *  lane for much longer than this. It bounds one site, never the scan. */
-const SITE_TIME_BUDGET_MS = 3 * 60_000;
+/** Per-site politeness, not a scan limit: a slow `Crawl-delay` lowers the request cap to what fits
+ *  in this span of spaced requests, so one slow site can't hold its lane for long. */
+const CRAWL_DELAY_SPAN_MS = 3 * 60_000;
 /** Job pages in a row without `JobPosting` data, before any has it, that end the crawl. */
 const BARREN_LIMIT = 5;
 /** Candidate job URLs considered per site (boards list tens of thousands). */
@@ -93,7 +93,7 @@ class SiteSession {
     this.rules = rules;
     const crawlDelayMs = (rules.crawlDelaySec ?? 0) * 1_000;
     this.delayMs = Math.max(DEFAULT_DELAY_MS, crawlDelayMs);
-    this.maxRequests = Math.min(MAX_REQUESTS, Math.floor(SITE_TIME_BUDGET_MS / this.delayMs));
+    this.maxRequests = Math.min(MAX_REQUESTS, Math.floor(CRAWL_DELAY_SPAN_MS / this.delayMs));
   }
 
   /** Whether `url` is on this site and robots.txt lets us read it. */

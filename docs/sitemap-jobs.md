@@ -19,7 +19,8 @@ reader, the page is not rendered either: that would work around the site's answe
 
 - **robots.txt first.** It's the first request to the host. `Disallow`/`Allow` rules (for the
   `job-hunter` agent, else `*`), `Crawl-delay` and `Sitemap:` lines are honored. A missing file
-  (404 or another 4xx) allows everything. A 5xx or unreachable file means the site isn't read.
+  (404, 410 or another 4xx) allows everything, except 401, 403 and 429, which count as a block. A
+  5xx or unreachable file means the site isn't read.
 - **Identifying User-Agent:** `job-hunter/1 (+https://github.com/jdelgadoperez/job-hunter)`.
 - **Spacing and per-site caps:** at least 1 second between requests to a site (longer when
   `Crawl-delay` says so), and at most 80 requests and 50 job pages per site per scan. A long

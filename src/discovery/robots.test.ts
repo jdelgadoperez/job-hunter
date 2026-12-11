@@ -29,6 +29,16 @@ describe("parseRobots", () => {
     expect(rules.crawlDelaySec).toBe(5);
   });
 
+  it("matches its own product token whole, not as a prefix", () => {
+    const text = "User-agent: *\nDisallow: /a\n\nUser-agent: job\nDisallow: /b";
+    expect(parseRobots(text).isAllowed("/b")).toBe(true);
+    expect(parseRobots(text).isAllowed("/a")).toBe(false);
+    const versioned = parseRobots(
+      "User-agent: *\nDisallow: /\n\nUser-agent: Job-Hunter/1\nDisallow: /b",
+    );
+    expect(versioned.isAllowed("/jobs")).toBe(true);
+  });
+
   it("matches wildcards and end anchors, decoded", () => {
     const rules = parseRobots(
       "User-agent: *\nDisallow: /*.pdf$\nDisallow: /*apply\nDisallow: /%7Euser",

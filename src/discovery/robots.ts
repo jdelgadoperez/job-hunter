@@ -60,9 +60,11 @@ export function parseRobots(text: string, agent = ROBOTS_AGENT): RobotsRules {
     }
   }
 
+  // RFC 9309: the product token matches case-insensitively and whole, not as a prefix (a
+  // `User-agent: job` group isn't ours); a version suffix such as `job-hunter/1` still matches.
   const token = agent.toLowerCase();
   const own = groups.filter((group) =>
-    group.agents.some((name) => name !== "*" && token.startsWith(name)),
+    group.agents.some((name) => name !== "*" && name.split("/")[0] === token),
   );
   const chosen = own.length > 0 ? own : groups.filter((group) => group.agents.includes("*"));
   const rules = chosen.flatMap((group) => group.rules);
