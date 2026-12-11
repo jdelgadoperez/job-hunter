@@ -590,6 +590,17 @@ describe("runSourcing — expiry", () => {
     expect(outcome.expired).toBe(1);
   });
 
+  it("expires off a full read whichever ATS the posting came from, re-checkable or not", async () => {
+    // Workday postings can't be re-checked by board, but a full read of the company still shows
+    // what's no longer listed (here the company's board read stands in for it).
+    const { store, expired } = fakeStore({ notSeen: [stored("wd", { source: "workday" })] });
+    await runSourcing({
+      repo: store,
+      discoverDeps: discoverDeps({ [API]: ghFeed([{ id: 1, title: "Engineer" }]) }, [ACME]),
+    });
+    expect(expired).toEqual(["wd"]);
+  });
+
   it("keeps a company's postings when its board can't be read this scan", async () => {
     const { store, expired } = fakeStore({ notSeen: [stored("maybe")] });
     await runSourcing({ repo: store, discoverDeps: discoverDeps({}, [ACME]) });

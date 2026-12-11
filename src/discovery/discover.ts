@@ -305,12 +305,18 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
   // Leads whose whole job list was read (see `DiscoverResult.completeCompanyIds`). Only an ATS
   // board's own list counts, even when it answered with no jobs. A rendered careers page never does:
-  // it may show only the first jobs ("load more", paging) or have failed to render quietly.
+  // it may show only the first jobs ("load more", paging) or have failed to render quietly. A
+  // careers-page lead counts when its page led to a board (a redirect, an embed, a Phenom site) and
+  // that board's list is what came back: non-empty, with no rendered postings in it.
   const completeCompanyIds = new Set<string>();
   const noteRead = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
     if (result.partial) return;
     const lane = laneKey(lead.careersUrl);
-    if (lane === "browser" || lane === "unscrapable") return;
+    if (lane === "browser" || lane === "unscrapable") {
+      const boardRead =
+        result.postings.length > 0 && result.postings.every((p) => p.source !== "browser");
+      if (!boardRead) return;
+    }
     completeCompanyIds.add(makeCompanyId(lead.careersUrl));
   };
   try {

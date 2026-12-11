@@ -213,3 +213,26 @@ describe("fetchLivenessSignalsForBoard", () => {
 function unreachable(): never {
   throw new Error("expected a signal for every posting id");
 }
+
+describe("re-check connector lookup", () => {
+  it("treats an inherited object key as a source with no board", async () => {
+    const posting = {
+      id: "p2",
+      company: "acme",
+      title: "Engineer",
+      url: "https://acme.example/jobs/2",
+      source: "constructor",
+      description: "",
+      fetchedAt: new Date(),
+    };
+    const fetcher = new FakeFetcher({
+      "https://acme.example/jobs/2": {
+        statusCode: 200,
+        finalUrl: "https://acme.example/jobs/2",
+        bodyText: "<html>Apply</html>",
+      },
+    });
+    const signal = await fetchLivenessSignal(posting, { fetcher });
+    expect(signal.kind).toBe("http");
+  });
+});

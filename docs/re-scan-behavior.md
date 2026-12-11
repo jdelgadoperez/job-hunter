@@ -158,7 +158,8 @@ evidence:
 - **Its company's board was read in full this run** and the posting isn't on it. "In full" means the
   read succeeded and wasn't cut short: a later page that failed, or a board bigger than the
   connector's page cap, makes the read `partial`, and nothing absent from a partial read expires.
-  Only an ATS board counts: a rendered careers page never does, since it may show only its first
+  Only an ATS board counts, including one reached through a company's own careers page (a redirect,
+  an embed, a Phenom site). A rendered careers page never does, since it may show only its first
   jobs or have failed to render.
 - **A liveness re-check confirms it's gone**, for a posting whose company wasn't crawled this run
   (it left the directory, or it came from a feed that dropped it), or that a rendered careers page
@@ -172,6 +173,18 @@ evidence:
 
 Inconclusive postings stay open. A company crawled this run whose read failed or was cut short has
 its postings left alone, as does a company an incremental scan skipped.
+
+**Known limits.** Because nothing expires without evidence, a few postings can stay open longer than
+the job does:
+
+- A company whose board keeps failing, or keeps getting cut short, keeps its postings until a read
+  succeeds in full. The scan warns about the board each time.
+- A company that moved off an ATS onto its own careers page keeps its old ATS postings while the old
+  board can't be read.
+- A company whose careers page leads to a board that now lists no jobs at all keeps its old postings:
+  an empty answer through a careers page isn't trusted as a full read.
+- A closed job whose URL redirects to a healthy page (often the careers listing) reads as live.
+- A posting that a re-check confirms live is re-checked again on the next scan.
 
 **Source outages.** When a posting feed (a job-board feed or a field pack's feed), the directory, or
 (in hybrid mode) the shared feed fails to load, the postings it would have covered aren't re-checked

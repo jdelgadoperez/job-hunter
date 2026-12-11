@@ -1,5 +1,5 @@
 import { makeCompanyId } from "@app/discovery/company-id";
-import { connectorBySource } from "@app/discovery/connectors/registry";
+import { boardSources, connectorBySource } from "@app/discovery/connectors/registry";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
 import {
   addBoardFeed,
@@ -638,7 +638,7 @@ const RECHECK_TIGHT_CONCURRENCY = 2;
 /** Whether a posting came from crawling a company's own board (an ATS connector or its rendered
  *  careers page), as opposed to a multi-company feed. Only these can be judged by a company read. */
 function isBoardSource(source: string): boolean {
-  return source === "browser" || Object.hasOwn(connectorBySource, source);
+  return source === "browser" || boardSources.has(source);
 }
 
 type ExpiryContext = {
@@ -701,7 +701,7 @@ async function expireClosedPostings(
 
   let expired = 0;
   for (const id of delisted) if (await repo.markPostingExpired(id)) expired += 1;
-  return expired + (await recheckLiveness(repo, toRecheck, ctx.fetcher, ctx.onProgress));
+  return expired + (await recheckLiveness(repo, toRecheck, ctx));
 }
 
 /**
@@ -712,9 +712,9 @@ async function expireClosedPostings(
 async function recheckLiveness(
   repo: ScanStore,
   candidates: JobPosting[],
-  fetcher: Fetcher,
-  onProgress?: (event: ScanProgressEvent) => void,
+  ctx: Pick<ExpiryContext, "fetcher" | "onProgress">,
 ): Promise<number> {
+  const { fetcher, onProgress } = ctx;
   if (candidates.length === 0) return 0;
   onProgress?.({ kind: "recheck", total: candidates.length });
 

@@ -1,4 +1,5 @@
 import { connectorBySource } from "@app/discovery/connectors/registry";
+import type { AtsConnector } from "@app/discovery/connectors/types";
 import type { JobPosting } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
@@ -14,9 +15,9 @@ import type { LivenessSignal } from "./detect-liveness";
  */
 export async function fetchLivenessSignal(
   posting: JobPosting,
-  deps: { fetcher: Fetcher },
+  deps: LivenessDeps,
 ): Promise<LivenessSignal> {
-  const connector = connectorBySource[posting.source];
+  const connector = boardConnector(posting.source);
   if (connector) {
     const result = await connector.fetchPostings(posting.company, deps.fetcher);
     if (!result.ok) {
@@ -28,6 +29,12 @@ export async function fetchLivenessSignal(
   }
 
   return fetchHttpLivenessSignal(posting, deps);
+}
+
+type LivenessDeps = { fetcher: Fetcher };
+
+function boardConnector(source: string): AtsConnector | undefined {
+  return Object.hasOwn(connectorBySource, source) ? connectorBySource[source] : undefined;
 }
 
 async function fetchHttpLivenessSignal(
@@ -73,9 +80,9 @@ export async function fetchLivenessSignalsForBoard(
   source: string,
   company: string,
   postings: readonly JobPosting[],
-  deps: { fetcher: Fetcher },
+  deps: LivenessDeps,
 ): Promise<Map<string, LivenessSignal>> {
-  const connector = connectorBySource[source];
+  const connector = boardConnector(source);
   if (!connector) {
     const limit = pLimit(HTTP_RECHECK_CONCURRENCY);
     const entries = await Promise.all(
