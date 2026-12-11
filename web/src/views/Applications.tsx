@@ -324,7 +324,7 @@ export function Applications() {
             className="select w-full pl-9"
           />
         </div>
-        {counts && Object.keys(counts).length > 0 && !search.trim() ? (
+        {counts && Object.keys(counts).length > 0 && !settledSearch ? (
           <fieldset aria-label="Filter by status" className="flex flex-wrap gap-1">
             <Button
               variant="toggle"
@@ -381,7 +381,7 @@ export function Applications() {
         </ul>
       ) : (
         <Empty>
-          {search.trim() || status || archived
+          {settledSearch || status || archived
             ? "No applications match."
             : "No applications yet. Mark a match applied, or add one above."}
         </Empty>

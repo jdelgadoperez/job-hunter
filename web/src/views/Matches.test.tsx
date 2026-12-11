@@ -726,3 +726,38 @@ describe("Matches refresh errors", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 });
+
+describe("Matches request count", () => {
+  it("doesn't query a slider value that Clear filters overrode before it settled", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        urls.push(url);
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () =>
+            Promise.resolve([
+              scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" }),
+            ]),
+        });
+      }),
+    );
+    renderMatches();
+    await screen.findByText(/Staff Platform Engineer/);
+
+    const slider = screen.getByLabelText(/minimum score/i);
+    fireEvent.change(slider, { target: { value: "0" } });
+    const clear = await screen.findByRole("button", { name: /clear filters/i });
+    // Move the slider again, then clear before that move settles.
+    fireEvent.change(slider, { target: { value: "20" } });
+    fireEvent.click(clear);
+    // Wait past the debounce: the pending slider value must not fire a request of its own.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(urls.some((u) => u.includes("minScore=20"))).toBe(false);
+    expect(slider).toHaveValue("50");
+  });
+});

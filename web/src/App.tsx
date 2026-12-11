@@ -153,7 +153,9 @@ export function App() {
     // closes the menu, or the inert page behind it would stay unusable with no way to close it.
     const wide = window.matchMedia?.("(min-width: 1024px)");
     const onWide = () => {
-      if (wide?.matches) setMenuOpen(false);
+      if (!wide?.matches) return;
+      focusAfterMenu.current = "main"; // the menu button is hidden at this width
+      setMenuOpen(false);
     };
     document.addEventListener("keydown", onKey);
     wide?.addEventListener("change", onWide);
