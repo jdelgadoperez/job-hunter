@@ -336,6 +336,9 @@ export class PhenomConnector implements AtsConnector {
     let barren = 0;
     let failedInRow = 0;
     const failures: string[] = [];
+    // The job count the first page reports. A pass that ends with fewer distinct jobs missed some
+    // (the order shifts between pages), so it isn't a full list.
+    let totalHits: number | undefined;
     let page = 0;
     for (; page < MAX_PAGES; page += 1) {
       const from = page * PAGE_SIZE;
@@ -361,6 +364,7 @@ export class PhenomConnector implements AtsConnector {
       failedInRow = 0;
 
       const search = result.data.eagerLoadRefineSearch;
+      if (page === 0) totalHits = search.totalHits;
       let added = 0;
       for (const raw of search.data.jobs) {
         const job = PhenomJob.safeParse(raw);
@@ -373,12 +377,14 @@ export class PhenomConnector implements AtsConnector {
         search.data.jobs.length === 0 ||
         (search.totalHits !== undefined && from + search.data.jobs.length >= search.totalHits);
       if (reachedEnd) {
-        return {
-          ok: true,
-          jobs,
-          pages: page + 1,
-          ...(failures.length ? { partial: skippedPages(failures) } : {}),
-        };
+        const short =
+          totalHits !== undefined && jobs.length < totalHits
+            ? `listed ${jobs.length} of ${totalHits} jobs`
+            : undefined;
+        const partial = [short, failures.length ? skippedPages(failures) : undefined]
+          .filter((part) => part !== undefined)
+          .join("; ");
+        return { ok: true, jobs, pages: page + 1, ...(partial ? { partial } : {}) };
       }
       // Shifting order can make one page all repeats; several in a row means the site ignores
       // `from`, so stop.
