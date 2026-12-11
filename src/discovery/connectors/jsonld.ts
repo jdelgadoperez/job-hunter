@@ -1,6 +1,6 @@
+import { toDate } from "@app/domain/dates";
 import type { JobPosting } from "@app/domain/types";
 import { makePostingId } from "../posting-id";
-import { toDate } from "./ats-feed";
 
 const SCRIPT_BLOCK = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
 

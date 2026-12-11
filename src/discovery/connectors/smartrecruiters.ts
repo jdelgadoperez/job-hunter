@@ -1,8 +1,8 @@
+import { toDate } from "@app/domain/dates";
 import type { JobPosting } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
-import { toDate } from "./ats-feed";
 import { fetchFeed } from "./fetch-feed";
 import { SmartRecruitersDetail, SmartRecruitersFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";

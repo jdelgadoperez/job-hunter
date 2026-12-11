@@ -74,7 +74,7 @@ describe("AshbyConnector", () => {
     expect(engineer && "location" in engineer).toBe(false);
     expect(engineer && "remote" in engineer).toBe(false);
     expect(designer?.remote).toBe(true);
-    expect(result.partial).toBe("1 job(s) couldn't be read");
+    expect(result.partial).toBe("1 job(s) couldn't be read (first at [1].title)");
   });
 
   it("fails for a non-200 status", async () => {

@@ -44,7 +44,7 @@ describe("GreenhouseConnector", () => {
     });
     expect(await new GreenhouseConnector().fetchPostings("acme", fetcher)).toEqual({
       ok: false,
-      warning: "none of the 1 job(s) in the response could be read",
+      warning: "none of the 1 job(s) in the response could be read (first at [0].title)",
     });
   });
 
@@ -90,7 +90,7 @@ describe("GreenhouseConnector — tolerant parsing", () => {
     const result = await new GreenhouseConnector().fetchPostings("acme", fetcher);
     if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
     expect(result.postings.map((p) => p.title)).toEqual(["Engineer"]);
-    expect(result.partial).toBe("1 job(s) couldn't be read");
+    expect(result.partial).toBe("1 job(s) couldn't be read (first at [1].title)");
   });
 
   it("leaves postedAt unset for a missing or unparseable date", async () => {

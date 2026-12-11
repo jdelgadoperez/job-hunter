@@ -1,6 +1,7 @@
+import { toDate } from "@app/domain/dates";
 import type { Fetcher } from "@app/net/fetcher";
-import { fetchAtsPostings, toDate } from "./ats-feed";
-import { RecruiteeFeed } from "./schemas";
+import { fetchAtsPostings, validateJobs } from "./ats-feed";
+import { RecruiteeFeed, RecruiteeOffer } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
 /**
@@ -19,12 +20,12 @@ export class RecruiteeConnector implements AtsConnector {
       boardToken,
       url: `https://${boardToken}.recruitee.com/api/offers/`,
       schema: RecruiteeFeed,
-      jobs: (feed) => feed.offers,
+      jobs: (feed) => validateJobs(RecruiteeOffer, feed.offers),
       map: (offer) => ({
         title: offer.title,
         url: offer.careers_url,
         description: offer.description ?? "",
-        location: offer.location,
+        location: offer.location ?? undefined,
         postedAt: toDate(offer.published_at),
       }),
     });

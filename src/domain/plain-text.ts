@@ -19,35 +19,40 @@ export function decodeEntities(text: string, keep: ReadonlySet<string> = new Set
   });
 }
 
-/** HTML to plain text: block tags become line breaks, other tags are dropped, entities decoded. */
-export function plainText(html: string): string {
-  return decodeEntities(
-    html
-      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
-      .replace(/<\s*(br|\/p|\/div|\/li|\/h\d|\/ul|\/ol|\/tr)[^>]*>/gi, "\n")
-      .replace(/<\/?[a-z][a-z0-9]*(?:\s[^>]*)?\/?>/gi, "")
-      .replace(/<!--[\s\S]*?-->/g, ""),
-  )
-    .replace(/ /g, " ")
+const HTML_TAG = /<\/?[a-z][a-z0-9]*(?:\s[^>]*)?\/?>/i;
+const ESCAPED_TAG = /&lt;\/?[a-z][a-z0-9]*(?:\s|&gt;|\/)/i;
+
+/** Collapse runs of spaces (non-breaking ones included) and trim; line breaks are kept. */
+function tidySpaces(text: string): string {
+  return text
+    .replace(/\u00a0/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
-const ESCAPED_TAG = /&lt;\/?[a-z][a-z0-9]*(?:\s|&gt;|\/)/i;
-const HTML_TAG = /<\/?[a-z][a-z0-9]*(?:\s[^>]*)?\/?>/i;
+/** HTML to plain text: block tags become line breaks, other tags are dropped, entities decoded. */
+export function plainText(html: string): string {
+  return tidySpaces(
+    decodeEntities(
+      html
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+        .replace(/<\s*(br|\/p|\/div|\/li|\/h\d|\/ul|\/ol|\/tr)\b[^>]*>/gi, "\n")
+        .replace(new RegExp(HTML_TAG.source, "gi"), ""),
+    ),
+  );
+}
 
 /**
  * A job description as plain text, whatever form the board sent it in: plain text, HTML, or HTML
- * escaped once (Greenhouse sends `&lt;p&gt;…`). Plain text keeps its line breaks; only entities are
- * decoded. Safe to run twice.
+ * escaped once (Greenhouse sends `&lt;p&gt;…`). Escaped HTML is unescaped only when the text has
+ * no real tags, so a real HTML description that mentions `&lt;div&gt;` keeps it as text. Plain
+ * text keeps its line breaks; only entities are decoded. Run it once, on the raw description.
  */
 export function descriptionText(raw: string): string {
-  const html = ESCAPED_TAG.test(raw) ? decodeEntities(raw) : raw;
+  const html = !HTML_TAG.test(raw) && ESCAPED_TAG.test(raw) ? decodeEntities(raw) : raw;
   if (HTML_TAG.test(html)) return plainText(html);
-  return decodeEntities(html)
-    .replace(/ /g, " ")
-    .replace(/[ \t]+/g, " ")
-    .trim();
+  return tidySpaces(decodeEntities(html));
 }

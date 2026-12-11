@@ -1,5 +1,6 @@
+import { toDate } from "@app/domain/dates";
 import type { Fetcher } from "@app/net/fetcher";
-import { fetchAtsPostings, toDate, validateJobs } from "./ats-feed";
+import { fetchAtsPostings, validateJobs } from "./ats-feed";
 import { AshbyFeed, AshbyJob } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 

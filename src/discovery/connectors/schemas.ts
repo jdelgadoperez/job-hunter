@@ -120,17 +120,17 @@ export type RipplingJobDetail = z.infer<typeof RipplingJobDetail>;
 
 // Recruitee — GET https://{slug}.recruitee.com/api/offers/
 // The list already carries the full (HTML) description, so this is a simple feed (no detail fetch).
-const RecruiteeOffer = z
+export const RecruiteeOffer = z
   .object({
     title: z.string(),
     careers_url: z.string(),
-    description: z.string().optional(),
-    location: z.string().optional(),
+    description: z.string().nullish(),
+    location: z.string().nullish(),
     published_at: z.string().nullish(),
   })
   .passthrough();
 
-export const RecruiteeFeed = z.object({ offers: z.array(RecruiteeOffer) }).passthrough();
+export const RecruiteeFeed = z.object({ offers: z.array(z.unknown()) }).passthrough();
 export type RecruiteeFeed = z.infer<typeof RecruiteeFeed>;
 
 // SmartRecruiters list — GET https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=&offset=

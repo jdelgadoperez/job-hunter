@@ -48,7 +48,7 @@ describe("RecruiteeConnector", () => {
     });
     expect(await new RecruiteeConnector().fetchPostings(SLUG, fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation at offers[0].title",
+      warning: "none of the 1 job(s) in the response could be read (first at [0].title)",
     });
   });
 

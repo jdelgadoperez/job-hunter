@@ -45,15 +45,17 @@ What every connector's postings have in common once discovery returns them:
 - **Plain-text descriptions.** Boards send HTML, sometimes entity-escaped HTML (Greenhouse's
   `&lt;p&gt;`). `discover` runs every description through `descriptionText`
   (`src/domain/plain-text.ts`): it decodes the escaping, turns block tags into line breaks, drops
-  the rest of the markup, and decodes every named and numeric entity. Scoring, the dashboard and the
-  hosted feed all see the same text.
+  the rest of the markup, and decodes every named and numeric entity. Job-board RSS/Atom feeds and
+  Jobicy, which don't go through `discover`, use the same `plainText` helper. Descriptions already
+  stored are cleaned the next time a scan reads their board.
 - **Posted dates where the board gives one.** `postedAt` comes from Greenhouse `first_published`,
   Lever `createdAt`, Ashby `publishedAt`, Recruitee `published_at`, SmartRecruiters `releasedDate`
   and JSON-LD `datePosted`. A missing or unparseable date leaves it unset; nothing is guessed.
-- **One bad job doesn't sink a board.** Greenhouse, Lever and Ashby check each job on its own. Jobs
-  that can't be read are skipped and the read is marked partial (a scan warning says how many, and
-  the read never counts as a complete board read for expiry); only a response where no job can be
-  read fails the board.
+- **One bad job doesn't sink a board.** Greenhouse, Lever, Ashby and Recruitee check each job on its
+  own. Jobs that can't be read are skipped and the read is marked partial: a scan warning says how
+  many, and the liveness re-check treats a posting the partial read lacks as unknown, not gone.
+  (The consecutive-miss sweep in [re-scan-behavior.md](re-scan-behavior.md) still counts it as
+  missed.) Only a response where no job can be read fails the board.
 
 ---
 

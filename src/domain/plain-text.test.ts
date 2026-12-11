@@ -23,6 +23,10 @@ describe("plainText", () => {
   it("drops scripts, styles and comments", () => {
     expect(plainText("<style>p{}</style><p>Hi<!-- x --></p><script>x()</script>")).toBe("Hi");
   });
+
+  it("ignores line breaks inside comments and doesn't treat </pre> as </p>", () => {
+    expect(plainText("<p>A<!-- <br> --> B</p><pre>x</pre>y")).toBe("A B\nxy");
+  });
 });
 
 describe("descriptionText", () => {
@@ -42,8 +46,13 @@ describe("descriptionText", () => {
     );
   });
 
-  it("is stable when run twice", () => {
-    const once = descriptionText("&lt;p&gt;A &amp;amp; B&lt;/p&gt;");
-    expect(descriptionText(once)).toBe(once);
+  it("keeps an escaped tag that real HTML mentions as text", () => {
+    expect(descriptionText("<p>Use &lt;div&gt; and &amp;lt;</p>")).toBe("Use <div> and &lt;");
+  });
+
+  it("keeps code that was escaped twice readable", () => {
+    expect(descriptionText("&lt;p&gt;std::vector&amp;lt;int&amp;gt;&lt;/p&gt;")).toBe(
+      "std::vector<int>",
+    );
   });
 });

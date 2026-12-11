@@ -21,11 +21,10 @@ export async function fetchLivenessSignal(
     if (!result.ok) {
       return { kind: "ats-feed", feedAvailable: false, postingPresent: false };
     }
-    return {
-      kind: "ats-feed",
-      feedAvailable: true,
-      postingPresent: result.postings.some((p) => p.id === posting.id),
-    };
+    return boardSignal(
+      result.postings.some((p) => p.id === posting.id),
+      result.partial,
+    );
   }
 
   return fetchHttpLivenessSignal(posting, deps);
@@ -80,13 +79,26 @@ export async function fetchLivenessSignalsForBoard(
   }
 
   const result = await connector.fetchPostings(company, deps.fetcher);
-  const present = result.ok ? new Set(result.postings.map((p) => p.id)) : null;
+  if (!result.ok) {
+    const unknown: LivenessSignal = {
+      kind: "ats-feed",
+      feedAvailable: false,
+      postingPresent: false,
+    };
+    return new Map(postings.map((posting) => [posting.id, unknown]));
+  }
+  const present = new Set(result.postings.map((p) => p.id));
   return new Map(
-    postings.map((posting) => [
-      posting.id,
-      present
-        ? { kind: "ats-feed", feedAvailable: true, postingPresent: present.has(posting.id) }
-        : { kind: "ats-feed", feedAvailable: false, postingPresent: false },
-    ]),
+    postings.map((posting) => [posting.id, boardSignal(present.has(posting.id), result.partial)]),
   );
+}
+
+/**
+ * The signal for one posting from a board read that succeeded. A posting missing from a partial
+ * read (a later page failed, some jobs couldn't be read) may still be open, so that's inconclusive
+ * rather than proof it's gone.
+ */
+function boardSignal(present: boolean, partial: string | undefined): LivenessSignal {
+  if (present) return { kind: "ats-feed", feedAvailable: true, postingPresent: true };
+  return { kind: "ats-feed", feedAvailable: partial === undefined, postingPresent: false };
 }
