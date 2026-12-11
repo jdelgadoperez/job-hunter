@@ -233,6 +233,31 @@ describe("SitemapJobsConnector", () => {
     expect(result.ok && result.postings.map((p) => p.title)).toEqual(["One", "Two, retitled"]);
   });
 
+  it("drops a removed job page even when its cached copy is due for a refresh", async () => {
+    const cache = new MemoryDescriptionCache();
+    const routes: Record<string, FetchResponse> = {
+      [`${ORIGIN}/robots.txt`]: status(404),
+      [`${ORIGIN}/sitemap.xml`]: ok(
+        urlset([{ loc: `${ORIGIN}/careers/1`, lastmod: "2026-12-01" }]),
+      ),
+      [`${ORIGIN}/careers/1`]: ok(jobPage("One")),
+    };
+    await connector().instance.fetchPostings(page(), new SiteFetcher(routes), {
+      now,
+      descriptionCache: cache,
+    });
+    // Its lastmod changes, so it's refetched, and now it's gone.
+    routes[`${ORIGIN}/sitemap.xml`] = ok(
+      urlset([{ loc: `${ORIGIN}/careers/1`, lastmod: "2026-12-05" }]),
+    );
+    routes[`${ORIGIN}/careers/1`] = status(410);
+    const result = await connector().instance.fetchPostings(page(), new SiteFetcher(routes), {
+      now,
+      descriptionCache: cache,
+    });
+    expect(result.ok && result.postings).toEqual([]);
+  });
+
   it("leaves out closed and removed jobs", async () => {
     const fetcher = new SiteFetcher({
       [`${ORIGIN}/robots.txt`]: status(404),
