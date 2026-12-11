@@ -81,6 +81,12 @@ function pinnedDispatcher(allowed: AllowedUrl): Dispatcher | undefined {
   );
 }
 
+/** Tear down a per-hop dispatcher. Fire-and-forget: the response is already in hand, and a failed
+ *  teardown must never turn a good fetch into an error. */
+function releaseDispatcher(dispatcher: Dispatcher | undefined): void {
+  dispatcher?.destroy().catch(() => {});
+}
+
 export class HttpFetcher implements Fetcher {
   private readonly fetchImpl: FetchImpl;
   private readonly assertAllowed: (url: string) => Promise<AllowedUrl>;
@@ -104,23 +110,31 @@ export class HttpFetcher implements Fetcher {
       let current = url;
       for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
         const allowed = await this.assertAllowed(current);
-        const requestInit: PinnedRequestInit = {
-          method,
-          body: init?.body,
-          headers: init?.headers,
-          signal: controller.signal,
-          redirect: "manual",
-          // Pin the connection to the addresses we just validated, closing the DNS-rebinding TOCTOU.
-          dispatcher: pinnedDispatcher(allowed),
-        };
-        const res = await this.fetchImpl(current, requestInit);
-        const location = res.headers.get("location");
-        if (method === "GET" && res.status >= 300 && res.status < 400 && location) {
-          current = new URL(location, current).href;
-          continue;
+        // Pin the connection to the addresses we just validated, closing the DNS-rebinding TOCTOU.
+        const dispatcher = pinnedDispatcher(allowed);
+        try {
+          const res = await this.fetchImpl(current, {
+            method,
+            body: init?.body,
+            headers: init?.headers,
+            signal: controller.signal,
+            redirect: "manual",
+            dispatcher,
+          });
+          const location = res.headers.get("location");
+          if (method === "GET" && res.status >= 300 && res.status < 400 && location) {
+            current = new URL(location, current).href;
+            continue;
+          }
+          const bodyText = await res.text();
+          return { statusCode: res.status, finalUrl: current, bodyText };
+        } finally {
+          // The dispatcher serves this one hop. Once the body is read (or the hop failed or
+          // redirected) nothing else will use it, so drop its socket now rather than leave it idle
+          // in a keep-alive pool until undici's timeout: a large scan would otherwise hold one open
+          // socket per request (#231).
+          releaseDispatcher(dispatcher);
         }
-        const bodyText = await res.text();
-        return { statusCode: res.status, finalUrl: current, bodyText };
       }
       throw new Error(`too many redirects fetching ${url}`);
     } finally {

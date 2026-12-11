@@ -25,10 +25,9 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    # Comfortably above the worker's own 75-min crawl budget (JOB_HUNTER_SCAN_BUDGET_MS): the crawl
-    # stops itself and persists a partial feed before this hard limit, so the job never gets killed
-    # mid-crawl with nothing written. Headroom covers directory read + the post-crawl DB write.
-    timeout-minutes: 100
+    # The crawl has no time budget: it runs until every board is read. This is only a hang guard,
+    # set to GitHub's maximum for a hosted runner, far above a normal run (under an hour).
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
 

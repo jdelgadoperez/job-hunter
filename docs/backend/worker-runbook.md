@@ -24,7 +24,6 @@ public feed; they run on each user's own local scans instead.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Service-role Postgres connection (writes bypass RLS). From Supabase → Project Settings → Database. **Secret.** |
-| `JOB_HUNTER_SCAN_BUDGET_MS` | no | Wall-clock budget for the crawl (default 75 min). When reached, the crawl stops and the worker persists a partial feed instead of overrunning the job timeout. Keep it below the scheduler's timeout. |
 | `JOB_HUNTER_POSTING_RETENTION_DAYS` | no | Days to keep an expired posting before the worker deletes it (default 30; `0` disables). Expired rows are never served by the feed but hold most of the database's size, so pruning keeps the hosted DB under its storage quota. A pruned posting that reappears is simply re-inserted. |
 | `JOB_HUNTER_USAJOBS_API_KEY`, `JOB_HUNTER_USAJOBS_EMAIL` | no | Both set: the worker reads USAJobs for every field pack (see `docs/field-packs.md`). The email must be the one the key was issued to. |
 | `PLAYWRIGHT_BROWSERS_PATH` | env-specific | Where Chromium is installed (set by the base image). |
@@ -111,10 +110,9 @@ full scans in a row without a sighting). Stagger the two schedules so the crawls
   backs off on 429s rather than dropping job descriptions. Workday's list endpoint omits the
   description, so each job costs a detail request; those are cached in the `description_cache`
   table and reused while the job's title and location are unchanged, refreshing entries older than
-  7 days a slice at a time (see the re-scan FAQ). The first run after a fresh DB fills the cache. The worker enforces a 75-min crawl budget
-  (`JOB_HUNTER_SCAN_BUDGET_MS`) so it always persists within the `timeout-minutes: 100` cap instead
-  of being hard-killed mid-crawl; if the budget is hit it writes a partial feed this run (a "Time
-  budget reached" warning) and picks up the rest next run. The repo is public, so these
+  7 days a slice at a time (see the re-scan FAQ). The first run after a fresh DB fills the cache.
+  The crawl has no time budget: it reads every board before it saves, and the scheduler's timeout
+  (360 min in the Action) only guards against a hung run. The repo is public, so these
   standard-runner minutes are free.
 - **Idempotent:** each run upserts postings and reconciles liveness/expiry incrementally, so overlap
   or a missed run is harmless.
