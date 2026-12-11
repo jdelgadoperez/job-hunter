@@ -515,6 +515,31 @@ describe("runScoreRun", () => {
     expect(warnings.some((w) => /usage limit|abort/i.test(w.message))).toBe(true);
   });
 
+  it("leaves a posting unscored (for the next run) when its deep score fails", async () => {
+    const candidates = [candidate("a", "Engineer A", 80), candidate("b", "Engineer B", 70)];
+    const { repo, saved } = fakeRepo(candidates);
+    const warnings: Warning[] = [];
+    const flaky = {
+      score: (_profile: SkillProfile, posting: JobPosting) => {
+        if (posting.id === "a") throw new Error("network down");
+        return { score: 90, matchedSkills: [], missingSkills: [], rationale: "fits" };
+      },
+    };
+
+    const outcome = await runScoreRun({
+      repo,
+      profile,
+      triager: keepAllTriager(),
+      scorer: flaky,
+      options: baseOptions,
+      onWarning: (w) => warnings.push(w),
+    });
+
+    expect(saved.map((s) => [s.id, s.scorer])).toEqual([["b", "llm"]]);
+    expect(outcome.counts.deepScored).toBe(1);
+    expect(warnings.some((w) => /Engineer A: network down/.test(w.message))).toBe(true);
+  });
+
   it("deep-scores survivors concurrently (more than one in flight at once)", async () => {
     const candidates = Array.from({ length: 4 }, (_, i) => candidate(`c${i}`, `Engineer ${i}`, 90));
     const { repo, saved } = fakeRepo(candidates);

@@ -39,6 +39,8 @@ export class WorkableConnector implements AtsConnector {
       pageCount += 1;
     }
 
+    // Still a next page after MAX_PAGES: the list is cut short.
+    const partial = url ? `stopped after ${MAX_PAGES} pages` : undefined;
     const fetchedAt = new Date();
     const postings: JobPosting[] = jobs.map((job) => {
       const url = job.url ?? `https://apply.workable.com/${token}/j/${job.shortcode}/`;
@@ -54,6 +56,6 @@ export class WorkableConnector implements AtsConnector {
       };
     });
 
-    return { ok: true, postings };
+    return { ok: true, postings, ...(partial ? { partial } : {}) };
   }
 }

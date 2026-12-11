@@ -17,7 +17,7 @@ import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
-import type { CompanyLead, LeadSource } from "./sources/types";
+import type { CompanyLead, LeadSource, LeadSourceResult } from "./sources/types";
 import { isUnscrapableHost } from "./unscrapable";
 
 export type DiscoverDeps = {
@@ -54,6 +54,12 @@ export type DiscoverResult = {
   companies: CompanyLead[];
   /** Companies on hosts we don't scrape (LinkedIn/Indeed/…), surfaced for manual review. */
   skipped: CompanyLead[];
+  /** Company ids (`makeCompanyId`) whose whole job list was read this run: the read succeeded, wasn't
+   *  cut short, and (for a rendered careers page) found at least one job. A live posting of one of
+   *  these companies that this run didn't see is no longer listed, so it can be expired. */
+  completeCompanyIds: Set<string>;
+  /** Lead sources that couldn't be read this run (the directory was down), by name. */
+  failedLeadSources: string[];
 };
 
 const DEFAULT_CONCURRENCY = 4;
@@ -92,8 +98,9 @@ function sleep(ms: number): Promise<void> {
  */
 async function collectLeads(
   deps: DiscoverDeps,
-): Promise<{ leads: CompanyLead[]; warnings: Warning[] }> {
+): Promise<{ leads: CompanyLead[]; warnings: Warning[]; failedSources: string[] }> {
   const warnings: Warning[] = [];
+  const failedSources: string[] = [];
   const sources = deps.sources ?? LEAD_SOURCES;
 
   const sourceDeps = {
@@ -107,16 +114,21 @@ async function collectLeads(
   // Sources run in registry order so first-wins dedup is deterministic. Each degrades to warnings.
   const results = await Promise.all(
     sources.map((source) =>
-      source.fetch(sourceDeps).catch((error) => ({
-        leads: [],
-        warnings: [{ source: source.name, message: errorMessage(error) }],
-      })),
+      source.fetch(sourceDeps).catch(
+        (error): LeadSourceResult => ({
+          leads: [],
+          warnings: [{ source: source.name, message: errorMessage(error) }],
+          failed: true,
+        }),
+      ),
     ),
   );
-  for (const result of results) {
+  results.forEach((result, i) => {
     sourceLeads.push(...result.leads);
     warnings.push(...result.warnings);
-  }
+    const source = sources[i];
+    if (result.failed && source) failedSources.push(source.name);
+  });
 
   const trackedLeads: CompanyLead[] = (deps.trackedCompanies ?? []).map((tracked) => ({
     company: tracked.name ?? hostnameOf(tracked.careersUrl),
@@ -137,7 +149,7 @@ async function collectLeads(
     if (!byUrl.has(key)) byUrl.set(key, lead);
   }
 
-  return { leads: [...byUrl.values()], warnings };
+  return { leads: [...byUrl.values()], warnings, failedSources };
 }
 
 /**
@@ -155,7 +167,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const delayMs = deps.delayMs ?? DEFAULT_DELAY_MS;
 
   deps.onProgress?.({ kind: "directory" });
-  const { leads, warnings } = await collectLeads(deps);
+  const { leads, warnings, failedSources } = await collectLeads(deps);
   deps.onProgress?.({ kind: "leads", total: leads.length });
 
   const browser = new BrowserConnector();
@@ -291,6 +303,16 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
+  // Leads whose whole job list was read (see `DiscoverResult.completeCompanyIds`). A rendered page
+  // that found nothing may be a render that failed quietly, so it doesn't count; an ATS board that
+  // answered with no jobs does.
+  const completeCompanyIds = new Set<string>();
+  const noteRead = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
+    if (result.partial) return;
+    const lane = laneKey(lead.careersUrl);
+    if (result.postings.length === 0 && (lane === "browser" || lane === "unscrapable")) return;
+    completeCompanyIds.add(makeCompanyId(lead.careersUrl));
+  };
   try {
     const collected = await Promise.all(
       leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
@@ -322,6 +344,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         continue;
       }
       if (result.partial) warnings.push({ source: lead.company, message: result.partial });
+      noteRead(lead, result);
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -371,6 +394,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         continue;
       }
       if (result.partial) warnings.push({ source: lead.company, message: result.partial });
+      noteRead(lead, result);
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -388,7 +412,11 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         const posting = byId.get(id);
         if (posting) byId.set(id, { ...posting, company: owner.company, companyId });
       }
-      if (site.partial) warnings.push({ source: owner.company, message: site.partial });
+      if (site.partial) {
+        warnings.push({ source: owner.company, message: site.partial });
+        // Only the first lead saw the cut-short flag; none of the site's leads had a complete read.
+        for (const lead of site.leads) completeCompanyIds.delete(makeCompanyId(lead.careersUrl));
+      }
     }
     // Anything not retried (skip-listed) keeps its main-pass warning so the failure is still surfaced.
     for (const { lead, result } of failed) {
@@ -426,5 +454,12 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     });
   }
 
-  return { postings: [...byId.values()], warnings, companies: leads, skipped };
+  return {
+    postings: [...byId.values()],
+    warnings,
+    companies: leads,
+    skipped,
+    completeCompanyIds,
+    failedLeadSources: failedSources,
+  };
 }

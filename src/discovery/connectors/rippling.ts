@@ -77,22 +77,27 @@ export class RipplingConnector implements AtsConnector {
       ),
     );
 
-    return { ok: true, postings };
+    return { ok: true, postings, ...(listResult.partial ? { partial: listResult.partial } : {}) };
   }
 
   /** Page through the jobs list, collecting job refs (id + title + url + location). */
   private async listJobs(
     slug: string,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: RipplingJobRef[] } | { ok: false; warning: string }> {
+  ): Promise<
+    { ok: true; jobs: RipplingJobRef[]; partial?: string } | { ok: false; warning: string }
+  > {
     const jobs: RipplingJobRef[] = [];
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const url = `${API_BASE}/${slug}/jobs?page=${page}&pageSize=${PAGE_SIZE}`;
       const result = await fetchFeed(fetcher, url, RipplingFeed);
       if (!result.ok) {
-        // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, jobs };
+        // A first-page failure is a real warning. A later page failing truncates the list, which is
+        // reported as `partial` so the missing jobs aren't read as closed.
+        return page === 0
+          ? result
+          : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
       for (const job of result.data.items) {
@@ -108,10 +113,11 @@ export class RipplingConnector implements AtsConnector {
       const totalPages = result.data.totalPages;
       const done =
         result.data.items.length === 0 || (totalPages !== undefined && page + 1 >= totalPages);
-      if (done) break;
+      if (done) return { ok: true, jobs };
     }
 
-    return { ok: true, jobs };
+    // Ran out of pages before the board did: the list is cut short.
+    return { ok: true, jobs, partial: `stopped after ${MAX_PAGES} pages` };
   }
 
   /** Fetch a job's full description from its detail endpoint; fall back to title + location. */

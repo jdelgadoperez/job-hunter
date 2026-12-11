@@ -50,14 +50,16 @@ export class SmartRecruitersConnector implements AtsConnector {
       ),
     );
 
-    return { ok: true, postings };
+    return { ok: true, postings, ...(listResult.partial ? { partial: listResult.partial } : {}) };
   }
 
   /** Page through the postings list (offset pagination), collecting job refs. */
   private async listJobs(
     slug: string,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: SmartRecruitersJobRef[] } | { ok: false; warning: string }> {
+  ): Promise<
+    { ok: true; jobs: SmartRecruitersJobRef[]; partial?: string } | { ok: false; warning: string }
+  > {
     const jobs: SmartRecruitersJobRef[] = [];
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -65,8 +67,11 @@ export class SmartRecruitersConnector implements AtsConnector {
       const url = `${API_BASE}/${slug}/postings?limit=${PAGE_SIZE}&offset=${offset}`;
       const result = await fetchFeed(fetcher, url, SmartRecruitersFeed);
       if (!result.ok) {
-        // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, jobs };
+        // A first-page failure is a real warning. A later page failing truncates the list, which is
+        // reported as `partial` so the missing jobs aren't read as closed.
+        return page === 0
+          ? result
+          : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
       for (const posting of result.data.content) {
@@ -80,10 +85,11 @@ export class SmartRecruitersConnector implements AtsConnector {
       const fetched = offset + result.data.content.length;
       const total = result.data.totalFound;
       const done = result.data.content.length === 0 || (total !== undefined && fetched >= total);
-      if (done) break;
+      if (done) return { ok: true, jobs };
     }
 
-    return { ok: true, jobs };
+    // Ran out of pages before the board did: the list is cut short.
+    return { ok: true, jobs, partial: `stopped after ${MAX_PAGES} pages` };
   }
 
   /**

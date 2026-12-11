@@ -64,8 +64,11 @@ export class UkgConnector implements AtsConnector {
       };
       const result = await fetchFeed(fetcher, apiUrl, UkgFeed, init);
       if (!result.ok) {
-        // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, postings };
+        // A first-page failure is a real warning. A later page failing truncates the list, which is
+        // reported as `partial` so the missing jobs aren't read as closed.
+        return page === 0
+          ? result
+          : { ok: true, postings, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
       for (const opportunity of result.data.opportunities) {
@@ -90,9 +93,10 @@ export class UkgConnector implements AtsConnector {
       const total = result.data.totalCount;
       const done =
         result.data.opportunities.length === 0 || (total !== undefined && fetched >= total);
-      if (done) break;
+      if (done) return { ok: true, postings };
     }
 
-    return { ok: true, postings };
+    // Ran out of pages before the board did: the list is cut short.
+    return { ok: true, postings, partial: `stopped after ${MAX_PAGES} pages` };
   }
 }
