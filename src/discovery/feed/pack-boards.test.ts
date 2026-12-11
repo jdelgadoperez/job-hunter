@@ -106,9 +106,8 @@ describe("PackBoardFeed", () => {
       ["RN, ER", "Mercy Hospital", "pack-board:healthcare"],
       ["RN, ICU", "Baptist Health", "pack-board:healthcare"],
     ]);
-    expect(result.warnings).toEqual([
-      { source: "Example Board", message: "1 job pages left for later scans" },
-    ]);
+    // The page left for a later scan is routine backlog, not a failure: no warning.
+    expect(result.warnings).toEqual([]);
     expect(feed.source).toBe(packBoardSource("healthcare"));
   });
 
@@ -131,6 +130,33 @@ describe("PackBoardFeed", () => {
     const none = await feed(["surgeon"]).fetch();
     expect(none).toEqual({ postings: [], warnings: [] });
     // Nothing after the board's own sitemap: not robots' other sitemaps, not the usual names.
+    expect(fetcher.calls).toEqual([`${ORIGIN}/robots.txt`, `${ORIGIN}/sitemap_jobs.xml`]);
+  });
+
+  it("warns when the board's own sitemap can't be read, rather than reporting no jobs", async () => {
+    // The sitemap times out (a 503 would close the site instead).
+    const fetcher = new (class extends RouteFetcher {
+      override async fetch(url: string): Promise<FetchResponse> {
+        if (url.endsWith("/sitemap_jobs.xml")) {
+          this.calls.push(url);
+          throw new Error("timed out");
+        }
+        return super.fetch(url);
+      }
+    })(routes);
+    const result = await new PackBoardFeed(
+      board,
+      "healthcare",
+      ["registered nurse"],
+      fetcher,
+      undefined,
+      quickReader(),
+    ).fetch();
+    expect(result).toEqual({
+      postings: [],
+      warnings: [{ source: "Example Board", message: "job sitemap couldn't be read" }],
+    });
+    // No fallback to the site's other sitemaps or its page links.
     expect(fetcher.calls).toEqual([`${ORIGIN}/robots.txt`, `${ORIGIN}/sitemap_jobs.xml`]);
   });
 

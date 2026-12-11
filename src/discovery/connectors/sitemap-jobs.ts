@@ -30,8 +30,16 @@ import type { ConnectorContext, ConnectorResult } from "./types";
 export const SITEMAP_SOURCE = "sitemap";
 
 /** `closed`: the site's robots.txt or a block says not to read it, so nothing else (the browser
- *  render) should read it either. */
-export type SitemapJobsResult = ConnectorResult | { ok: false; warning: string; closed: true };
+ *  render) should read it either. `pagesLeft`: job pages the request cap left for later scans. */
+export type SitemapJobsResult =
+  | (Extract<ConnectorResult, { ok: true }> & { pagesLeft?: number })
+  | Extract<ConnectorResult, { ok: false }>
+  | { ok: false; warning: string; closed: true };
+
+/** The note for job pages a scan's cap left for later scans: routine backlog, not a failure. */
+export function pagesLeftNote(left: number): string {
+  return `${left} job pages left for later scans`;
+}
 
 /** Minimum spacing between two requests to one site. */
 const DEFAULT_DELAY_MS = 1_000;
@@ -311,6 +319,10 @@ export class SitemapJobsConnector {
     );
     if (session.blocked)
       return { ok: false, warning: `site ${session.blocked}; not read`, closed: true };
+    // A named job sitemap that couldn't be read leaves the list unknown, not empty.
+    if (!fromSitemap && read.sitemaps?.length) {
+      return { ok: false, warning: "job sitemap couldn't be read" };
+    }
     const candidates = fromSitemap ?? linkCandidates(page, careers, accept);
     if (candidates.length === 0) return { ok: true, postings: [] };
 
@@ -399,9 +411,14 @@ export class SitemapJobsConnector {
     const left = plan.fetch.length - fetched;
     const partial = joinPartial(
       session.blocked ? `site ${session.blocked}; stopped reading job pages` : undefined,
-      session.capReached && left > 0 ? `${left} job pages left for later scans` : undefined,
+      session.capReached && left > 0 ? pagesLeftNote(left) : undefined,
     );
-    return { ok: true, postings, ...(partial ? { partial } : {}) };
+    return {
+      ok: true,
+      postings,
+      ...(partial ? { partial } : {}),
+      ...(session.capReached && left > 0 ? { pagesLeft: left } : {}),
+    };
   }
 
   /** Job URLs from the site's sitemap: the caller's, then robots `Sitemap:` lines, then the two
@@ -413,16 +430,19 @@ export class SitemapJobsConnector {
     accept: (url: URL) => boolean,
     first: readonly string[],
   ): Promise<Candidate[] | null> {
-    const declared = [...first, ...rules.sitemaps].filter(
-      (url) => hostOf(url) === careers.hostname,
-    );
-    const urls = [
-      ...new Set([
-        ...declared,
-        `${careers.origin}/sitemap.xml`,
-        `${careers.origin}/sitemap_index.xml`,
-      ]),
-    ];
+    // Named sitemaps are the site's job list: read only those. Otherwise robots.txt's, then the
+    // usual names.
+    const onHost = (url: string) => hostOf(url) === careers.hostname;
+    const urls =
+      first.length > 0
+        ? [...new Set(first.filter(onHost))]
+        : [
+            ...new Set([
+              ...rules.sitemaps.filter(onHost),
+              `${careers.origin}/sitemap.xml`,
+              `${careers.origin}/sitemap_index.xml`,
+            ]),
+          ];
     for (const url of urls) {
       const read = await readSitemap(url, {
         fetchText: (child) => session.text(child),
@@ -431,9 +451,6 @@ export class SitemapJobsConnector {
       });
       if (session.blocked) return null;
       if (!read.ok) continue;
-      // The caller named this sitemap as the site's job list: it's the answer even when none of its
-      // jobs are wanted, rather than a cue to read every other sitemap the site has.
-      const named = first.includes(url);
       const seen = new Set<string>();
       const candidates: Candidate[] = [];
       for (const entry of read.entries) {
@@ -443,7 +460,8 @@ export class SitemapJobsConnector {
         candidates.push({ url: url.href, fingerprint: fingerprintOf(entry) });
         if (candidates.length >= MAX_CANDIDATES) break;
       }
-      if (candidates.length > 0 || named) return candidates;
+      // A named sitemap is the answer even when none of its jobs are wanted.
+      if (candidates.length > 0 || first.length > 0) return candidates;
     }
     return null;
   }

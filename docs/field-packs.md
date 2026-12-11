@@ -129,6 +129,9 @@ job page ([sitemap-jobs.md](sitemap-jobs.md)). They're listed in
 - **Per-board cap:** `maxJobPages` job pages per scan (plus up to 30 requests for robots.txt and
   sitemaps), spaced at least a second apart. The rest come on later scans; pages already read come
   from the description cache until their `lastmod` changes.
+- **Expiry:** a role that drops out of the board's sitemap expires after it's missed on consecutive
+  scans. The post-scan re-check doesn't fetch board job pages one by one. Pages left for later scans
+  aren't a warning; a sitemap that can't be read is, and holds the board's postings open meanwhile.
 - **Local scans only:** boards are read for the user's areas on local and hybrid scans. The hosted
   scanner never reads them, so their listings aren't republished in the shared feed.
 

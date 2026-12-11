@@ -6,6 +6,7 @@ import {
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
 import { isBoardFeedSource, JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
+import { isPackBoardSource } from "@app/discovery/feed/pack-boards";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
@@ -610,7 +611,11 @@ async function recheckLiveness(
   fetcher: Fetcher,
   onProgress?: (event: ScanProgressEvent) => void,
 ): Promise<number> {
-  const candidates = await repo.listLivePostingsNotSeen(scanId);
+  // Pack boards are left out: re-checking their job pages would send unspaced requests to one
+  // board, and a role gone from its sitemap expires through the consecutive-miss rule instead.
+  const candidates = (await repo.listLivePostingsNotSeen(scanId)).filter(
+    (posting) => !isPackBoardSource(posting.source),
+  );
   if (candidates.length === 0) return 0;
   onProgress?.({ kind: "recheck", total: candidates.length });
 

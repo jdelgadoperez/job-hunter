@@ -1,4 +1,8 @@
-import { SitemapJobsConnector, type SiteReadOptions } from "@app/discovery/connectors/sitemap-jobs";
+import {
+  pagesLeftNote,
+  SitemapJobsConnector,
+  type SiteReadOptions,
+} from "@app/discovery/connectors/sitemap-jobs";
 import type { DescriptionCache } from "@app/discovery/description-cache";
 import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
@@ -31,6 +35,12 @@ export const PACK_BOARDS: PackBoardList = boards;
 /** The `source` of a pack board's postings. */
 export function packBoardSource(packId: string): string {
   return `pack-board:${packId}`;
+}
+
+/** Whether postings came from a pack board. The post-scan liveness re-check skips them: it would
+ *  send unspaced requests to the board, and its sitemap read already shows what's still listed. */
+export function isPackBoardSource(source: string): boolean {
+  return source.startsWith("pack-board:");
 }
 
 /** Lowercase words of a URL's path after `prefix` (the board's job directory), the slug words a
@@ -113,9 +123,14 @@ export class PackBoardFeed implements PostingFeed {
         warning: errorMessage(error),
       }));
     if (!result.ok) return warning(result.warning);
+    // Job pages left for later scans are routine on a board this size, not a failure: a warning
+    // would hold every posting from it alive as if the board were down.
+    const routine =
+      result.pagesLeft !== undefined && result.partial === pagesLeftNote(result.pagesLeft);
     return {
       postings: result.postings,
-      warnings: result.partial ? [{ source: this.board.name, message: result.partial }] : [],
+      warnings:
+        result.partial && !routine ? [{ source: this.board.name, message: result.partial }] : [],
     };
   }
 }

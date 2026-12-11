@@ -58,6 +58,8 @@ function fakeStore(
     batched?: boolean;
     onListLivePostingsNotSeen?: () => void;
     onExpireStalePostings?: () => void;
+    /** Postings the liveness re-check is handed as not seen this scan. */
+    notSeen?: JobPosting[];
   } = {},
 ): {
   store: ScanStore;
@@ -79,7 +81,7 @@ function fakeStore(
     },
     listLivePostingsNotSeen: () => {
       opts.onListLivePostingsNotSeen?.();
-      return [];
+      return opts.notSeen ?? [];
     },
     listFreshCompanyUrls: () => [],
     markPostingExpired: () => false,
@@ -516,6 +518,34 @@ describe("runSourcing", () => {
     expect(outcome.postings.map((p) => p.url)).toEqual([
       "https://boards.greenhouse.io/musey/jobs/1",
     ]);
+  });
+
+  it("re-checks unseen postings over HTTP, but never a pack board's", async () => {
+    const unseen = (id: string, source: string): JobPosting => ({
+      id,
+      company: "Mercy Hospital",
+      title: "Registered Nurse",
+      url: `https://jobs.example.org/${id}`,
+      source,
+      description: "",
+      fetchedAt: new Date("2026-06-26T00:00:00Z"),
+    });
+    const { store } = fakeStore({
+      notSeen: [unseen("site-1", "sitemap"), unseen("board-1", "pack-board:healthcare")],
+    });
+    const requested: string[] = [];
+    const deps = discoverDeps({}, []);
+    const fetcher: Fetcher = {
+      fetch: (url) => {
+        requested.push(url);
+        return deps.fetcher.fetch(url);
+      },
+    };
+
+    await runSourcing({ repo: store, discoverDeps: { ...deps, fetcher } });
+
+    expect(requested).toContain("https://jobs.example.org/site-1");
+    expect(requested).not.toContain("https://jobs.example.org/board-1");
   });
 
   it("skips liveness re-check and expiry on a retry-scope sourcing run", async () => {
