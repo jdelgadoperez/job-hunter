@@ -49,6 +49,8 @@ export function plainText(html: string): string {
     decodeEntities(
       html
         .replace(/<!--[\s\S]*?-->/g, "")
+        // Doctypes, CDATA/Word conditional markers (`<![if !supportLists]>`), XML declarations.
+        .replace(/<![^>]*>|<\?[^>]*\?>/g, "")
         .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
         .replace(/<\s*(br|\/p|\/div|\/li|\/h\d|\/ul|\/ol|\/tr)\b[^>]*>/gi, "\n")
         .replace(ANY_TAG, ""),

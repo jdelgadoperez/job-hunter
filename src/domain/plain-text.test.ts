@@ -32,6 +32,12 @@ describe("plainText", () => {
     ).toBe("x y Paris z");
   });
 
+  it("drops doctypes, XML declarations and Word's conditional markers", () => {
+    expect(
+      plainText('<?xml version="1.0"?><!DOCTYPE html><p><![if !supportLists]>- <![endif]>Item</p>'),
+    ).toBe("- Item");
+  });
+
   it("ignores line breaks inside comments and doesn't treat </pre> as </p>", () => {
     expect(plainText("<p>A<!-- <br> --> B</p><pre>x</pre>y")).toBe("A B\nxy");
   });
