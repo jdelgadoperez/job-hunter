@@ -30,14 +30,15 @@ import type { ConnectorContext, ConnectorResult } from "./types";
 export const SITEMAP_SOURCE = "sitemap";
 
 /** `closed`: the site's robots.txt or a block says not to read it, so nothing else (the browser
- *  render) should read it either. `pagesLeft`: job pages the request cap left for later scans. */
+ *  render) should read it either. `pagesLeft`: job pages the request cap left for later scans.
+ *  `blocked`: the site refused a request partway through the job pages. */
 export type SitemapJobsResult =
-  | (Extract<ConnectorResult, { ok: true }> & { pagesLeft?: number })
+  | (Extract<ConnectorResult, { ok: true }> & { pagesLeft?: number; blocked?: true })
   | Extract<ConnectorResult, { ok: false }>
   | { ok: false; warning: string; closed: true };
 
 /** The note for job pages a scan's cap left for later scans: routine backlog, not a failure. */
-export function pagesLeftNote(left: number): string {
+function pagesLeftNote(left: number): string {
   return `${left} job pages left for later scans`;
 }
 
@@ -253,7 +254,8 @@ export type SitemapJobsOptions = {
  * `feed/pack-boards.ts`). A careers page read during discovery passes none of these.
  */
 export type SiteReadOptions = {
-  /** Sitemaps to read first, before robots.txt's `Sitemap:` lines and the usual names. */
+  /** The site's job sitemaps. When given, only these are read: not robots.txt's `Sitemap:` lines,
+   *  the usual names or the page's links. */
   sitemaps?: readonly string[];
   /** Keeps only the job URLs this accepts, before any cap applies (a board's role pre-filter). */
   acceptUrl?: (url: URL) => boolean;
@@ -418,24 +420,25 @@ export class SitemapJobsConnector {
       postings,
       ...(partial ? { partial } : {}),
       ...(session.capReached && left > 0 ? { pagesLeft: left } : {}),
+      ...(session.blocked ? { blocked: true as const } : {}),
     };
   }
 
-  /** Job URLs from the site's sitemap: the caller's, then robots `Sitemap:` lines, then the two
-   *  usual names. Null when no sitemap lists any. */
+  /** Job URLs from the site's sitemap: only the caller's named ones if any, else robots
+   *  `Sitemap:` lines, then the two usual names. Null when no sitemap lists any. */
   private async sitemapCandidates(
     session: SiteSession,
     careers: URL,
     rules: RobotsRules,
     accept: (url: URL) => boolean,
-    first: readonly string[],
+    named: readonly string[],
   ): Promise<Candidate[] | null> {
     // Named sitemaps are the site's job list: read only those. Otherwise robots.txt's, then the
     // usual names.
     const onHost = (url: string) => hostOf(url) === careers.hostname;
     const urls =
-      first.length > 0
-        ? [...new Set(first.filter(onHost))]
+      named.length > 0
+        ? [...new Set(named.filter(onHost))]
         : [
             ...new Set([
               ...rules.sitemaps.filter(onHost),
@@ -460,8 +463,9 @@ export class SitemapJobsConnector {
         candidates.push({ url: url.href, fingerprint: fingerprintOf(entry) });
         if (candidates.length >= MAX_CANDIDATES) break;
       }
-      // A named sitemap is the answer even when none of its jobs are wanted.
-      if (candidates.length > 0 || first.length > 0) return candidates;
+      // A named sitemap that lists jobs is the answer even when none of them are wanted. One that
+      // lists nothing (an HTML page served in its place, say) wasn't really read.
+      if (candidates.length > 0 || (named.length > 0 && read.entries.length > 0)) return candidates;
     }
     return null;
   }

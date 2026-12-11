@@ -1,8 +1,4 @@
-import {
-  pagesLeftNote,
-  SitemapJobsConnector,
-  type SiteReadOptions,
-} from "@app/discovery/connectors/sitemap-jobs";
+import { SitemapJobsConnector, type SiteReadOptions } from "@app/discovery/connectors/sitemap-jobs";
 import type { DescriptionCache } from "@app/discovery/description-cache";
 import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
@@ -19,7 +15,7 @@ export type PackBoard = {
   name: string;
   /** Where the board's job pages live: its host, and the directory job URLs must sit under. */
   url: string;
-  /** The board's job sitemaps, read before robots.txt's `Sitemap:` lines. */
+  /** The board's job sitemaps: when given, the only sitemaps read. */
   sitemaps?: string[];
   /** Job pages fetched per scan; the rest wait for later scans. */
   maxJobPages: number;
@@ -127,8 +123,7 @@ export class PackBoardFeed implements PostingFeed {
     if (!result.ok) return warning(result.warning);
     // Job pages left for later scans are routine on a board this size, not a failure: a warning
     // would hold every posting from it alive as if the board were down.
-    const routine =
-      result.pagesLeft !== undefined && result.partial === pagesLeftNote(result.pagesLeft);
+    const routine = result.pagesLeft !== undefined && !result.blocked;
     return {
       postings: result.postings,
       warnings:

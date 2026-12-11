@@ -160,6 +160,41 @@ describe("PackBoardFeed", () => {
     expect(fetcher.calls).toEqual([`${ORIGIN}/robots.txt`, `${ORIGIN}/sitemap_jobs.xml`]);
   });
 
+  it("treats a page that lists no jobs in place of the board's sitemap as unreadable", async () => {
+    const fetcher = new RouteFetcher({
+      ...routes,
+      [`${ORIGIN}/sitemap_jobs.xml`]: ok("<html><body>Down for maintenance</body></html>"),
+    });
+    const result = await new PackBoardFeed(
+      board,
+      "healthcare",
+      ["registered nurse"],
+      fetcher,
+      undefined,
+      quickReader(),
+    ).fetch();
+    expect(result.warnings).toEqual([
+      { source: "Example Board", message: "job sitemap couldn't be read" },
+    ]);
+  });
+
+  it("still warns when the board refuses a job page partway", async () => {
+    const fetcher = new RouteFetcher({
+      ...routes,
+      [`${ORIGIN}/jobs/3/registered-nurse-icu/`]: { ...ok(""), statusCode: 429 },
+    });
+    const result = await new PackBoardFeed(
+      board,
+      "healthcare",
+      ["registered nurse"],
+      fetcher,
+      undefined,
+      quickReader(),
+    ).fetch();
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]?.message).toMatch(/stopped reading job pages/);
+  });
+
   it("isn't read without role keywords", async () => {
     const fetcher = new RouteFetcher(routes);
     const result = await new PackBoardFeed(board, "healthcare", [], fetcher).fetch();
