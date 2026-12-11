@@ -83,12 +83,12 @@ rather than lowering the floor.
   review, posted by the agent's review tooling (`.claude/rules/review-gate.md`). Other PRs get
   those statuses automatically as "not required", so this doesn't affect human contributors.
 - Update the wiki, README, `INSTALL.md`, or `CLAUDE.md` when your change affects user-facing
-  behavior or the architecture. This is **enforced**: the `Docs & Wiki` CI check fails a PR
+  behavior or the architecture. This is **enforced**: the `Docs gate` CI check (`docs-updated`) fails a PR
   that touches product source (`src/`, `web/src/`) without also touching a doc surface
   (`README`/`INSTALL`/`CONTRIBUTING`/`CLAUDE` or `docs/**`). If a change genuinely needs no docs
   (a pure refactor, internal plumbing), add the `skip-docs` label or put `[skip docs]` in the PR
-  title to bypass it.
-- The same check validates the **wiki**. The [user guide wiki](https://github.com/jdelgadoperez/job-hunter/wiki)
+  title to bypass it; the check re-runs as soon as you do.
+- A separate `Wiki links` check validates the **wiki**. The [user guide wiki](https://github.com/jdelgadoperez/job-hunter/wiki)
   is a *separate* git repo, so it can't be edited in a PR — but CI clones it and fails if any
   `.../wiki/<Page>` link in the repo no longer resolves to a real wiki page or heading. If you
   rename or remove a wiki page, fix the links here (or run `npm run check:wiki-links -- <wiki-dir>`
