@@ -138,6 +138,27 @@ describe("WorkdayConnector", () => {
       expect(result.partial).toMatch(/stopped after 50 pages/);
     });
 
+    it("reads past a full page that reaches the total, for a job posted mid-read", async () => {
+      // The first page counted 40, but a job was posted since: 41 now, the last on page 3.
+      const grown: Fetcher = {
+        async fetch(url: string, init?: FetchInit): Promise<FetchResponse> {
+          const { offset } = JSON.parse(init?.body ?? "{}") as { offset: number };
+          if (url !== API) return { statusCode: 404, finalUrl: url, bodyText: "" };
+          const count = Math.max(0, Math.min(20, 41 - offset));
+          const jobPostings = Array.from({ length: count }, (_, i) => ({
+            title: `Role ${offset + i}`,
+            externalPath: `/job/Remote/Role_${offset + i}`,
+          }));
+          const body = JSON.stringify({ total: offset === 0 ? 40 : 0, jobPostings });
+          return { statusCode: 200, finalUrl: url, bodyText: body };
+        },
+      };
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, grown);
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(41);
+      expect(result.partial).toBeUndefined();
+    });
+
     it("keeps paging when later pages report a total of 0", async () => {
       const result = await new WorkdayConnector().fetchPostings(
         CAREERS,

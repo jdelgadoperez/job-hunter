@@ -179,7 +179,7 @@ export class WorkdayConnector implements AtsConnector {
       if (page === 0) total = result.data.total;
       const end = pagedReadEnd({
         pageLength: result.data.jobPostings.length,
-        fetched: offset + result.data.jobPostings.length,
+        pageSize: PAGE_SIZE,
         total,
         distinct: new Set(jobs.map((job) => job.externalPath)).size,
       });

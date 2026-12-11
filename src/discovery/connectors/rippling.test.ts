@@ -121,6 +121,17 @@ describe("RipplingConnector", () => {
     expect(repeated.postings).toHaveLength(1);
     expect(repeated.partial).toBe("1 job(s) repeated across pages");
 
+    // A full last page: a job posted mid-read spilled onto the next page, which is read too.
+    const full = Array.from({ length: 50 }, (_, i) => job(`j${i}`));
+    const grown = new FakeFetcher({
+      [page(0)]: respond({ items: full, totalPages: 1 }),
+      [page(1)]: respond({ items: [job("late")], totalPages: 2 }),
+    });
+    const spilled = await new RipplingConnector().fetchPostings(SLUG, grown);
+    if (!spilled.ok) throw new Error(spilled.warning);
+    expect(spilled.postings).toHaveLength(51);
+    expect(spilled.partial).toBeUndefined();
+
     // An empty page before the last page the first one reported.
     const short = new FakeFetcher({
       [page(0)]: respond({ items: [job("a")], totalPages: 3 }),

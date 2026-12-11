@@ -122,8 +122,11 @@ export class RipplingConnector implements AtsConnector {
       }
 
       const empty = result.data.items.length === 0;
-      if (!empty && !(totalPages !== undefined && page + 1 >= totalPages)) continue;
-      // The list ended: early (an empty page before the reported last one), or with repeats.
+      const atLastPage = totalPages !== undefined && page + 1 >= totalPages;
+      // A full last page isn't the end: a job posted mid-read pushes the others along, so read one
+      // more page in case it left an open job behind.
+      if (!empty && !(atLastPage && result.data.items.length < PAGE_SIZE)) continue;
+      // The list ended: early (an empty page before the last one reported), or with repeats.
       if (empty && totalPages !== undefined && page < totalPages) {
         return { ok: true, jobs, partial: `ended at page ${page + 1} of ${totalPages}` };
       }

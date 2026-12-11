@@ -88,7 +88,7 @@ export class SmartRecruitersConnector implements AtsConnector {
       if (page === 0) total = result.data.totalFound;
       const end = pagedReadEnd({
         pageLength: result.data.content.length,
-        fetched: offset + result.data.content.length,
+        pageSize: PAGE_SIZE,
         total,
         distinct: new Set(jobs.map((job) => job.id)).size,
       });

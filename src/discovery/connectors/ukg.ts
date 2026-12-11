@@ -95,7 +95,7 @@ export class UkgConnector implements AtsConnector {
       if (page === 0) total = result.data.totalCount;
       const end = pagedReadEnd({
         pageLength: result.data.opportunities.length,
-        fetched: skip + result.data.opportunities.length,
+        pageSize: PAGE_SIZE,
         total,
         distinct: new Set(postings.map((posting) => posting.id)).size,
       });
