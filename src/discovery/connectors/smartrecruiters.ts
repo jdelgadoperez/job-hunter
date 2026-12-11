@@ -64,6 +64,7 @@ export class SmartRecruitersConnector implements AtsConnector {
     const jobs: SmartRecruitersJobRef[] = [];
     // The total the first page reports (see `pagedReadEnd`).
     let total: number | undefined;
+    const seen = new Set<string>();
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const offset = page * PAGE_SIZE;
@@ -77,7 +78,9 @@ export class SmartRecruitersConnector implements AtsConnector {
           : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      const before = seen.size;
       for (const posting of result.data.content) {
+        seen.add(posting.id);
         jobs.push({
           id: posting.id,
           title: posting.name,
@@ -90,7 +93,8 @@ export class SmartRecruitersConnector implements AtsConnector {
         pageLength: result.data.content.length,
         pageSize: PAGE_SIZE,
         total,
-        distinct: new Set(jobs.map((job) => job.id)).size,
+        distinct: seen.size,
+        added: seen.size - before,
       });
       if (end.kind === "done") return { ok: true, jobs };
       if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };

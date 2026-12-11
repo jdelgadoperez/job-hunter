@@ -151,6 +151,7 @@ export class WorkdayConnector implements AtsConnector {
     const jobs: WorkdayJobRef[] = [];
     // Workday reports the real total only on the first page (later pages say 0).
     let total: number | undefined;
+    const seen = new Set<string>();
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const offset = page * PAGE_SIZE;
@@ -168,7 +169,9 @@ export class WorkdayConnector implements AtsConnector {
           : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      const before = seen.size;
       for (const job of result.data.jobPostings) {
+        seen.add(job.externalPath);
         jobs.push({
           title: job.title,
           externalPath: job.externalPath,
@@ -181,7 +184,8 @@ export class WorkdayConnector implements AtsConnector {
         pageLength: result.data.jobPostings.length,
         pageSize: PAGE_SIZE,
         total,
-        distinct: new Set(jobs.map((job) => job.externalPath)).size,
+        distinct: seen.size,
+        added: seen.size - before,
       });
       if (end.kind === "done") return { ok: true, jobs };
       if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };

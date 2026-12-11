@@ -191,6 +191,9 @@ the job does:
   board can't be read.
 - A company whose careers page leads to a board that now lists no jobs at all keeps its old postings:
   an empty answer through a careers page isn't trusted as a full read.
+- A board can still hide a job from a read in a rare race: one job closes on a page already read
+  while another is posted on a page not yet read, so the count still adds up. The hidden job is
+  expired, and revived on the next scan that lists it.
 - A closed job whose URL redirects to a healthy page (often the careers listing) reads as live.
 - A posting that a re-check confirms live is re-checked again on the next scan.
 

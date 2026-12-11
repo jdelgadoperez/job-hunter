@@ -19,15 +19,23 @@ export function pagedReadEnd(opts: {
   /** Distinct jobs read so far. When the board's order shifts between pages, one job shows up
    *  twice and another never does, so a read can reach the total with jobs missing. */
   distinct: number;
+  /** Distinct jobs this page added. A full page of jobs already read means the board ignores the
+   *  offset (or clamps it), so reading on would only repeat it. */
+  added: number;
 }): PageEnd {
-  const { pageLength, pageSize, total, distinct } = opts;
+  const { pageLength, pageSize, total, distinct, added } = opts;
   const reachedTotal = total !== undefined && total > 0 && distinct >= total;
-  const finished = pageLength === 0 || (reachedTotal && pageLength < pageSize);
+  const stalled = pageLength > 0 && added === 0;
+  const finished = pageLength === 0 || stalled || (reachedTotal && pageLength < pageSize);
   if (!finished) return { kind: "more" };
   // The list ended. Fewer distinct jobs than the first page counted means some were
   // missed (the order shifted, or a job closed mid-read and the rest moved up a page).
   if (total !== undefined && distinct < total) {
     return { kind: "partial", reason: `listed ${distinct} of ${total}` };
+  }
+  // Repeats with no total to check against: can't tell whether anything was missed.
+  if (stalled && total === undefined) {
+    return { kind: "partial", reason: "a page repeated jobs already read" };
   }
   return { kind: "done" };
 }

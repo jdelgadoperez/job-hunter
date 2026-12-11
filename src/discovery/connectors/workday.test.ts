@@ -159,6 +159,29 @@ describe("WorkdayConnector", () => {
       expect(result.partial).toBeUndefined();
     });
 
+    it("stops when a full page repeats jobs already read (a board that ignores the offset)", async () => {
+      let calls = 0;
+      const stuck: Fetcher = {
+        async fetch(url: string): Promise<FetchResponse> {
+          if (url !== API) return { statusCode: 404, finalUrl: url, bodyText: "" };
+          calls += 1;
+          const jobPostings = Array.from({ length: 20 }, (_, i) => ({
+            title: `Role ${i}`,
+            externalPath: `/job/Remote/Role_${i}`,
+          }));
+          return {
+            statusCode: 200,
+            finalUrl: url,
+            bodyText: JSON.stringify({ total: 60, jobPostings }),
+          };
+        },
+      };
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, stuck);
+      if (!result.ok) throw new Error(result.warning);
+      expect(calls).toBe(2);
+      expect(result.partial).toBe("listed 20 of 60");
+    });
+
     it("keeps paging when later pages report a total of 0", async () => {
       const result = await new WorkdayConnector().fetchPostings(
         CAREERS,

@@ -105,6 +105,7 @@ export class RipplingConnector implements AtsConnector {
       }
 
       if (page === 0) totalPages = result.data.totalPages;
+      const before = seen.size;
       for (const job of result.data.items) {
         // A job on two pages means the order shifted between them, so another job was missed.
         if (seen.has(job.id)) {
@@ -125,7 +126,9 @@ export class RipplingConnector implements AtsConnector {
       const atLastPage = totalPages !== undefined && page + 1 >= totalPages;
       // A full last page isn't the end: a job posted mid-read pushes the others along, so read one
       // more page in case it left an open job behind.
-      if (!empty && !(atLastPage && result.data.items.length < PAGE_SIZE)) continue;
+      // A page of only jobs already read means the board ignores the page number: stop.
+      const stalled = !empty && seen.size === before;
+      if (!empty && !stalled && !(atLastPage && result.data.items.length < PAGE_SIZE)) continue;
       // The list ended: early (an empty page before the last one reported), or with repeats.
       if (empty && totalPages !== undefined && page < totalPages) {
         return { ok: true, jobs, partial: `ended at page ${page + 1} of ${totalPages}` };

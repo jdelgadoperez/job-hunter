@@ -54,6 +54,7 @@ export class UkgConnector implements AtsConnector {
     const postings: JobPosting[] = [];
     // The total the first page reports (see `pagedReadEnd`).
     let total: number | undefined;
+    const seen = new Set<string>();
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const skip = page * PAGE_SIZE;
@@ -74,7 +75,9 @@ export class UkgConnector implements AtsConnector {
           : { ok: true, postings, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      const before = seen.size;
       for (const opportunity of result.data.opportunities) {
+        seen.add(opportunity.Id);
         const url = `${board.origin}/${board.tenant}/JobBoard/${board.jobBoardId}/OpportunityDetail?opportunityId=${opportunity.Id}`;
         const location =
           opportunity.Locations?.[0]?.LocalizedDescription ??
@@ -97,7 +100,8 @@ export class UkgConnector implements AtsConnector {
         pageLength: result.data.opportunities.length,
         pageSize: PAGE_SIZE,
         total,
-        distinct: new Set(postings.map((posting) => posting.id)).size,
+        distinct: seen.size,
+        added: seen.size - before,
       });
       if (end.kind === "done") return { ok: true, postings };
       if (end.kind === "partial") return { ok: true, postings, partial: end.reason };
