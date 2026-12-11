@@ -19,8 +19,15 @@ export function decodeEntities(text: string, keep: ReadonlySet<string> = new Set
   });
 }
 
-const HTML_TAG = /<\/?[a-z][a-z0-9]*(?:\s[^>]*)?\/?>/i;
-const ESCAPED_TAG = /&lt;\/?[a-z][a-z0-9]*(?:\s|&gt;|\/)/i;
+// Only real HTML element names count as tags, so text like `List<T>` or `Vec<u8>` survives.
+const TAG_NAMES =
+  "a|abbr|article|aside|b|big|blockquote|body|br|button|caption|center|cite|code|col|colgroup|dd|" +
+  "del|div|dl|dt|em|figcaption|figure|font|footer|h[1-6]|head|header|hr|html|i|iframe|img|ins|" +
+  "label|li|link|main|mark|meta|nav|noscript|o:p|ol|p|picture|pre|q|s|script|section|small|" +
+  "source|span|" +
+  "strike|strong|style|sub|sup|svg|table|tbody|td|tfoot|th|thead|title|tr|tt|u|ul|video|wbr";
+const HTML_TAG = new RegExp(`<\\/?(?:${TAG_NAMES})(?:\\s[^>]*)?\\/?>`, "i");
+const ESCAPED_TAG = new RegExp(`&lt;\\/?(?:${TAG_NAMES})(?:\\s|&gt;|\\/)`, "i");
 
 /** Collapse runs of spaces (non-breaking ones included) and trim; line breaks are kept. */
 function tidySpaces(text: string): string {

@@ -38,11 +38,19 @@ describe("descriptionText", () => {
 
   it("strips plain HTML", () => {
     expect(descriptionText("<div><strong>Role</strong>: engineer</div>")).toBe("Role: engineer");
+    expect(descriptionText("<p>Word<o:p></o:p> export</p>")).toBe("Word export");
   });
 
   it("keeps plain text, line breaks and a bare < intact", () => {
     expect(descriptionText("Pay < $100k\nTeam of 5 &amp; growing")).toBe(
       "Pay < $100k\nTeam of 5 & growing",
+    );
+  });
+
+  it("keeps generics and other non-HTML angle brackets", () => {
+    expect(descriptionText("Know List<T> and Vec<u8>")).toBe("Know List<T> and Vec<u8>");
+    expect(descriptionText("<p>Know List&lt;T&gt; and <b>Rust</b></p>")).toBe(
+      "Know List<T> and Rust",
     );
   });
 
