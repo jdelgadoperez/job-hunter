@@ -1,0 +1,46 @@
+name: Wiki links
+
+# wiki-links — a cross-repo check: the wiki is a SEPARATE git repo (<repo>.wiki.git) and never
+# appears in a PR diff, so we can't gate on "was the wiki edited". What we CAN do is clone it and
+# prove every repo→wiki link still resolves to a real page + heading. The docs gate is docs-gate.yml.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  wiki-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Clone the wiki
+        id: wiki
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+          if git clone --quiet --depth 1 "$url" "$RUNNER_TEMP/wiki"; then
+            echo "dir=$RUNNER_TEMP/wiki" >> "$GITHUB_OUTPUT"
+          else
+            # No wiki (or empty) — nothing to validate. Don't block on it.
+            echo "::notice::No wiki repo found for ${GITHUB_REPOSITORY}; skipping wiki link check."
+            echo "dir=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate repo → wiki links
+        if: steps.wiki.outputs.dir != ''
+        run: npm run check:wiki-links -- "${{ steps.wiki.outputs.dir }}"

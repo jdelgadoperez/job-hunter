@@ -1,4 +1,4 @@
-import { applyPendingMigrations } from "@app/backend/apply-migrations";
+import { applyPendingMigrations, migrationSummary } from "@app/backend/apply-migrations";
 import { PostgresScanStore } from "@app/backend/postgres-scan-store";
 import {
   SubmittedCompaniesSource,
@@ -57,12 +57,8 @@ async function main(): Promise<void> {
     // Self-heal the schema before crawling: apply any migrations not yet in the database's ledger
     // (supabase/migrations/, in version order). A fresh/rebuilt/drifted database is brought current on
     // this run instead of crashing on a missing column; an up-to-date one is a no-op.
-    const applied = await applyPendingMigrations(sql);
-    console.log(
-      applied.length > 0
-        ? `[scanner] applied ${applied.length} pending migration(s).`
-        : "[scanner] schema up to date.",
-    );
+    const summary = migrationSummary(await applyPendingMigrations(sql));
+    if (summary) console.log(summary);
     const fetcher = new HttpFetcher();
     const usaJobs = usaJobsCredentials();
     const outcome = await runScannerOnce({
