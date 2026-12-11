@@ -531,7 +531,10 @@ describe("runSourcing", () => {
       fetchedAt: new Date("2026-06-26T00:00:00Z"),
     });
     const { store } = fakeStore({
-      notSeen: [unseen("site-1", "sitemap"), unseen("board-1", "pack-board:healthcare")],
+      notSeen: [
+        unseen("site-1", "sitemap"),
+        unseen("board-1", "pack-board:healthcare:example-board"),
+      ],
     });
     const requested: string[] = [];
     const deps = discoverDeps({}, []);

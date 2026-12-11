@@ -103,12 +103,12 @@ describe("PackBoardFeed", () => {
     ]);
     // Each posting is the hiring employer's, stamped with the pack's board source.
     expect(result.postings.map((p) => [p.title, p.company, p.source])).toEqual([
-      ["RN, ER", "Mercy Hospital", "pack-board:healthcare"],
-      ["RN, ICU", "Baptist Health", "pack-board:healthcare"],
+      ["RN, ER", "Mercy Hospital", "pack-board:healthcare:example-board"],
+      ["RN, ICU", "Baptist Health", "pack-board:healthcare:example-board"],
     ]);
     // The page left for a later scan is routine backlog, not a failure: no warning.
     expect(result.warnings).toEqual([]);
-    expect(feed.source).toBe(packBoardSource("healthcare"));
+    expect(feed.source).toBe(packBoardSource("healthcare", "Example Board"));
   });
 
   it("stops at the board's own sitemap when none of its jobs match, and filters before any cap", async () => {
@@ -213,7 +213,7 @@ describe("resolvePackBoards", () => {
       fetcher,
       list,
     });
-    expect(feeds.map((f) => f.source)).toEqual(["pack-board:healthcare"]);
+    expect(feeds.map((f) => f.source)).toEqual(["pack-board:healthcare:example-board"]);
     expect(resolvePackBoards({ packs: new Set(), roleKeywords: [], fetcher, list })).toEqual([]);
   });
 });

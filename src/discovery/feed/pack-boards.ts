@@ -32,15 +32,24 @@ export type PackBoardList = { version: number; packs: Record<string, PackBoard[]
 
 export const PACK_BOARDS: PackBoardList = boards;
 
-/** The `source` of a pack board's postings. */
-export function packBoardSource(packId: string): string {
-  return `pack-board:${packId}`;
+/** The `source` of a pack board's postings: one per board, so one board failing never holds
+ *  another's postings open. */
+export function packBoardSource(packId: string, boardName: string): string {
+  return `pack-board:${packId}:${words(boardName).join("-")}`;
 }
 
 /** Whether postings came from a pack board. The post-scan liveness re-check skips them: it would
  *  send unspaced requests to the board, and its sitemap read already shows what's still listed. */
 export function isPackBoardSource(source: string): boolean {
   return source.startsWith("pack-board:");
+}
+
+/** Lowercase letter-and-digit words of `text`. */
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
 }
 
 /** Lowercase words of a URL's path after `prefix` (the board's job directory), the slug words a
@@ -52,12 +61,7 @@ function pathWords(url: URL, prefix: string): Set<string> {
   } catch {
     // Keep the raw path.
   }
-  return new Set(
-    path
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter(Boolean),
-  );
+  return new Set(words(path));
 }
 
 /**
@@ -66,17 +70,15 @@ function pathWords(url: URL, prefix: string): Set<string> {
  * job page is requested.
  */
 export function slugMatchesRoles(url: URL, roleKeywords: readonly string[], prefix = "/"): boolean {
-  const words = pathWords(url, prefix);
+  const slug = pathWords(url, prefix);
   return roleKeywords.some((keyword) => {
-    const wanted = keyword
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter(Boolean);
-    return wanted.length > 0 && wanted.every((word) => words.has(word));
+    const wanted = words(keyword);
+    return wanted.length > 0 && wanted.every((word) => slug.has(word));
   });
 }
 
-/** One pack board read as a posting feed: its postings carry `pack-board:<pack>` as their source. */
+/** One pack board read as a posting feed: its postings carry `pack-board:<pack>:<board>` as their
+ *  source. */
 export class PackBoardFeed implements PostingFeed {
   readonly source: string;
   /** The board's job directory, left out of the words a role is matched against. */
@@ -90,7 +92,7 @@ export class PackBoardFeed implements PostingFeed {
     private readonly descriptionCache?: DescriptionCache,
     private readonly reader = new SitemapJobsConnector(),
   ) {
-    this.source = packBoardSource(packId);
+    this.source = packBoardSource(packId, board.name);
     this.prefix = new URL(board.url).pathname;
   }
 

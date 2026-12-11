@@ -121,7 +121,7 @@ Packs can also bring field-specific job boards that publish no feed or API, read
 site: robots.txt first, then the board's job sitemap, then the schema.org `JobPosting` data on each
 job page ([sitemap-jobs.md](sitemap-jobs.md)). They're listed in
 `src/discovery/sources/data/field-pack-boards.json` (pack id → boards). Each posting's source is
-`pack-board:<pack>`, and its company is the hiring employer the job page names.
+`pack-board:<pack>:<board>`, and its company is the hiring employer the job page names.
 
 - **Role pre-filter:** a board lists thousands of jobs, so only job URLs whose slug contains every
   word of one of the profile's role keywords are considered, before any job page is fetched. With
@@ -131,7 +131,8 @@ job page ([sitemap-jobs.md](sitemap-jobs.md)). They're listed in
   from the description cache until their `lastmod` changes.
 - **Expiry:** a role that drops out of the board's sitemap expires after it's missed on consecutive
   scans. The post-scan re-check doesn't fetch board job pages one by one. Pages left for later scans
-  aren't a warning; a sitemap that can't be read is, and holds the board's postings open meanwhile.
+  aren't a warning. A warning (a sitemap that can't be read, or no role keywords to search with)
+  holds that board's postings open for up to a week, as for any feed that fails.
 - **Local scans only:** boards are read for the user's areas on local and hybrid scans. The hosted
   scanner never reads them, so their listings aren't republished in the shared feed.
 
