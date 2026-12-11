@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.15.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.15.0...job-hunter-v0.15.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **feeds:** decode plain-text feed fields once and stop tag-stripping them ([#248](https://github.com/jdelgadoperez/job-hunter/issues/248)) ([deea293](https://github.com/jdelgadoperez/job-hunter/commit/deea29321ba8fa995ef12db4232e715e5c83398d))
+* **net:** destroy each request's pinned undici Agent once the hop is done ([#247](https://github.com/jdelgadoperez/job-hunter/issues/247)) ([5ba46e7](https://github.com/jdelgadoperez/job-hunter/commit/5ba46e73761343dfc69baab14c5c1d9962d9f9ce)), closes [#231](https://github.com/jdelgadoperez/job-hunter/issues/231)
+* **profile:** seed an empty skill dictionary on startup and warn on 0 skills ([#244](https://github.com/jdelgadoperez/job-hunter/issues/244)) ([d3b136f](https://github.com/jdelgadoperez/job-hunter/commit/d3b136fad4e08ab7c54316c57d334689cb8efd04))
+* **scanner:** don't log "schema up to date" after skipping the ledger read ([#249](https://github.com/jdelgadoperez/job-hunter/issues/249)) ([8fb534b](https://github.com/jdelgadoperez/job-hunter/commit/8fb534ba5df7c85c43d58a150ae1ca7e23164e57)), closes [#223](https://github.com/jdelgadoperez/job-hunter/issues/223)
+* **smoke:** pass settings to discover() in smoke:scan ([#250](https://github.com/jdelgadoperez/job-hunter/issues/250)) ([5c55d8d](https://github.com/jdelgadoperez/job-hunter/commit/5c55d8d1cea2bb7bd9154a1a51c8b8a5800a33de)), closes [#236](https://github.com/jdelgadoperez/job-hunter/issues/236)
+
 ## [0.15.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.14.0...job-hunter-v0.15.0) (2026-12-09)
 
 

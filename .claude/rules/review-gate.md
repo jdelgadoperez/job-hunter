@@ -25,7 +25,10 @@ statuses at all (project cloud threads get a 403), `--publish` posts the reviews
 open PR instead, and the `Review gate (comment)` workflow turns it into the statuses: open the draft PR first,
 then publish, then check the PR shows the three `review-gate/*` checks. The `Review gate` workflow
 (`.github/workflows/review-gate.yml`) carries the statuses to a new head when the PR's own diff is unchanged,
-such as "Update branch" merging in `main`, and marks them "not required" on PRs from other branches.
+such as "Update branch" merging in `main`, and marks them "not required" on PRs from other branches. It runs on
+`pull_request_target`, which GitHub blocks in public repositories unless an Actions policy allows it: if its runs
+end in `startup_failure`, the repository's Settings > Actions > Policies is missing that allowance (see the
+workflow's header). Tell the user; it's a settings change, not a code fix.
 
 `.claude/hooks/review-gate.sh` enforces this where repository hooks run (local sessions and single-repo cloud
 sessions). Project cloud threads don't run repository hooks, so there the merge check above is the only hard
