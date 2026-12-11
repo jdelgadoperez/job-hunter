@@ -256,6 +256,19 @@ describe("SitemapJobsConnector", () => {
       descriptionCache: cache,
     });
     expect(result.ok && result.postings).toEqual([]);
+
+    // A later scan that hits the page cap before reaching it doesn't bring the old copy back.
+    const newer = Array.from({ length: 50 }, (_, i) => ({ loc: `${ORIGIN}/careers/new-${i}` }));
+    for (const { loc } of newer) routes[loc] = ok(jobPage(`New ${loc.split("-").at(-1)}`));
+    routes[`${ORIGIN}/sitemap.xml`] = ok(
+      urlset([...newer, { loc: `${ORIGIN}/careers/1`, lastmod: "2026-12-09" }]),
+    );
+    const later = await connector().instance.fetchPostings(page(), new SiteFetcher(routes), {
+      now,
+      descriptionCache: cache,
+    });
+    expect(later.ok && later.partial).toBe("1 job pages left for later scans");
+    expect(later.ok && later.postings.map((p) => p.title)).not.toContain("One");
   });
 
   it("leaves out closed and removed jobs", async () => {

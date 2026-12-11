@@ -297,8 +297,6 @@ export class SitemapJobsConnector {
     }
     const plan = planDetailFetches(candidates, cached, fetchedAt);
     const pages = new Map<string, CachedPage>();
-    /** Job pages that answered 404/410 this scan: removed, so their cached copy mustn't stand in. */
-    const gone = new Set<string>();
     for (const { job } of plan.reuse) {
       const decoded = decodeCachedPage(cached.get(job.url)?.description ?? "");
       if (decoded) pages.set(job.url, decoded);
@@ -326,15 +324,13 @@ export class SitemapJobsConnector {
         continue;
       }
       fetched += 1;
-      if (got.kind === "gone") {
-        gone.add(job.url);
-        continue;
-      }
       if (got.kind === "failed") continue;
-      const data = readJobPostingPage(got.body);
+      // A removed page (404/410) is cached as "no posting", so its old copy never stands in for it,
+      // this scan or a later one that stops before refetching it.
+      const data = got.kind === "ok" ? readJobPostingPage(got.body) : undefined;
       const entry: CachedPage = data ?? { none: true };
       if (data) found += 1;
-      else barren += 1;
+      else if (got.kind === "ok") barren += 1;
       pages.set(job.url, entry);
       fresh.push({
         url: job.url,
@@ -345,7 +341,7 @@ export class SitemapJobsConnector {
     }
     // Jobs left unfetched (request cap or block) keep their cached copy when they have one.
     for (const job of plan.fetch) {
-      if (pages.has(job.url) || gone.has(job.url)) continue;
+      if (pages.has(job.url)) continue;
       const decoded = decodeCachedPage(cached.get(job.url)?.description ?? "");
       if (decoded) pages.set(job.url, decoded);
     }
