@@ -230,7 +230,7 @@ function ApplicationRow({ app }: { app: Application }) {
                   href={app.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-muted hover:text-fg hover:underline"
+                  className="text-muted underline hover:text-fg"
                 >
                   posting
                 </a>
@@ -329,14 +329,15 @@ export function Applications() {
             >
               All
             </Button>
-            {APPLICATION_STATUSES.filter((s) => counts[s]).map((s) => (
+            {/* The selected status stays visible at 0, so its filter can always be turned off. */}
+            {APPLICATION_STATUSES.filter((s) => counts[s] || status === s).map((s) => (
               <Button
                 key={s}
                 variant="toggle"
                 pressed={status === s}
                 onClick={() => setStatus(status === s ? undefined : s)}
               >
-                {statusLabel(s)} · {counts[s]}
+                {statusLabel(s)} · {counts[s] ?? 0}
               </Button>
             ))}
           </fieldset>

@@ -151,8 +151,24 @@ describe("Matches search filter", () => {
     fireEvent.change(box, { target: { value: "Globex" } });
     fireEvent.keyDown(box, { key: "Enter" });
 
-    await waitFor(() => expect(screen.getByText(/Frontend Engineer/)).toBeInTheDocument());
-    expect(screen.queryByText(/Staff Platform Engineer/)).not.toBeInTheDocument();
+    // The previous list stays up until the narrowed one arrives, so wait for the narrowing.
+    await waitFor(() =>
+      expect(screen.queryByText(/Staff Platform Engineer/)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Frontend Engineer/)).toBeInTheDocument();
+  });
+
+  it("searches once typing pauses, without Enter", async () => {
+    mockSearchableMatches(seeds);
+    renderMatches();
+
+    const box = await screen.findByLabelText(/search matches/i);
+    await screen.findByText(/Staff Platform Engineer/);
+    fireEvent.change(box, { target: { value: "Globex" } });
+
+    await waitFor(() =>
+      expect(screen.queryByText(/Staff Platform Engineer/)).not.toBeInTheDocument(),
+    );
   });
 
   it("restores the full list when the search term is cleared", async () => {
@@ -199,28 +215,48 @@ describe("Matches company links", () => {
 });
 
 describe("Matches empty state", () => {
-  it("tells the user to loosen filters when the default score floor hides everything", async () => {
-    // Default mount has minScore=50, which counts as an active filter.
+  // Answers the latest-scan request with `latestScan` and everything else with an empty list.
+  function mockEmpty(latestScan: unknown) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () => Promise.resolve(url.includes("/api/scans/latest") ? latestScan : []),
+        }),
+      ),
+    );
+  }
+
+  it("points a user who has never scanned to their first scan", async () => {
+    mockEmpty(null);
+    renderMatches();
+
+    const link = await screen.findByRole("link", { name: /run your first scan/i });
+    expect(link).toHaveAttribute("href", "#home");
+  });
+
+  it("suggests a lower score when the default floor hides everything", async () => {
     mockMatches([]);
     renderMatches();
+
+    await waitFor(() =>
+      expect(screen.getByText(/no matches at the default minimum score/i)).toBeInTheDocument(),
+    );
+  });
+
+  it("tells the user to loosen filters when a filter hides everything", async () => {
+    mockMatches([]);
+    renderMatches();
+
+    fireEvent.click(await screen.findByLabelText(/remote only/i));
 
     await waitFor(() =>
       expect(
         screen.getByText(/lowering the minimum score or clearing filters/i),
       ).toBeInTheDocument(),
-    );
-  });
-
-  it("tells the user to run a scan when no filters are narrowing the result", async () => {
-    mockMatches([]);
-    renderMatches();
-
-    // Drop the score floor to 0 so no filter is active; the copy should switch to the scan hint.
-    const slider = await screen.findByLabelText(/minimum score/i);
-    fireEvent.change(slider, { target: { value: "0" } });
-
-    await waitFor(() =>
-      expect(screen.getByText(/Run a scan from the Home tab/i)).toBeInTheDocument(),
     );
   });
 });
@@ -260,9 +296,7 @@ describe("Matches pagination", () => {
 
     await waitFor(() => expect(screen.getByText(/Posting Number 119/)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Showing/)).toHaveTextContent(
-      "Showing 120 matches at the current filters",
-    );
+    expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 120 matches");
   });
 
   it("does not show a Show more button when the result set fits in one page", async () => {
@@ -292,18 +326,15 @@ describe("Matches pagination", () => {
 });
 
 describe("Matches clear filters", () => {
-  it("hides the clear-filters control when no filter is active", async () => {
+  it("hides the clear-filters control while every filter is at its default", async () => {
     mockMatches([scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" })]);
     renderMatches();
 
     await screen.findByText(/Staff Platform Engineer/);
-    // Default mount has minScore=50, which counts as active, so drop it to 0 first.
-    const slider = screen.getByLabelText(/minimum score/i);
-    fireEvent.change(slider, { target: { value: "0" } });
+    expect(screen.queryByRole("button", { name: /clear filters/i })).not.toBeInTheDocument();
 
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /clear filters/i })).not.toBeInTheDocument(),
-    );
+    fireEvent.change(screen.getByLabelText(/minimum score/i), { target: { value: "0" } });
+    expect(await screen.findByRole("button", { name: /clear filters/i })).toBeInTheDocument();
   });
 
   it("resets search, score, and remote-only back to defaults in one click", async () => {
@@ -332,9 +363,8 @@ describe("Matches clear filters", () => {
     expect(screen.getByText(/Frontend Engineer/)).toBeInTheDocument();
     expect(box).toHaveValue("");
     expect(remoteOnly).not.toBeChecked();
-    // minScore reverts to its default (SCORE_THRESHOLDS.relevant), which still counts as an
-    // active filter by design, so the button itself remains visible after a clear.
-    expect(screen.getByRole("button", { name: /clear filters/i })).toBeInTheDocument();
+    // Everything is back at its default, so there's nothing left to clear.
+    expect(screen.queryByRole("button", { name: /clear filters/i })).not.toBeInTheDocument();
   });
 });
 
@@ -425,12 +455,10 @@ describe("Matches count header", () => {
     mockMatches(seeds.map(scored));
     renderMatches();
 
-    // Default mount keeps minScore=50, so the count is filter-scoped.
     await waitFor(() =>
-      expect(screen.getByText(/Showing/)).toHaveTextContent(
-        `Showing ${seeds.length} matches at the current filters`,
-      ),
+      expect(screen.getByText(/Showing/)).toHaveTextContent(`Showing ${seeds.length} matches`),
     );
+    expect(screen.getByText(/Showing/)).not.toHaveTextContent(/current filters/);
   });
 
   it("uses the singular noun for a single match", async () => {
@@ -445,7 +473,9 @@ describe("Matches count header", () => {
     mockMatches([]);
     renderMatches();
 
-    await waitFor(() => expect(screen.getByText(/clearing filters/i)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/no matches at the default minimum score/i)).toBeInTheDocument(),
+    );
     expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
   });
 });
@@ -481,11 +511,7 @@ describe("Matches country filter count", () => {
     mockCountryFilterableMatches([withCountry, unknownCountry]);
     renderMatches();
 
-    await waitFor(() =>
-      expect(screen.getByText(/Showing/)).toHaveTextContent(
-        "Showing 2 matches at the current filters",
-      ),
-    );
+    await waitFor(() => expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 2 matches"));
     expect(screen.queryByText(/unknown location/i)).not.toBeInTheDocument();
   });
 
@@ -561,5 +587,142 @@ describe("Matches licenses", () => {
     renderMatches();
     expect(await screen.findByText("Engineer")).toBeInTheDocument();
     expect(screen.queryByLabelText("Hide roles I'm not licensed for")).not.toBeInTheDocument();
+  });
+});
+
+describe("Matches clear filters — licenses", () => {
+  it("unticks the license filter too", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () =>
+            Promise.resolve(
+              url.startsWith("/api/profile")
+                ? {
+                    skills: [],
+                    roleKeywords: [],
+                    categories: [],
+                    credentials: [{ name: "License", jurisdictions: ["Ohio"] }],
+                  }
+                : [],
+            ),
+        }),
+      ),
+    );
+    renderMatches();
+
+    const box = await screen.findByLabelText("Hide roles I'm not licensed for");
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("button", { name: /clear filters/i }));
+    expect(box).not.toBeChecked();
+  });
+});
+
+describe("Matches cards", () => {
+  it("shows the company's display name and when the role was posted", async () => {
+    const seed = scored({ id: "a", title: "Engineer", company: "acme-corp" });
+    const postedAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    mockMatches([{ ...seed, posting: { ...seed.posting, postedAt } }]);
+    renderMatches();
+
+    await screen.findByText("Engineer");
+    expect(screen.getByText(/^Acme Corp/)).toBeInTheDocument();
+    expect(screen.queryByText(/acme-corp/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Posted 3 days ago/)).toHaveAttribute("datetime", postedAt);
+  });
+
+  it("leaves out the posted line when the board gave no date", async () => {
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+
+    await screen.findByText("Engineer");
+    expect(screen.queryByText(/Posted/)).not.toBeInTheDocument();
+  });
+
+  it("dims only the score and title of an expired card", async () => {
+    mockMatches([{ ...scored({ id: "a", title: "Stale Role", company: "Acme" }), expired: true }]);
+    renderMatches();
+
+    const title = await screen.findByText("Stale Role");
+    expect(title).toHaveClass("opacity-60");
+    expect(title.closest("li")).not.toHaveClass("opacity-60");
+  });
+
+  it("uses a different icon for Glassdoor than the Save star", async () => {
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+
+    const glassdoor = await screen.findByRole("link", { name: /glassdoor/i });
+    expect(glassdoor.querySelector("svg")).not.toHaveClass("lucide-star");
+  });
+});
+
+describe("Matches refresh errors", () => {
+  it("keeps the last results and offers a retry when a refresh fails", async () => {
+    let fail = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (fail && url.startsWith("/api/matches")) {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            statusText: "Server Error",
+            json: () => Promise.resolve({ error: "database is locked" }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          statusText: "OK",
+          json: () =>
+            Promise.resolve([
+              scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" }),
+            ]),
+        });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <Matches />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText(/Staff Platform Engineer/);
+    // A refresh of the same list fails (e.g. after an action, while the server is down).
+    fail = true;
+    await client.refetchQueries({ queryKey: ["matches"] });
+
+    expect(await screen.findByText(/couldn't refresh matches/i)).toBeInTheDocument();
+    expect(screen.getByText(/Staff Platform Engineer/)).toBeInTheDocument();
+
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    await waitFor(() =>
+      expect(screen.queryByText(/couldn't refresh matches/i)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("shows the error with a retry when there's nothing to fall back on", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          statusText: "Server Error",
+          json: () => Promise.resolve({ error: "database is locked" }),
+        }),
+      ),
+    );
+    renderMatches();
+
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 });

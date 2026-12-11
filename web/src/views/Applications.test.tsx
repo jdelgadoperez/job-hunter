@@ -77,6 +77,26 @@ describe("Applications view", () => {
     expect(calls.some((c) => c.url === "/api/applications?status=interviewed")).toBe(true);
   });
 
+  it("keeps the selected status visible after its count drops to 0", async () => {
+    let stats: unknown = STATS;
+    mockFetch((url) => {
+      if (url.includes("/stats")) return stats;
+      return url.includes("status=interviewed") ? [] : [app()];
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(createElement(QueryClientProvider, { client: qc }, createElement(Applications)));
+    await userEvent.click(await screen.findByRole("button", { name: "Interviewed · 1" }));
+
+    // The one interviewed application moves to another status.
+    stats = { active: { applied: 1, withdrawn: 1 }, archived: {} };
+    await qc.invalidateQueries();
+
+    const selected = await screen.findByRole("button", { name: "Interviewed · 0" });
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(selected);
+    expect(await screen.findByText("Acme — Staff Engineer")).toBeInTheDocument();
+  });
+
   it("shows an empty state", async () => {
     mockFetch((url) => (url.includes("/stats") ? { active: {}, archived: {} } : []));
     renderView();

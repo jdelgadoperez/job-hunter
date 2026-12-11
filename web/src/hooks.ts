@@ -32,6 +32,9 @@ export function useMatches(minScore: number, filters: MatchFilters = {}) {
       },
     ],
     queryFn: () => api.getMatches(minScore, filters),
+    // A filter change keeps showing the current list until the new one arrives, instead of
+    // blanking it to "Loading…" on every change.
+    placeholderData: keepPreviousData,
   });
 }
 
