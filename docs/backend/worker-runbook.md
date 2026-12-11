@@ -50,11 +50,14 @@ ordered SQL files that are the **single source of truth**.
   applies migrations without a crawl: an immediate apply on merge to `main`, and **Actions → migrate →
   Run workflow** on demand. It runs `npm run migrate` (`src/backend/migrate-main.ts`), the same runner
   the worker uses on startup, with the same **`DATABASE_URL`** secret. It never runs on pull requests,
-  so PR code never sees that secret; its job uses the `production` environment, so the secret can live
-  there (Settings → Environments → `production`, deployment branches limited to `main`). It's purely a
-  convenience: the worker still handles everything on its next run.
+  so PR code never sees that secret. Its job and `scan-worker`'s both use the `production` environment,
+  so the secret can move there: create it under Settings → Environments → `production`, limit its
+  deployment branches to `main`, then delete the repo-level `DATABASE_URL`. It's purely a convenience:
+  the worker still handles everything on its next run.
 - **PR check.** CI's `migrations` job applies every migration to a local Supabase Postgres
-  (`supabase db start`), twice, on every PR, so a broken or non-idempotent migration fails before merge.
+  (`supabase db start`, started without them) with the worker's runner, then runs it again, on every
+  PR: the first run must apply them all and the second none, so a broken migration or ledger bug fails
+  before merge.
 
 **Authoring a migration:** `supabase migration new <name>` → edit the generated
 `supabase/migrations/<timestamp>_<name>.sql` → open a PR. It applies on the next worker run after merge

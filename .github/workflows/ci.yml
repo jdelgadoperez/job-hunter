@@ -94,23 +94,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: latest
+          version: 3.6.0
       # Postgres with Supabase's roles and auth schema, which the migrations' policies rely on.
-      - name: Start the local database
-        run: supabase db start
+      # `db start` would apply supabase/migrations/ itself, so start it without them and create only
+      # the empty ledger: the worker's own runner below must be what applies them.
+      - name: Start the local database (no migrations applied)
+        run: |
+          mv supabase/migrations "$RUNNER_TEMP/migrations"
+          supabase db start
+          mv "$RUNNER_TEMP/migrations" supabase/migrations
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+            CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+            CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations
+              (version text PRIMARY KEY, statements text[], name text);"
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Apply every migration with the worker's own runner, then again: the second run must be a
-      # no-op, which proves the ledger skips applied versions.
+      # Apply every migration with the worker's own runner, then again: the first run must apply all
+      # of them and the second none, which proves the ledger records and skips applied versions.
       - name: Apply migrations twice
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: |
-          npm run migrate
-          npm run migrate
+          set -euo pipefail
+          expected=$(ls supabase/migrations/*.sql | wc -l)
+          npm run migrate | tee first.log
+          grep -q "applied ${expected} migration(s)" first.log
+          npm run migrate | tee second.log
+          grep -q "schema up to date" second.log
 
   check:
     needs: [static, test, web, migrations]

@@ -39,8 +39,8 @@ npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 
 CI (`.github/workflows/ci.yml`) runs four jobs in parallel: lint + typecheck + typecheck:web +
 typecheck:scripts + the review-gate script's shell test; test:coverage (unit + integration in one run,
-with the gate); test:web + build:web; and the Supabase migrations applied (twice) to a local
-`supabase db start` database. A `check`
+with the gate); test:web + build:web; and the Supabase migrations applied by the worker's runner to a
+local `supabase db start` database (all on the first run, none on the second). A `check`
 job gathers them into the single status the `main` ruleset requires. The ruleset also requires
 three `review-gate/*` statuses (code review, staff-eng pre-flight, security review) on the head of a
 `claude/*` PR, posted by `.claude/hooks/record-review.sh` (directly, or through a PR comment that
