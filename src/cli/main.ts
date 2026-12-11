@@ -33,7 +33,7 @@ import { resumeAiClientFor } from "@app/profile/resume-profile";
 import { checkNodeVersion } from "@app/runtime/node-version";
 import { ensureDataDir, resolveDbPath, resolveDocsDir } from "@app/runtime/paths";
 import { startScanLog } from "@app/runtime/scan-log";
-import { topUpSkillDictionary } from "@app/runtime/setup-config";
+import { ensureSkillDictionary } from "@app/runtime/setup-config";
 import { getVersion } from "@app/runtime/version";
 import { startServer } from "@app/server/serve";
 import { Repository } from "@app/storage/repository";
@@ -345,7 +345,7 @@ export async function main(): Promise<void> {
 
   ensureDataDir();
   const repo = new Repository(resolveDbPath(), { docsDir: resolveDocsDir() });
-  topUpSkillDictionary(repo);
+  ensureSkillDictionary(repo);
   try {
     switch (command.kind) {
       case "track-add":

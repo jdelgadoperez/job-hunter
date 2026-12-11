@@ -38,6 +38,12 @@ async function main(): Promise<void> {
       migrations: pending,
       log: (message) => console.log(message.replace("[scanner]", "[migrate]")),
     });
+    if (applied === null) {
+      // The ledger read just succeeded above, so this is a lost connection or a permissions change
+      // mid-run; the reason is already logged.
+      process.exitCode = 1;
+      return;
+    }
     console.log(`[migrate] applied ${applied.length} migration(s).`);
   } catch (error) {
     console.error(`[migrate] failed: ${errorMessage(error)}`);

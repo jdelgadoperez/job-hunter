@@ -18,6 +18,7 @@ import { resolveShareUrl } from "../src/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "../src/discovery/sources/airtable-playwright";
 import type { Warning } from "../src/domain/types";
 import { resolveScorer } from "../src/matching/resolve-scorer";
+import { settingsWithEnvKey } from "../src/matching/resolve-settings";
 import { HttpFetcher } from "../src/net/fetcher";
 import { PlaywrightRenderer } from "../src/net/playwright-renderer";
 import { buildProfile } from "../src/profile/build-profile";
@@ -53,6 +54,8 @@ async function main(): Promise<void> {
       sharedViewReader: new PlaywrightSharedViewReader(),
       shareUrl,
       trackedCompanies: repo.listTrackedCompanies(),
+      // Key-gated lead sources (field-pack employers, The Muse) read settings, as in a real scan.
+      settings: settingsWithEnvKey(repo),
     });
 
     const scored = [];
