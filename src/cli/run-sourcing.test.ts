@@ -662,7 +662,7 @@ describe("runSourcing — expiry", () => {
     const other = "https://boards.greenhouse.io/other";
     const otherApi = "https://boards-api.greenhouse.io/v1/boards/other/jobs?content=true";
     const openUrl = "https://boards.greenhouse.io/other/jobs/2";
-    const open = stored(makePostingId({ company: "other", title: "Engineer", url: openUrl }), {
+    const open = stored(makePostingId({ source: "greenhouse", title: "Engineer", url: openUrl }), {
       company: "other",
       title: "Engineer",
       url: openUrl,

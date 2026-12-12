@@ -52,7 +52,7 @@ describe("BambooHrConnector", () => {
     expect(first?.location).toContain(firstJob.atsLocation.city);
     expect(first?.id).toBe(
       makePostingId({
-        company: SLUG,
+        source: "bamboohr",
         title: firstJob.jobOpeningName,
         url: opening.jobOpeningShareUrl,
       }),

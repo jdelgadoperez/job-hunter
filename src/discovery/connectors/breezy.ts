@@ -42,7 +42,7 @@ export class BreezyConnector implements AtsConnector {
         limit(async () => {
           const description = await this.fetchDescription(ref, fetcher);
           return {
-            id: makePostingId({ company: slug, title: ref.title, url: ref.url }),
+            id: makePostingId({ source: this.source, title: ref.title, url: ref.url }),
             company: slug,
             title: ref.title,
             url: ref.url,

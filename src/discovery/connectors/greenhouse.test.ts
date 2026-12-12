@@ -31,7 +31,7 @@ describe("GreenhouseConnector", () => {
     expect(first?.location).toBe("Remote - US");
     expect(first?.description).toContain("TypeScript");
     expect(first?.id).toBe(
-      makePostingId({ company: "acme", title: first?.title ?? "", url: first?.url ?? "" }),
+      makePostingId({ source: "greenhouse", title: first?.title ?? "", url: first?.url ?? "" }),
     );
     expect(first?.fetchedAt).toBeInstanceOf(Date);
     // Greenhouse has no structured remote field — remote must always be undefined.

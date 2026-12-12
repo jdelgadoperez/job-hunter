@@ -920,7 +920,7 @@ describe("runScan + listMatches", () => {
     // here) is still present and unexpired — `listLivePostingsNotSeen` excludes expired rows and this
     // scan never marked Fresh Co "seen", so the posting only survives if it was left alone.
     const freshPostingId = makePostingId({
-      company: "fresh",
+      source: "greenhouse",
       title: "Engineer",
       url: "https://boards.greenhouse.io/fresh/jobs/1",
     });

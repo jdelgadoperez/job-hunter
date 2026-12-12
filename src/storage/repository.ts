@@ -13,7 +13,12 @@ import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
 import { parseCountry } from "@app/matching/location-filter";
 import { resolvePostingRemote } from "@app/matching/remote-filter";
 import Database from "better-sqlite3";
+import { planRekey, type RekeyPlan, type RekeyRow } from "./rekey-plan";
 import { INDEXES, SCHEMA } from "./schema";
+
+/** Bump with `makePostingId`'s key so existing databases are moved onto the new ids once. */
+const POSTING_ID_VERSION_KEY = "postingIdVersion";
+const POSTING_ID_VERSION = "2";
 
 /** A company referenced by its careers-page URL (the directory snapshot + diff unit). */
 export type CompanyRef = { careersUrl: string; name?: string };
@@ -261,6 +266,86 @@ export class Repository {
     // Create indexes now that every referenced column is guaranteed to exist (above + base schema)
     // and the companies.id backfill above has populated ids.
     this.db.exec(INDEXES);
+    this.rekeyPostings();
+  }
+
+  /**
+   * Move stored postings onto the current `makePostingId` (once per id version, recorded in the
+   * `postingIdVersion` setting). Each job's kept row takes its new id along with its score,
+   * saved/applied state and application. A duplicate row of the same job keeps its old id and is
+   * marked expired, and hands its score, state and application to the kept row where that row has
+   * none (a Claude score replaces a keyword one; an application, with its "applied" mark, replaces
+   * a plain save). No posting is deleted, and a duplicate keeps whatever wasn't moved.
+   */
+  private rekeyPostings(): void {
+    if (this.getSetting(POSTING_ID_VERSION_KEY) === POSTING_ID_VERSION) return;
+    const rows = (
+      this.db
+        .prepare(
+          `SELECT id, url, title, source, expired_at AS expiredAt, fetched_at AS fetchedAt
+           FROM postings`,
+        )
+        .all() as RekeyRow[]
+    ).map((row) => ({ ...row, expiredAt: row.expiredAt ?? null }));
+    const plan = planRekey(rows);
+
+    const now = new Date().toISOString();
+
+    // Ids are renamed in the referencing tables in the same transaction, so the foreign keys hold
+    // again by the end; SQLite only allows switching the check off outside a transaction.
+    this.db.pragma("foreign_keys = OFF");
+    try {
+      this.applyRekey(plan, now);
+    } finally {
+      this.db.pragma("foreign_keys = ON");
+    }
+  }
+
+  private applyRekey(plan: RekeyPlan, now: string): void {
+    const renamePosting = this.db.prepare("UPDATE postings SET id = ? WHERE id = ?");
+    const moveMatch = this.db.prepare(
+      "UPDATE match_results SET posting_id = ? WHERE posting_id = ?",
+    );
+    const moveAction = this.db.prepare(
+      "UPDATE user_actions SET posting_id = ? WHERE posting_id = ?",
+    );
+    const moveApplication = this.db.prepare(
+      "UPDATE applications SET posting_id = ? WHERE posting_id = ?",
+    );
+    const expire = this.db.prepare(
+      "UPDATE postings SET expired_at = COALESCE(expired_at, ?) WHERE id = ?",
+    );
+    const scorerOf = this.db.prepare("SELECT scorer FROM match_results WHERE posting_id = ?");
+    const dropMatch = this.db.prepare("DELETE FROM match_results WHERE posting_id = ?");
+    const hasAction = this.db.prepare("SELECT 1 FROM user_actions WHERE posting_id = ?");
+    const dropAction = this.db.prepare("DELETE FROM user_actions WHERE posting_id = ?");
+    const hasApplication = this.db.prepare("SELECT 1 FROM applications WHERE posting_id = ?");
+    this.db.transaction(() => {
+      for (const { from, to } of plan.renames) {
+        renamePosting.run(to, from);
+        moveMatch.run(to, from);
+        moveAction.run(to, from);
+        moveApplication.run(to, from);
+      }
+      for (const { id, keptId } of plan.duplicates) {
+        expire.run(now, id);
+        const kept = scorerOf.get(keptId) as { scorer: string | null } | undefined;
+        const duplicate = scorerOf.get(id) as { scorer: string | null } | undefined;
+        if (duplicate && (!kept || (duplicate.scorer === "llm" && kept.scorer !== "llm"))) {
+          dropMatch.run(keptId);
+          moveMatch.run(keptId, id);
+        }
+        // An application and its "applied" mark travel together, and win over a plain save.
+        if (hasApplication.get(id) && !hasApplication.get(keptId)) {
+          dropAction.run(keptId);
+          moveAction.run(keptId, id);
+          moveApplication.run(keptId, id);
+        } else if (!hasAction.get(keptId)) {
+          moveAction.run(keptId, id);
+        }
+      }
+      this.setSetting(POSTING_ID_VERSION_KEY, POSTING_ID_VERSION);
+    })();
   }
 
   /**

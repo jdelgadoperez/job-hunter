@@ -84,7 +84,7 @@ export class UkgConnector implements AtsConnector {
           opportunity.Locations?.[0]?.Address?.City ??
           undefined;
         postings.push({
-          id: makePostingId({ company: board.tenant, title: opportunity.Title, url }),
+          id: makePostingId({ source: this.source, title: opportunity.Title, url }),
           company: board.tenant,
           title: opportunity.Title,
           url,

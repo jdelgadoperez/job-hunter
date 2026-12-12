@@ -63,7 +63,7 @@ describe("UkgConnector", () => {
     expect(first?.description).toBe(firstOpp.BriefDescription.trim());
     expect(first?.location).toBe(firstOpp.Locations[0]?.LocalizedDescription);
     expect(first?.id).toBe(
-      makePostingId({ company: TENANT, title: firstOpp.Title, url: expectedUrl }),
+      makePostingId({ source: "ukg", title: firstOpp.Title, url: expectedUrl }),
     );
   });
 

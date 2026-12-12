@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeCompanyId } from "@app/discovery/company-id";
+import { makePostingId } from "@app/discovery/posting-id";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -741,9 +742,15 @@ describe("remote and country persistence", () => {
 
       // The pre-existing row has NULL remote and no location. resolvePostingRemote treats blank
       // location as remote, so the resolved wire value is true (not undefined).
-      repo.saveMatchResult("old-1", { score: 80, matchedSkills: [], missingSkills: [] });
+      // migrate() also moved the row onto its current posting id.
+      const old1Id = makePostingId({
+        source: "greenhouse",
+        title: "Old Job",
+        url: "https://old.co/1",
+      });
+      repo.saveMatchResult(old1Id, { score: 80, matchedSkills: [], missingSkills: [] });
       const afterMigrate = repo.listScoredPostings();
-      const old1 = afterMigrate.find((s) => s.posting.id === "old-1");
+      const old1 = afterMigrate.find((s) => s.posting.id === old1Id);
       expect(old1?.posting.remote).toBe(true);
       expect(old1?.posting.country).toBeUndefined();
 
@@ -792,13 +799,14 @@ describe("country backfill on migrate", () => {
       const check = new Database(dbPath);
       const country = (id: string) =>
         (
-          check.prepare("SELECT country FROM postings WHERE id = ?").get(id) as {
+          check.prepare("SELECT country FROM postings WHERE url = ?").get(id) as {
             country: string | null;
           }
         ).country;
-      expect(country("p-tx")).toBe("US");
-      expect(country("p-sf")).toBeNull();
-      expect(country("p-empty")).toBeNull();
+      // Looked up by URL: opening the database also moves rows onto the current posting ids.
+      expect(country("https://a/1")).toBe("US");
+      expect(country("https://a/2")).toBeNull();
+      expect(country("https://a/3")).toBeNull();
       check.close();
 
       // Idempotent: a second migrate() (via re-open) leaves the same values.
@@ -806,7 +814,7 @@ describe("country backfill on migrate", () => {
       const check2 = new Database(dbPath);
       expect(
         (
-          check2.prepare("SELECT country FROM postings WHERE id = ?").get("p-tx") as {
+          check2.prepare("SELECT country FROM postings WHERE url = ?").get("https://a/1") as {
             country: string | null;
           }
         ).country,
@@ -1370,5 +1378,83 @@ describe("description cache", () => {
 
     const got = repo.getDescriptions(["https://wd.example/old", "https://wd.example/recent"]);
     expect([...got.keys()]).toEqual(["https://wd.example/recent"]);
+  });
+});
+
+describe("moving postings onto the current ids", () => {
+  it("renames each job's row, merges duplicates, and carries scores, actions and applications", () => {
+    const dir = mkdtempSync(join(tmpdir(), "jobhunter-rekey-"));
+    const dbPath = join(dir, "rekey.db");
+    try {
+      const url = "https://boards.greenhouse.io/acme/jobs/1";
+      const before = new Repository(dbPath);
+      // Two rows for one job, from before and after a title edit, under the old ids.
+      before.savePosting({ ...posting, id: "old-title", title: "Engineer", url });
+      before.savePosting({
+        ...posting,
+        id: "new-title",
+        title: "Senior Engineer",
+        url: `${url}?gh_src=feed`,
+        fetchedAt: new Date("2026-06-20T00:00:00Z"),
+      });
+      before.saveMatchResult(
+        "old-title",
+        { score: 91, matchedSkills: [], missingSkills: [] },
+        "llm",
+      );
+      before.saveMatchResult("new-title", { score: 40, matchedSkills: [], missingSkills: [] });
+      before.setUserAction("old-title", "applied");
+      // And a job that only needs its id changed.
+      before.savePosting({ ...posting, id: "lone", url: "https://jobs.lever.co/acme/2" });
+      before.setUserAction("lone", "saved");
+      before.setSetting("postingIdVersion", "1");
+      before.close();
+
+      const repo = new Repository(dbPath);
+      const keptId = makePostingId({ source: "greenhouse", title: "", url });
+      const loneId = makePostingId({
+        source: "greenhouse",
+        title: "",
+        url: "https://jobs.lever.co/acme/2",
+      });
+      const raw = new Database(dbPath, { readonly: true });
+      const rows = raw.prepare("SELECT id, title, expired_at FROM postings ORDER BY id").all();
+      // The newer row is kept under the new id; the older one stays, expired, under its old id.
+      expect(rows).toEqual(
+        [
+          { id: keptId, title: "Senior Engineer", expired_at: null },
+          { id: "old-title", title: "Engineer", expired_at: expect.any(String) },
+          { id: loneId, title: "Engineer", expired_at: null },
+        ].sort((a, b) => (a.id < b.id ? -1 : 1)),
+      );
+      // The Claude score, the applied mark and the application moved to the kept row.
+      expect(raw.prepare("SELECT posting_id, score, scorer FROM match_results").all()).toEqual([
+        { posting_id: keptId, score: 91, scorer: "llm" },
+      ]);
+      expect(
+        raw.prepare("SELECT posting_id, action FROM user_actions ORDER BY posting_id").all(),
+      ).toEqual(
+        [
+          { posting_id: keptId, action: "applied" },
+          { posting_id: loneId, action: "saved" },
+        ].sort((a, b) => (a.posting_id < b.posting_id ? -1 : 1)),
+      );
+      expect(raw.prepare("SELECT posting_id FROM applications").all()).toEqual([
+        { posting_id: keptId },
+      ]);
+      expect(raw.pragma("foreign_key_check")).toEqual([]);
+      raw.close();
+
+      // Done once: opening again changes nothing.
+      expect(repo.getSetting("postingIdVersion")).toBe("2");
+      repo.close();
+      const again = new Repository(dbPath);
+      expect(
+        again.listScoredPostings(0, { includeApplied: true }).map((s) => s.posting.id),
+      ).toContain(keptId);
+      again.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
