@@ -46,3 +46,12 @@ log_file() {
 node_bin() { command -v node; }
 
 serve_entry() { printf '%s' "$(repo_dir)/src/cli/main.ts"; }
+
+# The service is a launchd agent, so these scripts only work on macOS. Elsewhere (Linux), say so
+# before writing anything, instead of leaving a plist behind and failing on a missing launchctl.
+require_macos() {
+  if [ "$(uname -s)" != "Darwin" ]; then
+    echo "The background service needs macOS (launchd) or Windows. On this system, run the dashboard with: job-hunter serve" >&2
+    exit 1
+  fi
+}

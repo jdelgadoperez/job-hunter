@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck source=scripts/service/common.sh
 . "scripts/service/common.sh"
+require_macos
 
 require_node
 
