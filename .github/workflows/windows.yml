@@ -1,0 +1,155 @@
+name: Windows install
+
+# Installs job-hunter on a clean Windows runner exactly the way INSTALL.md tells a Windows user to
+# (Windows PowerShell 5.1, `-ExecutionPolicy Bypass`), then uses the app: the `job-hunter` command
+# shim from another folder, the background service, the API and the dashboard in a real browser.
+# It runs on x64 and on ARM64 (Snapdragon laptops, or Windows in a VM on Apple Silicon).
+#
+# What it can't cover: the runners are Windows Server, not Windows 11; Node comes from setup-node,
+# so the installer's winget path is skipped; and there's no SmartScreen, "downloaded from the
+# internet" blocking or real logon. A one-time check in a Windows 11 VM covers those.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      live-scan:
+        description: Also run one full live scan after install (reads the whole directory, slow)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  install:
+    name: Install + use (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    # A live scan has no time limit of its own; it only stops at the runner's 6-hour job maximum.
+    timeout-minutes: ${{ inputs.live-scan && 360 || 45 }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RESUME: ${{ github.workspace }}\src\profile\__fixtures__\resume.pdf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # The documented command, in Windows PowerShell 5.1 (`powershell`, not `pwsh`). Answer "n" to
+      # the two optional prompts in case the runner counts as interactive; the next steps run those
+      # scripts on their own. The installer doesn't fail on a failed npm step, so the step after this
+      # checks what it should have left behind.
+      - name: Install (as INSTALL.md documents)
+        run: |
+          "n`nn`n" | powershell -ExecutionPolicy Bypass -File .\install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 exited with $LASTEXITCODE" }
+
+      - name: Check what the installer left behind
+        run: |
+          node --input-type=commonjs -e "require('better-sqlite3')"
+          if ($LASTEXITCODE -ne 0) { throw "better-sqlite3 didn't load (no prebuilt binary for this platform?)" }
+          if (-not (Test-Path web\dist\index.html)) { throw "The dashboard wasn't built (web\dist\index.html missing)" }
+          $db = Join-Path $env:APPDATA "job-hunter\jobhunter.db"
+          if (-not (Test-Path $db)) { throw "No database at $db" }
+          Write-Host "better-sqlite3 loads, the dashboard is built, and the database is at $db"
+
+      - name: Add the job-hunter command
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\command-install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "command-install.ps1 exited with $LASTEXITCODE" }
+
+      # Like a user opening a new terminal: pick up the user PATH the shim was added to, and run the
+      # command from a folder outside the repo with a relative resume path that has a space in it.
+      - name: Use the job-hunter command from another folder
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:Path
+          $work = Join-Path $env:RUNNER_TEMP "somewhere else"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Copy-Item $env:RESUME (Join-Path $work "my resume.pdf")
+          Set-Location $work
+          function Invoke-JobHunter {
+            job-hunter @args
+            if ($LASTEXITCODE -ne 0) { throw "job-hunter $args exited with $LASTEXITCODE" }
+          }
+          Invoke-JobHunter --version
+          Invoke-JobHunter profile ".\my resume.pdf"
+          Invoke-JobHunter list
+
+      - name: Install and start the background service
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\service-install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "service-install.ps1 exited with $LASTEXITCODE" }
+
+      - name: Wait for the dashboard and check the API
+        run: |
+          $base = "http://localhost:48373"
+          $up = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            try { Invoke-RestMethod "$base/api/health" | Out-Null; $up = $true; break } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $up) {
+            powershell -ExecutionPolicy Bypass -File .\service-status.ps1
+            throw "The dashboard never answered on $base"
+          }
+          powershell -ExecutionPolicy Bypass -File .\service-status.ps1
+          $savedProfile = Invoke-RestMethod "$base/api/profile"
+          if (-not $savedProfile) { throw "/api/profile is empty; the profile step should have saved one" }
+          Invoke-RestMethod "$base/api/matches" | Out-Null
+          Invoke-RestMethod "$base/api/settings" | Out-Null
+          $html = (Invoke-WebRequest "$base/" -UseBasicParsing).Content
+          if ($html -notmatch '<div id="root"') { throw "/ didn't serve the dashboard" }
+          Write-Host "Dashboard and API answer on $base"
+
+      - name: Load the dashboard in a browser
+        run: |
+          node .github/scripts/windows-dashboard-check.mjs
+          if ($LASTEXITCODE -ne 0) { throw "The dashboard failed to load cleanly" }
+
+      - name: Run one live scan
+        if: inputs.live-scan
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + $env:Path
+          job-hunter scan
+          if ($LASTEXITCODE -ne 0) { throw "job-hunter scan exited with $LASTEXITCODE" }
+          job-hunter list
+
+      - name: Stop and remove the service
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\service-stop.ps1
+          if ($LASTEXITCODE -ne 0) { throw "service-stop.ps1 exited with $LASTEXITCODE" }
+          Start-Sleep -Seconds 5
+          if (Get-NetTCPConnection -LocalPort 48373 -State Listen -ErrorAction SilentlyContinue) {
+            throw "Still listening on 48373 after service-stop.ps1"
+          }
+          powershell -ExecutionPolicy Bypass -File .\service-uninstall.ps1
+          if ($LASTEXITCODE -ne 0) { throw "service-uninstall.ps1 exited with $LASTEXITCODE" }
+          if (Get-ScheduledTask -TaskName JobHunterDashboard -ErrorAction SilentlyContinue) {
+            throw "The scheduled task is still registered after service-uninstall.ps1"
+          }
+
+      - name: Remove the job-hunter command
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\command-uninstall.ps1
+          if ($LASTEXITCODE -ne 0) { throw "command-uninstall.ps1 exited with $LASTEXITCODE" }
+          if (Test-Path (Join-Path $env:USERPROFILE ".local\bin\job-hunter.cmd")) {
+            throw "The command shim is still there after command-uninstall.ps1"
+          }
+
+      - name: Dashboard log
+        if: always()
+        run: |
+          $log = Join-Path $env:APPDATA "job-hunter\logs\dashboard.log"
+          if (Test-Path $log) { Get-Content $log -Tail 100 } else { Write-Host "No dashboard log at $log" }
