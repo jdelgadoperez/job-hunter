@@ -38,11 +38,14 @@ export function canonicalJobUrl(url: string): string | undefined {
   if (host.endsWith(".myworkdayjobs.com") || host.endsWith(".myworkdaysite.com")) {
     // /{lang?}/{site…}/job/{location}/{Title-Slug}_{REQ-ID}: keep the site and the requisition id
     // (which always has a digit, unlike a title that merely contains an underscore).
+    // Workday paths are case-insensitive, and the site's spelling comes from whichever careers URL
+    // was tracked, so the result is lower-cased.
     const match = /^(?:\/[a-z]{2}-[a-z]{2})?(\/.+?)\/job\/.*_([^/_]*\d[^/_]*)$/i.exec(path);
-    if (match) path = `${match[1]}/job/${match[2]}`;
+    if (match) path = `${match[1]}/job/${match[2]}`.toLowerCase();
   } else if (host === "jobs.smartrecruiters.com") {
-    // /{Company}/{numeric id}-{title-slug}: the slug changes with the title.
-    path = path.replace(/^(\/[^/]+\/\d+)-[^/]*$/, "$1");
+    // /{Company}/{numeric id}-{title-slug}: the slug changes with the title, and the company's
+    // spelling with the link it came from.
+    path = path.replace(/^(\/[^/]+\/\d+)-[^/]*$/, "$1").toLowerCase();
   } else if (host.endsWith(".breezy.hr")) {
     // /p/{hex id}-{title-slug}: the same.
     path = path.replace(/^\/p\/([0-9a-f]+)-[^/]*$/i, "/p/$1");
@@ -67,7 +70,7 @@ function canonicalTitle(title: string): string {
 
 /**
  * Stable identifier for a job posting: a hash of its canonical URL, plus its title for sources
- * whose URLs can be shared (`urlMayBeShared`) or a URL that isn't one (then the raw text is used). Leaving the title and company out everywhere else
+ * whose URLs can be shared (`urlMayBeShared`) or for a URL that isn't one (then the raw text). Leaving the title and company out everywhere else
  * means an edited title, a changed company spelling or a tracking parameter doesn't turn one job
  * into two postings (and leave its score and saved/applied state on the old one). The same inputs
  * give the same id in the local SQLite store and the hosted Postgres feed. The `v2` prefix keeps

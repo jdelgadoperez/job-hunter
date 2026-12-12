@@ -109,7 +109,8 @@ and RSS/Atom board feeds, and a link that isn't an http(s) URL: those also hash 
 case and spacing evened out).
 
 When the id scheme changes, opening the database moves stored postings onto the new ids once
-(`postingIdVersion` setting); the hosted scanner does the same at the start of each run. If two
+(`postingIdVersion` setting), after copying the database to `jobhunter.db.before-posting-ids-v2`
+next to it; the hosted scanner does the same at the start of each run. If two
 stored rows turn out to be the same job, the newer (or live) one is kept under the new id and
 takes over the other's Claude score, saved/applied state and application where it has none. The
 other row stays under its old id, marked expired. No posting is deleted.

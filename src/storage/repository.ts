@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { DocumentStore } from "@app/applications/documents";
 import { ApplicationStore } from "@app/applications/store";
 import { makeCompanyId } from "@app/discovery/company-id";
@@ -288,6 +289,7 @@ export class Repository {
         .all() as RekeyRow[]
     ).map((row) => ({ ...row, expiredAt: row.expiredAt ?? null }));
     const plan = planRekey(rows);
+    if (plan.renames.length + plan.duplicates.length > 0) this.backupBeforeRekey();
 
     const now = new Date().toISOString();
 
@@ -299,6 +301,18 @@ export class Repository {
     } finally {
       this.db.pragma("foreign_keys = ON");
     }
+  }
+
+  /**
+   * Copy an on-disk database to `<file>.before-posting-ids-v<N>` before its ids are rewritten, so
+   * a bad migration can be undone by hand. Skipped for in-memory databases and if the copy exists.
+   */
+  private backupBeforeRekey(): void {
+    const file = this.db.name;
+    if (!file || file === ":memory:") return;
+    const backup = `${file}.before-posting-ids-v${POSTING_ID_VERSION}`;
+    if (existsSync(backup)) return;
+    this.db.prepare("VACUUM INTO ?").run(backup);
   }
 
   private applyRekey(plan: RekeyPlan, now: string): void {

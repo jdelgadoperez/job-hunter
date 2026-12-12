@@ -1445,6 +1445,15 @@ describe("moving postings onto the current ids", () => {
       expect(raw.pragma("foreign_key_check")).toEqual([]);
       raw.close();
 
+      // The database was copied first, as it was before the move.
+      const backup = new Database(`${dbPath}.before-posting-ids-v2`, { readonly: true });
+      expect(backup.prepare("SELECT id FROM postings ORDER BY id").all()).toEqual([
+        { id: "lone" },
+        { id: "new-title" },
+        { id: "old-title" },
+      ]);
+      backup.close();
+
       // Done once: opening again changes nothing.
       expect(repo.getSetting("postingIdVersion")).toBe("2");
       repo.close();
