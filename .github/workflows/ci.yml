@@ -54,8 +54,12 @@ jobs:
       # Windows PowerShell 5.1 (what INSTALL.md runs) reads a .ps1 without a BOM as ANSI, so a UTF-8
       # character such as an em dash decodes into a curly quote that ends a string and breaks parsing.
       - name: PowerShell scripts are ASCII-only
+        # LC_ALL=C so a byte that isn't valid UTF-8 (a file saved as Windows-1252) is caught too.
+        # git grep exits 1 for no match; 0 (a match) or anything else (an error) fails the step.
         run: |
-          if git ls-files -z '*.ps1' | xargs -0 grep -nP '[^\x00-\x7F]'; then
+          status=0
+          LC_ALL=C git grep -naP '[^\x00-\x7F]' -- '*.ps1' || status=$?
+          if [ "$status" -ne 1 ]; then
             echo "::error::Use ASCII only in .ps1 files: Windows PowerShell 5.1 misreads UTF-8 without a BOM."
             exit 1
           fi
