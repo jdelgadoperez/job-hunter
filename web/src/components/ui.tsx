@@ -108,11 +108,11 @@ export function Button({
     variant === "primary"
       ? "bg-primary text-on-primary hover:bg-primary-hover"
       : variant === "secondary"
-        ? "border border-control bg-surface text-fg hover:border-faint hover:bg-raised"
+        ? "border border-control bg-surface text-fg hover:border-muted hover:bg-raised"
         : variant === "toggle"
           ? pressed
             ? "border border-accent/60 bg-accent-soft text-accent-ink"
-            : "border border-control bg-surface text-muted hover:border-faint hover:text-fg"
+            : "border border-control bg-surface text-muted hover:border-muted hover:text-fg"
           : "px-2.5 text-muted hover:bg-subtle hover:text-fg";
   const ariaPressed = variant === "toggle" ? pressed : undefined;
   return (
@@ -228,7 +228,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed border-control px-4 py-6 text-center text-sm text-muted">
+    <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted">
       {children}
     </p>
   );
