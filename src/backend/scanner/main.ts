@@ -91,6 +91,15 @@ async function main(): Promise<void> {
     for (const warning of outcome.warnings) {
       console.warn(`[scanner] ! [${warning.source}] ${warning.message}`);
     }
+    // A lead source that couldn't be read (the directory was down) leaves its companies uncrawled.
+    // Nothing of theirs expires, but the feed goes stale, so fail the run where someone will see it.
+    if (outcome.failedLeadSources.length > 0) {
+      console.error(
+        `[scanner] lead source(s) failed: ${outcome.failedLeadSources.join(", ")}; ` +
+          "their companies were not crawled this run.",
+      );
+      process.exitCode = 1;
+    }
     // Prune after the scan has persisted: a failure here must never cost the run its feed, so it
     // degrades to a warning (the next run retries).
     try {

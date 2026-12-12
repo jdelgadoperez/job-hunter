@@ -1,4 +1,4 @@
-import { FakeFetcher } from "@app/net/fetcher";
+import { FakeFetcher, type Fetcher, type FetchInit, type FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import { MemoryDescriptionCache } from "../description-cache";
 import { makePostingId } from "../posting-id";
@@ -99,6 +99,105 @@ describe("WorkdayConnector", () => {
       [API]: { statusCode: 500, finalUrl: API, bodyText: "" },
     });
     expect((await new WorkdayConnector().fetchPostings(CAREERS, fetcher)).ok).toBe(false);
+  });
+
+  describe("cut-short lists", () => {
+    // Serves `total` jobs, 20 per page, failing (503) from page `failFrom` on.
+    const pagedFetcher = (
+      total: number,
+      failFrom = Number.POSITIVE_INFINITY,
+      laterTotal?: number,
+    ): Fetcher => ({
+      async fetch(url: string, init?: FetchInit): Promise<FetchResponse> {
+        if (url !== API) return { statusCode: 404, finalUrl: url, bodyText: "" };
+        const { offset } = JSON.parse(init?.body ?? "{}") as { offset: number };
+        if (offset / 20 + 1 >= failFrom) return { statusCode: 503, finalUrl: url, bodyText: "" };
+        const count = Math.max(0, Math.min(20, total - offset));
+        const jobPostings = Array.from({ length: count }, (_, i) => ({
+          title: `Role ${offset + i}`,
+          externalPath: `/job/Remote/Role_${offset + i}`,
+        }));
+        // Workday reports the real total only on the first page; later pages can say 0.
+        const reported = offset > 0 && laterTotal !== undefined ? laterTotal : total;
+        const body = JSON.stringify({ total: reported, jobPostings });
+        return { statusCode: 200, finalUrl: url, bodyText: body };
+      },
+    });
+
+    it("reports a later page failing as a partial list", async () => {
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, pagedFetcher(60, 2));
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(20);
+      expect(result.partial).toMatch(/page 2 failed/);
+    });
+
+    it("reports a board bigger than the page cap as a partial list", async () => {
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, pagedFetcher(1_100));
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(1_000);
+      expect(result.partial).toMatch(/stopped after 50 pages/);
+    });
+
+    it("reads past a full page that reaches the total, for a job posted mid-read", async () => {
+      // The first page counted 40, but a job was posted since: 41 now, the last on page 3.
+      const grown: Fetcher = {
+        async fetch(url: string, init?: FetchInit): Promise<FetchResponse> {
+          const { offset } = JSON.parse(init?.body ?? "{}") as { offset: number };
+          if (url !== API) return { statusCode: 404, finalUrl: url, bodyText: "" };
+          const count = Math.max(0, Math.min(20, 41 - offset));
+          const jobPostings = Array.from({ length: count }, (_, i) => ({
+            title: `Role ${offset + i}`,
+            externalPath: `/job/Remote/Role_${offset + i}`,
+          }));
+          const body = JSON.stringify({ total: offset === 0 ? 40 : 0, jobPostings });
+          return { statusCode: 200, finalUrl: url, bodyText: body };
+        },
+      };
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, grown);
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(41);
+      expect(result.partial).toBeUndefined();
+    });
+
+    it("stops when a full page repeats jobs already read (a board that ignores the offset)", async () => {
+      let calls = 0;
+      const stuck: Fetcher = {
+        async fetch(url: string): Promise<FetchResponse> {
+          if (url !== API) return { statusCode: 404, finalUrl: url, bodyText: "" };
+          calls += 1;
+          const jobPostings = Array.from({ length: 20 }, (_, i) => ({
+            title: `Role ${i}`,
+            externalPath: `/job/Remote/Role_${i}`,
+          }));
+          return {
+            statusCode: 200,
+            finalUrl: url,
+            bodyText: JSON.stringify({ total: 60, jobPostings }),
+          };
+        },
+      };
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, stuck);
+      if (!result.ok) throw new Error(result.warning);
+      expect(calls).toBe(2);
+      expect(result.partial).toBe("listed 20 of 60");
+    });
+
+    it("keeps paging when later pages report a total of 0", async () => {
+      const result = await new WorkdayConnector().fetchPostings(
+        CAREERS,
+        pagedFetcher(65, Infinity, 0),
+      );
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(65);
+      expect(result.partial).toBeUndefined();
+    });
+
+    it("reads a whole board as complete", async () => {
+      const result = await new WorkdayConnector().fetchPostings(CAREERS, pagedFetcher(45));
+      if (!result.ok) throw new Error(result.warning);
+      expect(result.postings).toHaveLength(45);
+      expect(result.partial).toBeUndefined();
+    });
   });
 
   describe("description cache", () => {

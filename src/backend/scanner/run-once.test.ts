@@ -58,7 +58,6 @@ function fakeStore(): { store: ScanStore; saved: JobPosting[] } {
     listLivePostingsNotSeen: () => [],
     listFreshCompanyUrls: () => [],
     markPostingExpired: () => false,
-    expireStalePostings: () => 0,
     finishScan: () => {},
   };
   return { store, saved };

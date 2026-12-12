@@ -640,8 +640,7 @@ describe("runScan + listMatches", () => {
     expect(repo.listScoredPostings(0)).toHaveLength(1);
 
     // Scan 2: Acme drops from the directory (so it isn't scanned) and its board now lists nothing.
-    // The unseen posting is re-checked against its board, found gone, and expired immediately —
-    // before the two-consecutive-miss heuristic would have caught it.
+    // The unseen posting is re-checked against its board, found gone, and expired.
     const result = await runScan(deps([], { [ghUrl]: empty }), capture().log);
     expect(result.expired).toBe(1);
     expect(repo.listScoredPostings(0)).toHaveLength(0);
@@ -883,22 +882,14 @@ describe("runScan + listMatches", () => {
       onProgress: () => {},
     });
 
-    // Spy on the two ScanStore calls the incremental gate governs: which scope opens the scan, and
-    // whether stale-posting expiry runs (it must not under incremental).
+    // Spy on which scope opens the scan.
     const startScanKinds: (string | undefined)[] = [];
-    const expireCalls: number[] = [];
     const spyRepo = new Proxy(repo, {
       get(target, prop, receiver) {
         if (prop === "startScan") {
           return (kind?: string) => {
             startScanKinds.push(kind);
             return target.startScan(kind as never);
-          };
-        }
-        if (prop === "expireStalePostings") {
-          return (scanId: number, staleAfter?: number) => {
-            expireCalls.push(scanId);
-            return target.expireStalePostings(scanId, staleAfter);
           };
         }
         const value = Reflect.get(target, prop, receiver);
@@ -923,13 +914,11 @@ describe("runScan + listMatches", () => {
     const crawledUrls = result.companies.map((c) => c.careersUrl);
     expect(crawledUrls).not.toContain(freshUrl);
     expect(crawledUrls).toContain(staleUrl);
-    // (c) no expiry under incremental — skipped companies keep their postings
-    expect(expireCalls).toEqual([]);
+    // (c) skipped companies keep their postings: nothing expired
     expect(result.expired).toBe(0);
-    // (d) DB-outcome check: the mechanism assertions above prove expiry wasn't *called*; this proves
-    // Fresh Co's posting (saved by the earlier full scan, never re-crawled here) is actually still
-    // present and unexpired in the DB — `listLivePostingsNotSeen` excludes expired rows and this scan
-    // never marked Fresh Co "seen", so the posting only survives here if the invariant truly held.
+    // (d) DB-outcome check: Fresh Co's posting (saved by the earlier full scan, never re-crawled
+    // here) is still present and unexpired — `listLivePostingsNotSeen` excludes expired rows and this
+    // scan never marked Fresh Co "seen", so the posting only survives if it was left alone.
     const freshPostingId = makePostingId({
       company: "fresh",
       title: "Engineer",
@@ -1032,12 +1021,13 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
       .map((link) => `<item><title>Role ${link}</title><link>${link}</link></item>`)
       .join("")}</channel></rss>`;
 
-  /** Serves the feeds in `routes` (500 for a feed set to undefined). Anything else, i.e. the
-   *  liveness re-check of a posting's own URL, throws, so the re-check is inconclusive and only the
-   *  consecutive-miss clock can expire a posting. */
-  function feedFetcher(routes: Record<string, string | undefined>): Fetcher {
+  /** Serves the feeds in `routes` (500 for a feed set to undefined). A posting page listed in `gone`
+   *  answers 404, so its liveness re-check confirms it closed; any other page throws, so its
+   *  re-check is inconclusive and it stays open. */
+  function feedFetcher(routes: Record<string, string | undefined>, gone: string[]): Fetcher {
     return {
       async fetch(url: string): Promise<FetchResponse> {
+        if (gone.includes(url)) return { statusCode: 404, finalUrl: url, bodyText: "" };
         if (!(url in routes)) throw new Error("offline");
         const body = routes[url];
         return body === undefined
@@ -1047,8 +1037,12 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
     };
   }
 
-  async function scan(repo: Repository, routes: Record<string, string | undefined>) {
-    const fetcher = feedFetcher(routes);
+  async function scan(
+    repo: Repository,
+    routes: Record<string, string | undefined>,
+    gone: string[] = [],
+  ) {
+    const fetcher = feedFetcher(routes, gone);
     await runSourcing({
       repo,
       discoverDeps: { ...fakeDiscoverDeps(), fetcher },
@@ -1073,10 +1067,10 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
       [A]: rss("https://a.example.org/1", "https://a.example.org/2"),
       [B]: rss("https://b.example.net/1"),
     });
-    for (let i = 0; i < 3; i += 1) {
-      await scan(repo, { [A]: rss("https://a.example.org/1"), [B]: undefined });
-    }
-    // a/2 left feed A and expired on the usual misses; B's role is held through B's outage.
+    const gone = ["https://a.example.org/2", "https://b.example.net/1"];
+    await scan(repo, { [A]: rss("https://a.example.org/1"), [B]: undefined }, gone);
+    // a/2 left feed A and its page is gone, so it expired; B's role is held through B's outage
+    // (not even re-checked, though its page would 404 too).
     expect(openUrls(repo)).toEqual(["https://a.example.org/1", "https://b.example.net/1"]);
     repo.close();
   });
@@ -1089,9 +1083,8 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
       [q1]: rss("https://a.example.org/1", "https://a.example.org/2"),
       [q2]: rss("https://a.example.org/3"),
     });
-    for (let i = 0; i < 3; i += 1) {
-      await scan(repo, { [q1]: rss("https://a.example.org/1"), [q2]: undefined });
-    }
+    const gone = ["https://a.example.org/2", "https://a.example.org/3"];
+    await scan(repo, { [q1]: rss("https://a.example.org/1"), [q2]: undefined }, gone);
     expect(openUrls(repo)).toEqual(["https://a.example.org/1", "https://a.example.org/3"]);
     repo.close();
   });
@@ -1113,7 +1106,8 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
       newCompanies: [],
       removedCompanies: [],
     });
-    for (let i = 0; i < 3; i += 1) await scan(repo, { [B]: undefined });
+    for (let i = 0; i < 3; i += 1)
+      await scan(repo, { [B]: undefined }, ["https://b.example.net/1"]);
     expect(openUrls(repo)).toEqual(["https://b.example.net/1"]);
     repo.close();
   });
@@ -1125,14 +1119,15 @@ describe("runSourcing — a job-board feed that stays broken (#229)", () => {
     const repo = newRepo();
     await scan(repo, { [B]: rss("https://b.example.net/1") });
 
-    // Still inside the window: held.
+    const gone = ["https://b.example.net/1"];
+    // Still inside the window: held, not re-checked.
     vi.setSystemTime(new Date(start.getTime() + (FEED_OUTAGE_GRACE_DAYS - 1) * 86_400_000));
-    for (let i = 0; i < 3; i += 1) await scan(repo, { [B]: undefined });
+    await scan(repo, { [B]: undefined }, gone);
     expect(openUrls(repo)).toEqual(["https://b.example.net/1"]);
 
-    // Past it: the hold lapses and the usual misses expire it.
+    // Past it: the hold lapses, and the re-check finds the page gone.
     vi.setSystemTime(new Date(start.getTime() + (FEED_OUTAGE_GRACE_DAYS + 1) * 86_400_000));
-    for (let i = 0; i < 3; i += 1) await scan(repo, { [B]: undefined });
+    await scan(repo, { [B]: undefined }, gone);
     expect(openUrls(repo)).toEqual([]);
 
     // The feed comes back: its role is revived.

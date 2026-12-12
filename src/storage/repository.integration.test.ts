@@ -444,103 +444,32 @@ describe("incremental scans — posting expiry", () => {
     return id;
   }
 
-  it("expires a posting after it misses two consecutive scans, and revives it on return", () => {
+  it("expires a posting on request, and revives it when a later scan sees it again", () => {
     const repo = newRepo();
-    const s1 = repo.startScan();
-    seedScored(repo, "p1", s1);
+    seedScored(repo, "p1", repo.startScan());
 
-    // One missed scan: still listed.
-    expect(repo.expireStalePostings(finishedScan(repo))).toBe(0);
-    expect(repo.listScoredPostings(0)).toHaveLength(1);
-
-    // Second consecutive miss: expired and dropped from the default list.
-    const expired = repo.expireStalePostings(finishedScan(repo));
-    expect(expired).toBe(1);
+    expect(repo.markPostingExpired("p1")).toBe(true);
+    expect(repo.markPostingExpired("p1")).toBe(false); // idempotent
     expect(repo.listScoredPostings(0)).toHaveLength(0);
     expect(repo.listScoredPostings(0, { includeExpired: true })).toHaveLength(1);
 
-    // Seen again in a later scan: revived.
-    seedScored(repo, "p1", repo.startScan());
+    seedScored(repo, "p1", finishedScan(repo));
     expect(repo.listScoredPostings(0)).toHaveLength(1);
     repo.close();
   });
 
-  it("does NOT count an unfinished (crashed/killed) scan toward the staleness clock", () => {
-    const repo = newRepo();
-    seedScored(repo, "p1", repo.startScan());
-
-    // Two full scans elapse, but both crashed before finishScan (finished_at stays NULL). A
-    // consecutive-miss expiry must not fire on scans that never actually completed a crawl —
-    // otherwise a worker that OOMs or hits its hard job-timeout twice would expire live postings.
-    repo.startScan("full"); // unfinished
-    const secondUnfinished = repo.startScan("full"); // unfinished
-    expect(repo.expireStalePostings(secondUnfinished)).toBe(0);
-    expect(repo.listScoredPostings(0)).toHaveLength(1);
-
-    // Once two scans actually FINISH without re-seeing p1, it expires as expected.
-    finishedScan(repo);
-    expect(repo.expireStalePostings(finishedScan(repo))).toBe(1);
-    expect(repo.listScoredPostings(0)).toHaveLength(0);
-    repo.close();
-  });
-
-  it("never expires legacy postings saved without a scan id", () => {
-    const repo = newRepo();
-    repo.savePosting(postingWith("legacy")); // no scanId
-    repo.saveMatchResult("legacy", { score: 90, matchedSkills: [], missingSkills: [] });
-    expect(repo.expireStalePostings(99)).toBe(0);
-    expect(repo.listScoredPostings(0)).toHaveLength(1);
-    repo.close();
-  });
-
-  it("counts only full scans toward staleness, so retry scans never expire healthy postings", () => {
-    const repo = newRepo();
-    // Full scan #1: a healthy posting is seen.
-    const scan1 = repo.startScan("full");
-    repo.savePosting(postingWith("p1"), scan1);
-
-    // Two scoped retry scans happen (e.g. the user iterates on flaky companies).
-    finishedScan(repo, "retry");
-    finishedScan(repo, "retry");
-    // Even though the raw scanId gap is now >= 2, only 0 FULL scans have elapsed since scan1,
-    // so nothing is stale.
-    expect(repo.expireStalePostings(finishedScan(repo, "retry"))).toBe(0);
-
-    // A genuine second AND third full scan (that don't re-see p1) DO make it stale.
-    finishedScan(repo);
-    const laterFull = finishedScan(repo);
-    expect(repo.expireStalePostings(laterFull)).toBe(1);
-    repo.close();
-  });
-
-  it("markSourceSeen holds off expiry for one source's open postings only", () => {
+  it("lists live postings a scan didn't see, with their company id", () => {
     const repo = newRepo();
     const s1 = repo.startScan();
-    repo.savePosting({ ...postingWith("board"), source: "job-board-feed" }, s1);
-    repo.savePosting(postingWith("other"), s1);
-    repo.savePosting({ ...postingWith("legacy"), source: "job-board-feed" }); // no scan id
+    repo.savePosting({ ...postingWith("seen"), companyId: "c1" }, s1);
+    repo.savePosting({ ...postingWith("unseen"), companyId: "c2" }, s1);
+    repo.savePosting(postingWith("gone"), s1);
+    repo.markPostingExpired("gone");
+    const s2 = repo.startScan();
+    repo.savePosting({ ...postingWith("seen"), companyId: "c1" }, s2);
 
-    finishedScan(repo);
-    const s3 = finishedScan(repo);
-    expect(repo.markSourceSeen("job-board-feed", s3, new Date(0))).toBe(1);
-    expect(repo.expireStalePostings(s3)).toBe(1); // only "other"
-    expect(repo.listLivePostingsNotSeen(s3).map((p) => p.id)).toEqual(["legacy"]);
-    repo.close();
-  });
-
-  it("markSourceSeen skips postings last fetched before fetchedSince", () => {
-    const repo = newRepo();
-    const s1 = repo.startScan();
-    const at = (iso: string) => new Date(iso);
-    const board = { ...postingWith("x"), source: "job-board-feed:jobs.example.org" };
-    repo.savePosting({ ...board, id: "recent", fetchedAt: at("2026-06-10T12:00:00Z") }, s1);
-    repo.savePosting({ ...board, id: "edge", fetchedAt: at("2026-06-08T00:00:00Z") }, s1);
-    repo.savePosting({ ...board, id: "old", fetchedAt: at("2026-06-01T00:00:00Z") }, s1);
-
-    finishedScan(repo);
-    const s3 = finishedScan(repo);
-    expect(repo.markSourceSeen(board.source, s3, at("2026-06-08T00:00:00Z"))).toBe(2);
-    expect(repo.expireStalePostings(s3)).toBe(1); // only "old"
+    const notSeen = repo.listLivePostingsNotSeen(s2);
+    expect(notSeen.map((p) => [p.id, p.companyId])).toEqual([["unseen", "c2"]]);
     repo.close();
   });
 });
@@ -1043,23 +972,11 @@ describe("listScoredPostings — applied action", () => {
 
   it("onlyApplied still shows an applied posting after it expires (you applied to it)", () => {
     const repo = newRepo();
-    // Save under a scan, mark applied, then let it miss two consecutive FINISHED scans so it expires
-    // (only finished scans advance the staleness clock).
-    const finishScan = (): number => {
-      const id = repo.startScan();
-      repo.finishScan(id, {
-        postingsSeen: 0,
-        companiesSeen: 0,
-        newCompanies: [],
-        removedCompanies: [],
-      });
-      return id;
-    };
+    // Save under a scan, mark applied, then expire it (its board no longer lists it).
     repo.savePosting(postingWith("p-exp"), repo.startScan());
     repo.saveMatchResult("p-exp", { score: 90, matchedSkills: [], missingSkills: [] });
     repo.setUserAction("p-exp", "applied");
-    repo.expireStalePostings(finishScan());
-    repo.expireStalePostings(finishScan());
+    repo.markPostingExpired("p-exp");
 
     // It's expired, so the default list (and a normal includeApplied reveal) hides it...
     expect(repo.listScoredPostings(0, { includeApplied: true }).map((s) => s.posting.id)).toEqual(

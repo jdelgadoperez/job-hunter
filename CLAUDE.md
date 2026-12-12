@@ -89,9 +89,10 @@ real browser, no live network.
   (`docs/field-packs.md`). Packs can also list employers that hire for the field
   (`sources/data/field-pack-employers.json`): the hosted scanner crawls all of them, local scans
   only active packs; hybrid scans keep their postings (scoring ranks off-field roles low).
-- **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
-  and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
-  consecutive-miss heuristic (`repo.expireStalePostings`).
+- **`src/freshness/`** — posting liveness. A posting expires only on evidence: it's missing from a
+  complete read of its own board, or a re-fetch confirms it's gone (`detect-liveness.ts`,
+  `expireClosedPostings` in `src/cli/commands.ts`). Inconclusive checks keep it live. Companies are
+  never removed, only postings.
 - **Licenses** — `src/domain/licenses.ts` reads license requirements from postings and compares
   them with the profile's `credentials`; `/api/matches` tags and can hide unmet ones
   (`docs/licenses.md`).

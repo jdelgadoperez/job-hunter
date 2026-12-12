@@ -40,16 +40,16 @@ fetches the feed URL the user gave it and nothing else on that site.
   published to the shared feed.
 - **Failures degrade:** an HTTP error, a page that isn't a feed, or a thrown fetch error becomes a
   `Warning` naming the feed. The rest of the scan goes on.
-- **Liveness:** a role that drops out of its feed gets the usual HTTP re-check of its URL, then
-  falls to the consecutive-miss expiry (see [re-scan-behavior.md](re-scan-behavior.md)). When a
-  board feed fails to load in a scan, its open postings count as seen for that scan
-  (`Repository.markSourceSeen`), so a short outage doesn't expire its roles. The hold is per feed:
-  another feed's closed roles still expire. It is also bounded: postings last fetched more than
-  `FEED_OUTAGE_GRACE_DAYS` (7) days ago aren't held, so a feed that stays broken (a removed saved
-  search, a board that dropped RSS) stops keeping its old roles. Postings saved before sources were
-  per feed carry the bare `job-board-feed` source until their feed is next read; any failing board
-  feed holds those too, within the same window. Warnings keep the bare `job-board-feed` source and
-  name the feed in the message.
+- **Liveness:** a role that drops out of a feed that loaded gets an HTTP re-check of its URL and
+  expires only if that check confirms it is gone (see [re-scan-behavior.md](re-scan-behavior.md)).
+  When a board feed fails to load in a scan, its open postings are held, not re-checked, so a short
+  outage doesn't expire its roles. The hold is per feed: another feed's closed roles still expire.
+  It is also bounded: postings last fetched more than `FEED_OUTAGE_GRACE_DAYS` (7) days ago get the
+  URL re-check instead, so a feed that stays broken (a removed saved search, a board that dropped
+  RSS) doesn't keep closed roles forever. Postings saved before sources were per feed carry the bare
+  `job-board-feed` source until their feed is next read; any failing board feed holds those too,
+  within the same window. Warnings keep the bare `job-board-feed` source and name the feed in the
+  message.
 
 ## Research notes (issue #207)
 
