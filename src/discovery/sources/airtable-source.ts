@@ -17,9 +17,18 @@ export class AirtableSource implements LeadSource {
       const raw = await deps.sharedViewReader.read(deps.shareUrl);
       const mapped = airtableRowsToLeads(raw);
       const warnings = mapped.warning ? [{ source: SOURCE, message: mapped.warning }] : [];
-      return { leads: mapped.leads, warnings };
+      // A response we couldn't map (an unexpected shape, a renamed column) is a failed read.
+      return {
+        leads: mapped.leads,
+        warnings,
+        ...(mapped.warning && mapped.leads.length === 0 ? { failed: true } : {}),
+      };
     } catch (error) {
-      return { leads: [], warnings: [{ source: SOURCE, message: errorMessage(error) }] };
+      return {
+        leads: [],
+        warnings: [{ source: SOURCE, message: errorMessage(error) }],
+        failed: true,
+      };
     }
   }
 }

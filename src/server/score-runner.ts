@@ -3,7 +3,6 @@ import { formatScoreProgress, type ScoreProgressEvent } from "@app/domain/score-
 import type { Warning } from "@app/domain/types";
 import { createAbortingScorer } from "@app/matching/aborting-scorer";
 import { profileForPrompts } from "@app/matching/field-pack-settings";
-import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import { DEFAULT_TRIAGE_BATCH_SIZE, LlmTriager } from "@app/matching/llm-triager";
 import { formatUsageSummary, UsageAccumulator } from "@app/matching/llm-usage";
 import {
@@ -55,7 +54,6 @@ async function runDeepScore(
   const homeCountry = resolveHomeCountry(settings);
 
   const warnings: Warning[] = [];
-  const heuristic = HeuristicScorer.fromCatalog(repo);
 
   // Accumulate prompt-cache telemetry across triage + deep-score calls so the read/write split is
   // visible on the server console after a dashboard-triggered run — the CLI already does this via
@@ -64,12 +62,7 @@ async function runDeepScore(
   const onUsage = (u: Parameters<typeof usage.add>[0]) => usage.add(u);
 
   const rawClient = provider.createClient({ apiKey, model, onUsage });
-  const scorer = createAbortingScorer({
-    client: rawClient,
-    heuristic,
-    remoteOnly: options.remoteOnly,
-    onWarning: (warning) => warnings.push(warning),
-  });
+  const scorer = createAbortingScorer({ client: rawClient, remoteOnly: options.remoteOnly });
 
   const triager = new LlmTriager(
     new AnthropicTriageClient({ apiKey, model, onUsage }),

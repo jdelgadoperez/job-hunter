@@ -9,11 +9,12 @@ import {
 } from "../description-cache";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { pagedReadEnd } from "./paging";
 import { WorkdayFeed, WorkdayJobDetail } from "./schemas";
 import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
 
 const PAGE_SIZE = 20;
-const MAX_PAGES = 10; // bound a single company to ~200 roles
+const MAX_PAGES = 50; // bound a single company to ~1,000 roles (past that the read is `partial`)
 const DETAIL_CONCURRENCY = 3; // per-company cap on the follow-up description fetches
 
 // Some Workday tenants 403 a non-browser client; present an ordinary desktop Chrome.
@@ -136,16 +137,21 @@ export class WorkdayConnector implements AtsConnector {
         }) satisfies JobPosting,
     );
 
-    return { ok: true, postings };
+    return { ok: true, postings, ...(listResult.partial ? { partial: listResult.partial } : {}) };
   }
 
   /** Page through the CXS jobs list, collecting job refs (title + path + location). */
   private async listJobs(
     wd: WorkdaySite,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: WorkdayJobRef[] } | { ok: false; warning: string }> {
+  ): Promise<
+    { ok: true; jobs: WorkdayJobRef[]; partial?: string } | { ok: false; warning: string }
+  > {
     const apiUrl = `https://${wd.host}/wday/cxs/${wd.tenant}/${wd.site}/jobs`;
     const jobs: WorkdayJobRef[] = [];
+    // Workday reports the real total only on the first page (later pages say 0).
+    let total: number | undefined;
+    const seen = new Set<string>();
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const offset = page * PAGE_SIZE;
@@ -156,11 +162,16 @@ export class WorkdayConnector implements AtsConnector {
       };
       const result = await fetchFeed(fetcher, apiUrl, WorkdayFeed, init);
       if (!result.ok) {
-        // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, jobs };
+        // A first-page failure is a real warning. A later page failing truncates the list, which is
+        // reported as `partial` so the missing jobs aren't read as closed.
+        return page === 0
+          ? result
+          : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      const before = seen.size;
       for (const job of result.data.jobPostings) {
+        seen.add(job.externalPath);
         jobs.push({
           title: job.title,
           externalPath: job.externalPath,
@@ -168,14 +179,20 @@ export class WorkdayConnector implements AtsConnector {
         });
       }
 
-      const fetched = offset + result.data.jobPostings.length;
-      const done =
-        result.data.jobPostings.length === 0 ||
-        (result.data.total !== undefined && fetched >= result.data.total);
-      if (done) break;
+      if (page === 0) total = result.data.total;
+      const end = pagedReadEnd({
+        pageLength: result.data.jobPostings.length,
+        pageSize: PAGE_SIZE,
+        total,
+        distinct: seen.size,
+        added: seen.size - before,
+      });
+      if (end.kind === "done") return { ok: true, jobs };
+      if (end.kind === "partial") return { ok: true, jobs, partial: end.reason };
     }
 
-    return { ok: true, jobs };
+    // Ran out of pages before the board did: the list is cut short.
+    return { ok: true, jobs, partial: `stopped after ${MAX_PAGES} pages` };
   }
 
   /** Fetch a job's full description from its detail endpoint; `undefined` when it can't be read. */
