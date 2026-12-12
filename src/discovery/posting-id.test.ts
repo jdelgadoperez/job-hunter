@@ -25,6 +25,12 @@ describe("makePostingId", () => {
     }
   });
 
+  it("keeps the title when the URL isn't one, so two such jobs stay apart", () => {
+    expect(makePostingId({ ...base, url: "" })).not.toBe(
+      makePostingId({ ...base, url: "", title: "Designer" }),
+    );
+  });
+
   it("gives the same job the same id from different URL spellings", () => {
     const id = makePostingId(base);
     for (const url of [
@@ -54,17 +60,43 @@ describe("canonicalJobUrl", () => {
     const a =
       "https://acme.wd5.myworkdayjobs.com/en-US/External/job/Austin-TX/Senior-Engineer_R-123";
     const b = "https://acme.wd5.myworkdayjobs.com/External/job/Remote-USA/Staff-Engineer_R-123";
-    expect(canonicalJobUrl(a)).toBe("https://acme.wd5.myworkdayjobs.com/external/job/r-123");
+    expect(canonicalJobUrl(a)).toBe("https://acme.wd5.myworkdayjobs.com/External/job/R-123");
     expect(canonicalJobUrl(b)).toBe(canonicalJobUrl(a));
+    // The longer myworkdaysite.com layout too.
+    expect(
+      canonicalJobUrl("https://wd3.myworkdaysite.com/recruiting/acme/Careers/job/NYC/Analyst_JR9"),
+    ).toBe("https://wd3.myworkdaysite.com/recruiting/acme/Careers/job/JR9");
+    // A title that merely contains an underscore isn't a requisition id.
+    const plain = "https://acme.wd5.myworkdayjobs.com/External/job/NYC/Senior_Engineer";
+    expect(canonicalJobUrl(plain)).toBe(plain);
   });
 
   it("drops the title slug from a SmartRecruiters job URL", () => {
     expect(
       canonicalJobUrl("https://jobs.smartrecruiters.com/Acme/744000012345-senior-engineer"),
-    ).toBe("https://jobs.smartrecruiters.com/acme/744000012345");
+    ).toBe("https://jobs.smartrecruiters.com/Acme/744000012345");
   });
 
-  it("falls back to the trimmed, lower-cased text for something that isn't a URL", () => {
-    expect(canonicalJobUrl("  Not A URL ")).toBe("not a url");
+  it("drops the title slug from a Breezy job URL", () => {
+    expect(canonicalJobUrl("https://acme.breezy.hr/p/f8c11af9a80e-senior-engineer")).toBe(
+      "https://acme.breezy.hr/p/f8c11af9a80e",
+    );
+  });
+
+  it("keeps the path's case, since some job ids are case-sensitive", () => {
+    expect(canonicalJobUrl("https://acme.com/jobs/aB3x")).not.toBe(
+      canonicalJobUrl("https://acme.com/jobs/Ab3X"),
+    );
+  });
+
+  it("keeps the EU Greenhouse host apart", () => {
+    expect(canonicalJobUrl("https://boards.eu.greenhouse.io/acme/jobs/1")).toBe(
+      "https://boards.eu.greenhouse.io/acme/jobs/1",
+    );
+  });
+
+  it("is undefined for something that isn't an http(s) URL", () => {
+    expect(canonicalJobUrl("  Not A URL ")).toBeUndefined();
+    expect(canonicalJobUrl("mailto:jobs@acme.com")).toBeUndefined();
   });
 });

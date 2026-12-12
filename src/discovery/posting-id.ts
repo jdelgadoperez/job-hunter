@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
  * a user-added RSS/Atom feed may link every item to the same search page.
  */
 function urlMayBeShared(source: string): boolean {
+  // `job-board-feed` is JOB_BOARD_FEED_SOURCE, written out to keep this module free of imports.
   return source === "browser" || source.startsWith("job-board-feed");
 }
 
@@ -14,43 +15,49 @@ function urlMayBeShared(source: string): boolean {
  * job reached from two links is one posting. Anything else in the query (`gh_jid`, `jobId`, …)
  * can be what identifies the job, so it stays.
  */
-const TRACKING_PARAM = /^(utm_\w+|gh_src|lever-(source|origin)|ccuid|iisn?|ref|src|source|trk)$/i;
+const TRACKING_PARAM = /^(utm_\w+|gh_src|lever-(source|origin)|ccuid|iisn?|trk)$/i;
 
 /**
  * Canonical form of a job's URL, used for its id: https, lower-case host without `www.`, no
- * fragment, no tracking parameters, the rest of the query sorted, no trailing slash. ATS hosts
- * whose job URLs carry the title (Workday, SmartRecruiters) are cut down to the job's own id, so
- * a renamed job keeps its posting.
+ * fragment, no tracking parameters, the rest of the query sorted, no trailing slash. The path keeps
+ * its case, since some boards' job ids are case-sensitive. ATS hosts whose job URLs carry the title
+ * (Workday, SmartRecruiters, Breezy) are cut down to the job's own id, so a renamed job keeps its
+ * posting. Undefined for anything that isn't an http(s) URL.
  */
-export function canonicalJobUrl(url: string): string {
+export function canonicalJobUrl(url: string): string | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url.trim());
   } catch {
-    return url.trim().toLowerCase();
+    return undefined;
   }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
   const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
   let path = parsed.pathname.replace(/\/+$/, "");
 
   if (host.endsWith(".myworkdayjobs.com") || host.endsWith(".myworkdaysite.com")) {
-    // /{lang?}/{site}/job/{location}/{Title-Slug}_{REQ-ID}: keep the site and the requisition id.
-    const match = /^(?:\/[a-z]{2}-[a-z]{2})?(\/[^/]+)\/job\/.*_([^/_]+)$/i.exec(path);
+    // /{lang?}/{site…}/job/{location}/{Title-Slug}_{REQ-ID}: keep the site and the requisition id
+    // (which always has a digit, unlike a title that merely contains an underscore).
+    const match = /^(?:\/[a-z]{2}-[a-z]{2})?(\/.+?)\/job\/.*_([^/_]*\d[^/_]*)$/i.exec(path);
     if (match) path = `${match[1]}/job/${match[2]}`;
   } else if (host === "jobs.smartrecruiters.com") {
     // /{Company}/{numeric id}-{title-slug}: the slug changes with the title.
     path = path.replace(/^(\/[^/]+\/\d+)-[^/]*$/, "$1");
+  } else if (host.endsWith(".breezy.hr")) {
+    // /p/{hex id}-{title-slug}: the same.
+    path = path.replace(/^\/p\/([0-9a-f]+)-[^/]*$/i, "/p/$1");
   }
 
   const params = [...parsed.searchParams]
     .filter(([key, value]) => value !== "" && !TRACKING_PARAM.test(key))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const query = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : "";
-  return `https://${greenhouseHost(host)}${path.toLowerCase()}${query}`;
+  return `https://${greenhouseHost(host)}${path}${query}`;
 }
 
-/** Greenhouse serves one board under several hosts; they're the same job. */
+/** Greenhouse serves one board under two hosts; they're the same job. (The EU hosts are not.) */
 function greenhouseHost(host: string): string {
-  return /^(job-)?boards(\.eu)?\.greenhouse\.io$/.test(host) ? "boards.greenhouse.io" : host;
+  return host === "job-boards.greenhouse.io" ? "boards.greenhouse.io" : host;
 }
 
 /** A title with its case and runs of whitespace evened out. */
@@ -60,15 +67,17 @@ function canonicalTitle(title: string): string {
 
 /**
  * Stable identifier for a job posting: a hash of its canonical URL, plus its title for sources
- * whose URLs can be shared (`urlMayBeShared`). Leaving the title and company out everywhere else
+ * whose URLs can be shared (`urlMayBeShared`) or a URL that isn't one (then the raw text is used). Leaving the title and company out everywhere else
  * means an edited title, a changed company spelling or a tracking parameter doesn't turn one job
  * into two postings (and leave its score and saved/applied state on the old one). The same inputs
  * give the same id in the local SQLite store and the hosted Postgres feed. The `v2` prefix keeps
  * these ids apart from the older `company + title + url` ones, which `rekeyPostings` migrates.
  */
 export function makePostingId(parts: { source: string; title: string; url: string }): string {
-  const key = urlMayBeShared(parts.source)
-    ? `v2\n${canonicalJobUrl(parts.url)}\n${canonicalTitle(parts.title)}`
-    : `v2\n${canonicalJobUrl(parts.url)}`;
+  const url = canonicalJobUrl(parts.url);
+  const key =
+    url === undefined || urlMayBeShared(parts.source)
+      ? `v2\n${url ?? parts.url.trim()}\n${canonicalTitle(parts.title)}`
+      : `v2\n${url}`;
   return createHash("sha256").update(key).digest("hex").slice(0, 16);
 }
