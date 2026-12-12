@@ -242,6 +242,12 @@ describe("match ↔ application linkage", () => {
     });
   });
 
+  it("names the application after the company, not its board slug", () => {
+    repo.savePosting({ ...posting, id: "p-slug", company: "globex-robotics-inc" });
+    repo.setUserAction("p-slug", "applied");
+    expect(repo.applications.list()[0]?.company).toBe("Globex Robotics");
+  });
+
   it("skips unknown postings without failing", () => {
     expect(repo.applications.ensureForPosting("ghost")).toBeUndefined();
     expect(repo.applications.releasePosting("ghost")).toBe(false);
