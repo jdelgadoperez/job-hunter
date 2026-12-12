@@ -44,7 +44,7 @@ describe("GreenhouseConnector", () => {
     });
     expect(await new GreenhouseConnector().fetchPostings("acme", fetcher)).toEqual({
       ok: false,
-      warning: "response failed schema validation at jobs[0].title",
+      warning: "none of the 1 job(s) in the response could be read (first at [0].title)",
     });
   });
 
@@ -54,5 +54,52 @@ describe("GreenhouseConnector", () => {
     });
     const result = await new GreenhouseConnector().fetchPostings("acme", fetcher);
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("GreenhouseConnector — tolerant parsing", () => {
+  const job = (over: Record<string, unknown>) => ({
+    id: 1,
+    title: "Engineer",
+    absolute_url: "https://boards.greenhouse.io/acme/jobs/1",
+    content: "&lt;p&gt;Build things&lt;/p&gt;",
+    location: { name: "Remote" },
+    ...over,
+  });
+
+  it("accepts null content/location and reads first_published as postedAt", async () => {
+    const feed = {
+      jobs: [job({ content: null, location: null, first_published: "2026-11-02T10:00:00-05:00" })],
+    };
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new GreenhouseConnector().fetchPostings("acme", fetcher);
+    if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
+    expect(result.postings[0]?.description).toBe("");
+    expect(result.postings[0]?.location).toBeUndefined();
+    expect(result.postings[0]?.postedAt?.toISOString()).toBe("2026-11-02T15:00:00.000Z");
+    expect(result.partial).toBeUndefined();
+  });
+
+  it("skips an unreadable job and marks the read partial instead of failing the board", async () => {
+    const feed = { jobs: [job({}), { nope: true }] };
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new GreenhouseConnector().fetchPostings("acme", fetcher);
+    if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
+    expect(result.postings.map((p) => p.title)).toEqual(["Engineer"]);
+    expect(result.partial).toBe("1 job(s) couldn't be read (first at [1].title)");
+  });
+
+  it("leaves postedAt unset for a missing or unparseable date", async () => {
+    const feed = { jobs: [job({ first_published: "not a date" })] };
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new GreenhouseConnector().fetchPostings("acme", fetcher);
+    if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
+    expect(result.postings[0]?.postedAt).toBeUndefined();
   });
 });

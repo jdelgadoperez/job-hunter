@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { decodeEntities, plainText } from "@app/domain/plain-text";
 import type { JobPosting, Warning } from "@app/domain/types";
 import { isRemote } from "@app/matching/remote-filter";
 import { errorMessage } from "@app/net/error-message";
@@ -15,47 +16,10 @@ export const MAX_FEED_ITEMS = 500;
 /** A job-board feed the user added: an RSS 2.0 or Atom URL, with an optional display name. */
 export type JobBoardFeedConfig = { url: string; name?: string };
 
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-};
-
-/** Decode XML/HTML entities. `keep` names decoded characters to leave escaped as written. */
-function decodeEntities(text: string, keep: ReadonlySet<string> = new Set()): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
-    let decoded: string | undefined;
-    if (code[0] === "#") {
-      const n =
-        code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
-      decoded = Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
-    } else {
-      decoded = ENTITIES[code.toLowerCase()];
-    }
-    return decoded === undefined || keep.has(decoded) ? whole : decoded;
-  });
-}
-
 /** Element text: CDATA unwrapped, entities decoded (so escaped HTML becomes HTML), trimmed. */
 function textOf(raw: string): string {
   const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(raw);
   return (cdata ? (cdata[1] ?? "") : decodeEntities(raw)).trim();
-}
-
-/** HTML to plain text: block tags become line breaks, other tags are dropped. */
-export function plainText(html: string): string {
-  return decodeEntities(
-    html
-      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
-      .replace(/<\s*(br|\/p|\/div|\/li|\/h\d)[^>]*>/gi, "\n")
-      .replace(/<[^>]+>/g, ""),
-  )
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n\s*\n+/g, "\n\n")
-    .trim();
 }
 
 /** An element's attributes and its raw (undecoded) inner markup. */

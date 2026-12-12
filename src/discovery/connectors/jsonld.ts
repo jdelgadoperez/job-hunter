@@ -1,3 +1,4 @@
+import { toDate } from "@app/domain/dates";
 import type { JobPosting } from "@app/domain/types";
 import { makePostingId } from "../posting-id";
 
@@ -124,6 +125,7 @@ export function extractJsonLdPostings(
     }
     const url = resolveUrl(asString(node.url), pageUrl);
     const remote = readJobLocationType(node);
+    const postedAt = toDate(asString(node.datePosted));
     postings.push({
       id: makePostingId({ company, title, url }),
       company,
@@ -133,6 +135,7 @@ export function extractJsonLdPostings(
       description: asString(node.description) ?? "",
       location: readLocation(node),
       ...(remote !== undefined ? { remote } : {}),
+      ...(postedAt ? { postedAt } : {}),
       fetchedAt,
     });
   }

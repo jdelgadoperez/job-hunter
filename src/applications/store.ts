@@ -1,3 +1,4 @@
+import { companyDisplayName } from "@app/domain/company-name";
 import type Database from "better-sqlite3";
 import {
   type Application,
@@ -421,7 +422,8 @@ export class ApplicationStore {
       | undefined;
     if (!posting) return undefined;
     return this.add({
-      company: posting.company,
+      // The posting's company is often a board slug (`acme-corp`); the application gets the name.
+      company: companyDisplayName(posting.company),
       role: posting.title,
       url: posting.url,
       source: posting.source,

@@ -136,6 +136,10 @@ real browser, no live network.
   Hono server. All data comes from `/api/*` (`web/src/api.ts`).
   Colours come only from the semantic tokens in `web/src/index.css` (Tailwind slate + blue, matching
   the admin app); components use the tokens (`bg-surface`, `text-fg`, …), never raw palette classes.
+  The dashboard imports server code in one place only: `src/domain/company-name.ts`
+  (`companyDisplayName`, re-exported from `web/src/company-links.ts`), so a match card and the
+  application that "Mark applied" opens name the company the same way. Keep anything shared that
+  way pure (no Node APIs, no `@app/*` imports).
 
 ## Conventions
 

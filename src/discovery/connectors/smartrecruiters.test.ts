@@ -80,3 +80,20 @@ describe("SmartRecruitersConnector", () => {
     expect((await new SmartRecruitersConnector().fetchPostings(SLUG, fetcher)).ok).toBe(false);
   });
 });
+
+describe("SmartRecruitersConnector — posted date", () => {
+  it("reads the list's releasedDate as postedAt", async () => {
+    const list = {
+      totalFound: 1,
+      content: [
+        { id: "9", name: "Engineer", releasedDate: "2026-11-01T08:00:00.000Z", location: {} },
+      ],
+    };
+    const fetcher = new FakeFetcher({
+      [LIST]: { statusCode: 200, finalUrl: LIST, bodyText: JSON.stringify(list) },
+    });
+    const result = await new SmartRecruitersConnector().fetchPostings(SLUG, fetcher);
+    if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
+    expect(result.postings[0]?.postedAt?.toISOString()).toBe("2026-11-01T08:00:00.000Z");
+  });
+});
