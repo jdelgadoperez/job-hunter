@@ -3,6 +3,7 @@ import type { PageRenderer } from "@app/discovery/connectors/browser";
 import { FakePostingFeed } from "@app/discovery/feed/posting-feed";
 import { makePostingId } from "@app/discovery/posting-id";
 import type { ScanStore } from "@app/discovery/scan-store";
+import type { SourceCounts } from "@app/discovery/source-yield";
 import { FakeSharedViewReader } from "@app/discovery/sources/airtable";
 import { AirtableSource } from "@app/discovery/sources/airtable-source";
 import { PACK_EMPLOYERS } from "@app/discovery/sources/field-pack-employers";
@@ -54,17 +55,22 @@ function airtableData(companies: { name: string; url: string }[]): unknown {
  * `notSeen` is what `listLivePostingsNotSeen` returns (the live postings this scan didn't see), and
  * `expired` records every posting id the scan expires.
  */
-function fakeStore(opts: { batched?: boolean; notSeen?: JobPosting[] } = {}): {
+function fakeStore(
+  opts: { batched?: boolean; notSeen?: JobPosting[]; lastCounts?: SourceCounts } = {},
+): {
   store: ScanStore;
   saved: JobPosting[];
   batchCalls: JobPosting[][];
   expired: string[];
-  finished: { postingsSeen: number; companiesSeen: number }[];
+  finished: { postingsSeen: number; companiesSeen: number; sourceCounts?: SourceCounts }[];
+  failed: string[];
 } {
   const saved: JobPosting[] = [];
   const batchCalls: JobPosting[][] = [];
   const expired: string[] = [];
-  const finished: { postingsSeen: number; companiesSeen: number }[] = [];
+  const finished: { postingsSeen: number; companiesSeen: number; sourceCounts?: SourceCounts }[] =
+    [];
+  const failed: string[] = [];
   const store: ScanStore = {
     startScan: () => 1,
     recordDirectory: (_id: number, _companies: CompanyRef[]) => ({
@@ -81,7 +87,15 @@ function fakeStore(opts: { batched?: boolean; notSeen?: JobPosting[] } = {}): {
       return true;
     },
     finishScan: (_id, summary) => {
-      finished.push({ postingsSeen: summary.postingsSeen, companiesSeen: summary.companiesSeen });
+      finished.push({
+        postingsSeen: summary.postingsSeen,
+        companiesSeen: summary.companiesSeen,
+        ...(summary.sourceCounts ? { sourceCounts: summary.sourceCounts } : {}),
+      });
+    },
+    lastSourceCounts: () => opts.lastCounts,
+    failScan: (_id, reason) => {
+      failed.push(reason);
     },
   };
   if (opts.batched) {
@@ -90,7 +104,7 @@ function fakeStore(opts: { batched?: boolean; notSeen?: JobPosting[] } = {}): {
       saved.push(...postings);
     };
   }
-  return { store, saved, batchCalls, expired, finished };
+  return { store, saved, batchCalls, expired, finished, failed };
 }
 
 function discoverDeps(routes: Record<string, string>, companies: { name: string; url: string }[]) {
@@ -288,7 +302,9 @@ describe("runSourcing", () => {
     expect(outcome.postings).toHaveLength(1);
     expect(saved.map((p) => p.id)).toEqual(outcome.postings.map((p) => p.id));
     // ...records the scan's seen counts...
-    expect(finished).toEqual([{ postingsSeen: 1, companiesSeen: 1 }]);
+    expect(finished).toEqual([
+      { postingsSeen: 1, companiesSeen: 1, sourceCounts: { greenhouse: 1 } },
+    ]);
     // ...and the fake store — which has NO saveMatchResult — is a complete dependency, proving
     // sourcing never scores. (If it scored, this would not typecheck / would throw.)
     expect(outcome.expired).toBe(0);
@@ -759,3 +775,75 @@ describe("runSourcing — expiry", () => {
 type _RepositoryIsAScanStore = Repository extends ScanStore ? true : never;
 const _assertRepositorySatisfiesScanStore: _RepositoryIsAScanStore = true;
 void _assertRepositorySatisfiesScanStore;
+
+describe("runSourcing — source health", () => {
+  const boardPosting = (id: string): JobPosting => ({
+    id,
+    company: "Board Co",
+    title: "Engineer",
+    url: `https://jobs.example.org/${id}`,
+    source: "job-board-feed",
+    description: "",
+    fetchedAt: new Date("2026-06-26T00:00:00Z"),
+  });
+  const feed = (count: number) =>
+    new FakePostingFeed({
+      postings: Array.from({ length: count }, (_, i) => boardPosting(`b${i}`)),
+      warnings: [],
+    });
+
+  it("records postings per source and warns when a source finds far fewer than last time", async () => {
+    const { store, finished } = fakeStore({
+      lastCounts: { "job-board-feed": 30, greenhouse: 50 },
+    });
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: discoverDeps({}, []),
+      boardFeeds: [feed(12)],
+    });
+
+    expect(finished[0]?.sourceCounts).toEqual({ "job-board-feed": 12 });
+    expect(outcome.yieldDrops).toEqual(["greenhouse", "job-board-feed"]);
+    expect(outcome.warnings).toEqual(
+      expect.arrayContaining([
+        { source: "greenhouse", message: "found no postings this scan, down from 50 last scan" },
+        {
+          source: "job-board-feed",
+          message: "found 12 postings this scan, down from 30 last scan",
+        },
+      ]),
+    );
+  });
+
+  it("doesn't compare incremental or retry scans", async () => {
+    const { store } = fakeStore({ lastCounts: { "job-board-feed": 30 } });
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: discoverDeps({}, []),
+      boardFeeds: [feed(2)],
+      scope: "incremental",
+    });
+    expect(outcome.yieldDrops).toEqual([]);
+  });
+
+  it("says nothing when sources hold steady", async () => {
+    const { store } = fakeStore({ lastCounts: { "job-board-feed": 12 } });
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: discoverDeps({}, []),
+      boardFeeds: [feed(11)],
+    });
+    expect(outcome.yieldDrops).toEqual([]);
+  });
+
+  it("records why a scan stopped, and still throws", async () => {
+    const { store, failed } = fakeStore();
+    store.listLivePostingsNotSeen = () => {
+      throw new Error("database is locked");
+    };
+    await expect(runSourcing({ repo: store, discoverDeps: discoverDeps({}, []) })).rejects.toThrow(
+      "database is locked",
+    );
+    expect(failed).toEqual(["database is locked"]);
+  });
+});

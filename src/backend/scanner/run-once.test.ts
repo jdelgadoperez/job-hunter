@@ -59,6 +59,8 @@ function fakeStore(): { store: ScanStore; saved: JobPosting[] } {
     listFreshCompanyUrls: () => [],
     markPostingExpired: () => false,
     finishScan: () => {},
+    lastSourceCounts: () => undefined,
+    failScan: () => {},
   };
   return { store, saved };
 }

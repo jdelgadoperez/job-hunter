@@ -140,6 +140,23 @@ Common, benign warnings:
 - **`unexpected status NNN` / `Download is starting`** — a host returned an error or served a download
   instead of a page; skipped for this run.
 
+## Runs that exit 1
+
+The worker writes everything it got and then exits 1, so the scheduler's alert fires, when:
+
+- **A lead source couldn't be read** (`lead source(s) failed: …`). The directory was down, so its
+  companies weren't crawled this run. Nothing of theirs expires.
+- **A source found far fewer postings than last run** (`source(s) found far fewer postings: …`).
+  Each scan records how many postings each source found (`scans.source_counts`: `greenhouse`,
+  `workday`, `browser`, each feed, …). A source that found none, or under half, of what it found in
+  the previous full run gets a warning naming both counts. That's how a source that
+  breaks quietly shows up: a changed API, a block, or a parser that stopped matching. A source
+  with fewer than 10 postings last time isn't judged. A real drop (a big employer closing most of
+  its roles) also trips this once; the next run compares against the new count.
+
+A scan that stopped on an error records why in `scans.error`. A scan that's killed (a timeout, a
+signal) has no reason recorded and is left with `finished_at` empty.
+
 ## Crash modes seen in production (and their guards)
 
 - **Unhandled rejection from the browser render's route interceptor** (2026-07-30 run): a careers

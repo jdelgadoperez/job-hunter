@@ -275,6 +275,12 @@ expired 5 posting(s)`. The `list` command then shows currently-live matches, hig
 expired and dismissed postings are hidden. There is **no per-posting "new this run" label** in the
 CLI — the diff totals are the signal.
 
+A full scan also warns about any source (an ATS such as `greenhouse`, the browser fallback, a feed)
+that found no postings, or under half as many as the previous full scan. Sources with fewer than 10
+postings last time aren't judged. Incremental and retry scans aren't compared, because each crawls a
+different subset of companies. The counts are kept per scan
+(`scans.source_counts`), and a scan that stops on an error records why (`scans.error`).
+
 ### Web dashboard
 
 - **Overview** tab shows the latest scan's directory diff — companies that are *N new* and *N no

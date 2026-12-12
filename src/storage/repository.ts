@@ -8,6 +8,7 @@ import {
   DESCRIPTION_CACHE_PRUNE_DAYS,
 } from "@app/discovery/description-cache";
 import type { ScanScope } from "@app/discovery/scan-store";
+import { parseSourceCounts, type SourceCounts } from "@app/discovery/source-yield";
 import { formatCredentials } from "@app/domain/licenses";
 import { normalizeCareersUrl, normalizeSkill } from "@app/domain/normalize";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
@@ -207,6 +208,12 @@ export class Repository {
     );
     if (!scanColumns.has("kind")) {
       this.db.exec("ALTER TABLE scans ADD COLUMN kind TEXT NOT NULL DEFAULT 'full'");
+    }
+    if (!scanColumns.has("source_counts")) {
+      this.db.exec("ALTER TABLE scans ADD COLUMN source_counts TEXT");
+    }
+    if (!scanColumns.has("error")) {
+      this.db.exec("ALTER TABLE scans ADD COLUMN error TEXT");
     }
 
     const companyColumns = new Set(
@@ -1235,6 +1242,7 @@ export class Repository {
     summary: {
       postingsSeen: number;
       companiesSeen: number;
+      sourceCounts?: SourceCounts;
       newCompanies: CompanyRef[];
       removedCompanies: CompanyRef[];
     },
@@ -1242,7 +1250,8 @@ export class Repository {
     this.db
       .prepare(
         `UPDATE scans SET finished_at = datetime('now'), postings_seen = @postings,
-           companies_seen = @companies, new_companies = @new, removed_companies = @removed
+           companies_seen = @companies, new_companies = @new, removed_companies = @removed,
+           source_counts = @sources
          WHERE id = @id`,
       )
       .run({
@@ -1251,7 +1260,25 @@ export class Repository {
         companies: summary.companiesSeen,
         new: JSON.stringify(summary.newCompanies),
         removed: JSON.stringify(summary.removedCompanies),
+        sources: summary.sourceCounts ? JSON.stringify(summary.sourceCounts) : null,
       });
+  }
+
+  /** Per-source posting counts of the latest finished scan of this kind that recorded them. */
+  lastSourceCounts(kind: ScanScope): SourceCounts | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT source_counts FROM scans
+         WHERE kind = ? AND finished_at IS NOT NULL AND source_counts IS NOT NULL
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get(kind) as { source_counts: string } | undefined;
+    return row ? parseSourceCounts(row.source_counts) : undefined;
+  }
+
+  /** Record why a scan stopped before finishing. */
+  failScan(scanId: number, reason: string): void {
+    this.db.prepare("UPDATE scans SET error = ? WHERE id = ?").run(reason, scanId);
   }
 
   /** The most recently completed scan (counts + directory diff), or undefined if none finished. */

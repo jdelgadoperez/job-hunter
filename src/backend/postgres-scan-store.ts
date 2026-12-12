@@ -6,6 +6,7 @@ import {
   type DescriptionCache,
 } from "@app/discovery/description-cache";
 import type { DirectoryDiff, ScanScope, ScanStore } from "@app/discovery/scan-store";
+import { parseSourceCounts, type SourceCounts } from "@app/discovery/source-yield";
 import type { JobPosting } from "@app/domain/types";
 import { planRekey } from "@app/storage/rekey-plan";
 import type { CompanyRef } from "@app/storage/repository";
@@ -309,7 +310,11 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
 
   async finishScan(
     scanId: number,
-    summary: { postingsSeen: number; companiesSeen: number } & DirectoryDiff,
+    summary: {
+      postingsSeen: number;
+      companiesSeen: number;
+      sourceCounts?: SourceCounts;
+    } & DirectoryDiff,
   ): Promise<void> {
     await this.sql`
       UPDATE scans SET
@@ -317,7 +322,20 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
         postings_seen = ${summary.postingsSeen},
         companies_seen = ${summary.companiesSeen},
         new_companies = ${this.sql.json(summary.newCompanies)},
-        removed_companies = ${this.sql.json(summary.removedCompanies)}
+        removed_companies = ${this.sql.json(summary.removedCompanies)},
+        source_counts = ${summary.sourceCounts ? this.sql.json(summary.sourceCounts) : null}
       WHERE id = ${scanId}`;
+  }
+
+  async lastSourceCounts(kind: ScanScope): Promise<SourceCounts | undefined> {
+    const rows = await this.sql<{ source_counts: unknown }[]>`
+      SELECT source_counts FROM scans
+      WHERE kind = ${kind} AND finished_at IS NOT NULL AND source_counts IS NOT NULL
+      ORDER BY id DESC LIMIT 1`;
+    return rows[0] ? parseSourceCounts(rows[0].source_counts) : undefined;
+  }
+
+  async failScan(scanId: number, reason: string): Promise<void> {
+    await this.sql`UPDATE scans SET error = ${reason} WHERE id = ${scanId}`;
   }
 }

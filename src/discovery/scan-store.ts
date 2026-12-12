@@ -1,5 +1,6 @@
 import type { JobPosting } from "@app/domain/types";
 import type { CompanyRef } from "@app/storage/repository";
+import type { SourceCounts } from "./source-yield";
 
 /** Whether a scan crawled the whole directory (`"full"`), a scoped retry subset (`"retry"`), or an
  *  incremental pass that skips recently-scanned companies (`"incremental"`). */
@@ -43,6 +44,14 @@ export interface ScanStore {
   markPostingExpired(postingId: string): boolean | Promise<boolean>;
   finishScan(
     scanId: number,
-    summary: { postingsSeen: number; companiesSeen: number } & DirectoryDiff,
+    summary: {
+      postingsSeen: number;
+      companiesSeen: number;
+      sourceCounts?: SourceCounts;
+    } & DirectoryDiff,
   ): void | Promise<void>;
+  /** Per-source posting counts of the latest finished scan of this kind that recorded them. */
+  lastSourceCounts(kind: ScanScope): SourceCounts | undefined | Promise<SourceCounts | undefined>;
+  /** Record why a scan stopped before finishing, so an unfinished scan isn't a mystery. */
+  failScan(scanId: number, reason: string): void | Promise<void>;
 }
