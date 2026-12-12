@@ -131,6 +131,22 @@ jobs:
           node .github/scripts/windows-dashboard-check.mjs
           if ($LASTEXITCODE -ne 0) { throw "The dashboard failed to load cleanly" }
 
+      # ./update.ps1 restarts the service this way, so a restart must replace the running dashboard.
+      - name: Restart the service
+        run: |
+          $before = (Get-NetTCPConnection -LocalPort 48373 -State Listen).OwningProcess | Select-Object -First 1
+          powershell -ExecutionPolicy Bypass -File .\service-restart.ps1
+          if ($LASTEXITCODE -ne 0) { throw "service-restart.ps1 exited with $LASTEXITCODE" }
+          $after = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            $after = (Get-NetTCPConnection -LocalPort 48373 -State Listen -ErrorAction SilentlyContinue).OwningProcess | Select-Object -First 1
+            if ($after -and $after -ne $before) { break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $after -or $after -eq $before) { throw "The dashboard wasn't replaced (before: $before, after: $after)" }
+          Invoke-RestMethod "http://localhost:48373/api/health" | Out-Null
+          Write-Host "Restarted: process $before replaced by $after"
+
       - name: Run one live scan
         if: inputs.live-scan
         run: |
