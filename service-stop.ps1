@@ -7,4 +7,5 @@ if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) 
     exit 0
 }
 Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+Stop-DashboardProcess
 Write-Host "Stopped."

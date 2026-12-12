@@ -33,3 +33,21 @@ function Get-LogFile {
 function Get-NodeBin { return (Get-Command node).Source }
 
 function Get-ServeEntry { return (Join-Path (Get-RepoDir) "src\cli\main.ts") }
+
+# Stop-ScheduledTask ends the task's cmd.exe but not the node process cmd started, so the dashboard
+# kept serving after a stop, and a restart (or ./update.ps1) left the old version holding the port.
+# Stop that node process too: the one running this repo's entry point the way the task does.
+function Stop-DashboardProcess {
+    $entry = Get-ServeEntry
+    $procs = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($entry) -and $_.CommandLine.Contains("serve --no-open") }
+    foreach ($proc in $procs) {
+        Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    # Wait for the port to close so a start right after this can bind it.
+    for ($i = 0; $i -lt 20; $i++) {
+        if (-not (Get-NetTCPConnection -LocalPort 48373 -State Listen -ErrorAction SilentlyContinue)) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Warning "Something is still listening on port 48373."
+}
