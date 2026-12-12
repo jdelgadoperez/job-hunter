@@ -54,7 +54,7 @@ const none = new Set<string>();
 describe("buildSearchLinks", () => {
   it("fills each board's own parameters and says which filters applied", () => {
     const links = buildSearchLinks(
-      { keyword: " vet tech ", remote: true, country: "US", activePacks: none },
+      { keyword: " vet tech ", remote: true, country: "US", packAreas: none },
       list,
     );
     expect(links.map((l) => l.id)).toEqual(["general", "us-only"]);
@@ -72,7 +72,7 @@ describe("buildSearchLinks", () => {
 
   it("shows pack boards only for active packs, and country boards only where they serve", () => {
     const vet = buildSearchLinks(
-      { keyword: "", remote: false, country: "Canada", activePacks: new Set(["veterinary"]) },
+      { keyword: "", remote: false, country: "Canada", packAreas: new Set(["veterinary"]) },
       list,
     );
     expect(vet.map((l) => l.id)).toEqual(["general", "vet", "vet-plain"]);
@@ -80,12 +80,12 @@ describe("buildSearchLinks", () => {
     expect(vet[1]).toMatchObject({ url: "https://vet.example/jobs/", applied: [] });
     // A board that keeps its filters out of the URL ignores the keyword.
     const plain = buildSearchLinks(
-      { keyword: "vet tech", remote: true, activePacks: new Set(["veterinary"]) },
+      { keyword: "vet tech", remote: true, packAreas: new Set(["veterinary"]) },
       list,
     ).find((l) => l.id === "vet-plain");
     expect(plain).toMatchObject({ url: "https://vet-plain.example/jobs/", applied: [] });
     // Unknown country: country-limited boards are still offered.
-    const anywhere = buildSearchLinks({ keyword: "x", remote: false, activePacks: none }, list);
+    const anywhere = buildSearchLinks({ keyword: "x", remote: false, packAreas: none }, list);
     expect(anywhere.map((l) => l.id)).toEqual(["general", "us-only"]);
     expect(params(anywhere[0]?.url ?? "")).not.toHaveProperty("where");
   });
@@ -134,7 +134,7 @@ describe("bundled search boards", () => {
       if (board.packs !== "all") for (const p of board.packs) expect(known.has(p), p).toBe(true);
       // Each builds a valid URL with every filter on.
       const [link] = buildSearchLinks(
-        { keyword: "nurse", remote: true, activePacks: known },
+        { keyword: "nurse", remote: true, packAreas: known },
         { version: 1, boards: [board] },
       );
       expect(() => new URL(link?.url ?? "")).not.toThrow();

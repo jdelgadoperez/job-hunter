@@ -8,7 +8,7 @@ import searchLinks from "./sources/data/search-links.json";
 export type SearchBoard = {
   id: string;
   name: string;
-  /** Field packs this board is for, or `"all"` for general boards. */
+  /** Field packs this board is for (shown in those pack areas), or `"all"` for general boards. */
   packs: string[] | "all";
   /** Countries (English names) the board serves; absent means any. */
   countries?: string[];
@@ -41,8 +41,8 @@ export type SearchLinkInput = {
   remote: boolean;
   /** Home country: an ISO code ("US") or an English name ("Canada"). */
   country?: string;
-  /** Packs active in the user's settings. */
-  activePacks: ReadonlySet<string>;
+  /** The user's field-pack areas: packs they included, or whose skills their profile has. */
+  packAreas: ReadonlySet<string>;
 };
 
 /** An English country name from a code ("US" → "United States"); names pass through. */
@@ -61,7 +61,7 @@ export function countryName(country: string): string {
 }
 
 /**
- * Search links for the boards that fit the user: general boards plus their active packs' boards,
+ * Search links for the boards that fit the user: general boards plus the boards of their pack areas,
  * limited to boards that serve their country. Each link carries only the filters that board
  * supports, and `applied` says which, so the dashboard can be honest about what it filtered.
  */
@@ -72,7 +72,7 @@ export function buildSearchLinks(
   const keyword = input.keyword.trim();
   const country = input.country ? countryName(input.country) : undefined;
   return list.boards
-    .filter((board) => board.packs === "all" || board.packs.some((p) => input.activePacks.has(p)))
+    .filter((board) => board.packs === "all" || board.packs.some((p) => input.packAreas.has(p)))
     .filter((board) => !board.countries || !country || board.countries.includes(country))
     .map((board) => {
       const params = new URLSearchParams();
