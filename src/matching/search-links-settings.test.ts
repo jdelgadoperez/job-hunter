@@ -2,7 +2,17 @@ import type { SkillProfile } from "@app/domain/types";
 import { describe, expect, it } from "vitest";
 import { searchLinksView } from "./search-links-settings";
 
-const settings = (values: Record<string, string>) => ({ getSetting: (k: string) => values[k] });
+const SKILLS = [
+  { name: "curriculum design", category: "education" },
+  { name: "lesson planning", category: "education" },
+  { name: "typescript", category: "engineering" },
+  { name: "kubernetes", category: "engineering" },
+];
+const settings = (values: Record<string, string>) => ({
+  getSetting: (k: string) => values[k],
+  listSkills: () => SKILLS,
+});
+const ids = (view: { links: { id: string }[] }) => view.links.map((l) => l.id);
 const profile = { roleKeywords: ["veterinary technician", "vet tech"] } as unknown as SkillProfile;
 
 describe("searchLinksView", () => {
@@ -35,5 +45,24 @@ describe("searchLinksView", () => {
     const cleared = searchLinksView(settings({}), profile, { keyword: "  " });
     expect(cleared.keyword).toBe("");
     expect(cleared.links.every((l) => !l.applied.includes("keyword"))).toBe(true);
+  });
+
+  it("shows a pack's boards only in the user's pack areas, not every active pack", () => {
+    const engineer = {
+      roleKeywords: ["software engineer"],
+      skills: ["typescript", "kubernetes"],
+    } as unknown as SkillProfile;
+    // Education is a core pack, so it's active for everyone; an engineer still doesn't get its boards.
+    expect(ids(searchLinksView(settings({}), engineer))).not.toContain("chronicle");
+
+    const teacher = {
+      roleKeywords: ["professor"],
+      skills: ["curriculum design", "lesson planning"],
+    } as unknown as SkillProfile;
+    expect(ids(searchLinksView(settings({}), teacher))).toContain("chronicle");
+
+    // Including the pack by hand counts too, even without its skills.
+    const included = searchLinksView(settings({ fieldPacks: '{"education":"include"}' }), engineer);
+    expect(ids(included)).toContain("chronicle");
   });
 });
