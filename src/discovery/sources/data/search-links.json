@@ -57,6 +57,35 @@
       "packs": ["veterinary"],
       "countries": ["United States"],
       "url": "https://careers.aaha.org/jobs/"
+    },
+    {
+      "id": "chronicle",
+      "name": "The Chronicle of Higher Education Jobs",
+      "packs": ["education"],
+      "url": "https://jobs.chronicle.com/jobs/",
+      "keyword": "keywords"
+    },
+    {
+      "id": "insidehighered",
+      "name": "Inside Higher Ed Careers",
+      "packs": ["education"],
+      "url": "https://careers.insidehighered.com/jobs/",
+      "keyword": "keywords"
+    },
+    {
+      "id": "the-unijobs",
+      "name": "THE Unijobs",
+      "packs": ["education"],
+      "url": "https://www.timeshighereducation.com/unijobs/listings/",
+      "keyword": "keywords"
+    },
+    {
+      "id": "jobs-ac-uk",
+      "name": "jobs.ac.uk",
+      "packs": ["education"],
+      "countries": ["United Kingdom"],
+      "url": "https://www.jobs.ac.uk/search/",
+      "keyword": "keywords"
     }
   ]
 }

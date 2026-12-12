@@ -8,6 +8,11 @@ Some of the best boards for a field can't be read by job-hunter:
   platform behind a Cloudflare bot challenge that blocks every automated request, even
   `robots.txt` and the sitemap (see #218). Getting past it would mean evading their protection, so
   job-hunter doesn't try.
+- **Some boards forbid automated access in their terms**, even where a feed exists. The
+  higher-education boards on the Madgex platform (The Chronicle of Higher Education, Inside Higher
+  Ed) publish per-search RSS, but their terms ban bots and automated gathering and allow personal
+  use only; others (THE Unijobs) block their feeds in `robots.txt` (see #266). The education pack
+  links to them instead.
 
 Instead of reading these boards, job-hunter **links** to them. It builds a search URL for each
 board with the user's filters filled in, and the user's own browser opens it. **job-hunter never
