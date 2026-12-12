@@ -6,7 +6,7 @@ import postgres from "postgres";
  *
  * Runs a tiny real sourcing cycle against a Postgres database that has the migrations applied
  * (supabase/migrations/, via `supabase db push`): startScan → savePosting → savePostings (batch) → finishScan →
- * listLivePostingsNotSeen → markPostingExpired → expireStalePostings, printing each result. Use a
+ * listLivePostingsNotSeen → markPostingExpired, printing each result. Use a
  * THROWAWAY project/database — it writes (and expires) probe postings. Requires the `DATABASE_URL` to
  * be a service-role connection (writes bypass RLS).
  */
@@ -76,9 +76,6 @@ async function main(): Promise<void> {
 
     const expired = await store.markPostingExpired(probe.id);
     console.log(`markPostingExpired(${probe.id}) → ${expired}`);
-
-    const stale = await store.expireStalePostings(scanId + 5);
-    console.log(`expireStalePostings → ${stale} newly expired`);
 
     console.log("\nSmoke test passed.");
   } finally {

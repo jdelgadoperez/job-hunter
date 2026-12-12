@@ -20,7 +20,7 @@ export function ashbyRemote(
 export class AshbyConnector implements AtsConnector {
   readonly source = "ashby";
 
-  fetchPostings(boardToken: string, fetcher: Fetcher): Promise<ConnectorResult> {
+  async fetchPostings(boardToken: string, fetcher: Fetcher): Promise<ConnectorResult> {
     return fetchAtsPostings(fetcher, {
       source: this.source,
       boardToken,

@@ -77,25 +77,42 @@ export class RipplingConnector implements AtsConnector {
       ),
     );
 
-    return { ok: true, postings };
+    return { ok: true, postings, ...(listResult.partial ? { partial: listResult.partial } : {}) };
   }
 
   /** Page through the jobs list, collecting job refs (id + title + url + location). */
   private async listJobs(
     slug: string,
     fetcher: Fetcher,
-  ): Promise<{ ok: true; jobs: RipplingJobRef[] } | { ok: false; warning: string }> {
+  ): Promise<
+    { ok: true; jobs: RipplingJobRef[]; partial?: string } | { ok: false; warning: string }
+  > {
     const jobs: RipplingJobRef[] = [];
+    const seen = new Set<string>();
+    let repeats = 0;
+    // The page count the first page reports.
+    let totalPages: number | undefined;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const url = `${API_BASE}/${slug}/jobs?page=${page}&pageSize=${PAGE_SIZE}`;
       const result = await fetchFeed(fetcher, url, RipplingFeed);
       if (!result.ok) {
-        // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, jobs };
+        // A first-page failure is a real warning. A later page failing truncates the list, which is
+        // reported as `partial` so the missing jobs aren't read as closed.
+        return page === 0
+          ? result
+          : { ok: true, jobs, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      if (page === 0) totalPages = result.data.totalPages;
+      const before = seen.size;
       for (const job of result.data.items) {
+        // A job on two pages means the order shifted between them, so another job was missed.
+        if (seen.has(job.id)) {
+          repeats += 1;
+          continue;
+        }
+        seen.add(job.id);
         jobs.push({
           id: job.id,
           title: job.name,
@@ -105,13 +122,24 @@ export class RipplingConnector implements AtsConnector {
         });
       }
 
-      const totalPages = result.data.totalPages;
-      const done =
-        result.data.items.length === 0 || (totalPages !== undefined && page + 1 >= totalPages);
-      if (done) break;
+      const empty = result.data.items.length === 0;
+      const atLastPage = totalPages !== undefined && page + 1 >= totalPages;
+      // A full last page isn't the end: a job posted mid-read pushes the others along, so read one
+      // more page in case it left an open job behind.
+      // A page of only jobs already read means the board ignores the page number: stop.
+      const stalled = !empty && seen.size === before;
+      if (!empty && !stalled && !(atLastPage && result.data.items.length < PAGE_SIZE)) continue;
+      // The list ended: early (an empty page before the last one reported), or with repeats.
+      if (empty && totalPages !== undefined && page < totalPages) {
+        return { ok: true, jobs, partial: `ended at page ${page + 1} of ${totalPages}` };
+      }
+      if (repeats > 0)
+        return { ok: true, jobs, partial: `${repeats} job(s) repeated across pages` };
+      return { ok: true, jobs };
     }
 
-    return { ok: true, jobs };
+    // Ran out of pages before the board did: the list is cut short.
+    return { ok: true, jobs, partial: `stopped after ${MAX_PAGES} pages` };
   }
 
   /** Fetch a job's full description from its detail endpoint; fall back to title + location. */

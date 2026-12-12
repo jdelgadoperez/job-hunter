@@ -12,13 +12,14 @@ import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
 import { detectPhenomSite } from "./connectors/phenom";
 import { phenomConnector } from "./connectors/registry";
-import type { ConnectorResult } from "./connectors/types";
+import { SitemapJobsConnector, type SitemapJobsResult } from "./connectors/sitemap-jobs";
+import type { ConnectorContext, ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
-import type { CompanyLead, LeadSource } from "./sources/types";
+import type { CompanyLead, LeadSource, LeadSourceResult } from "./sources/types";
 import { isUnscrapableHost } from "./unscrapable";
 
 export type DiscoverDeps = {
@@ -43,6 +44,8 @@ export type DiscoverDeps = {
   descriptionCache?: DescriptionCache;
   /** Normalized careers URLs to exclude from the retry pass (still attempted on the main pass). */
   skipRetryFor?: Set<string>;
+  /** The sitemap + JobPosting reader for careers pages nothing else claims (injected for tests). */
+  sitemapJobs?: SitemapJobsConnector;
   /** Normalized careers URLs to skip among DIRECTORY leads (an incremental scan's fresh companies).
    *  Tracked companies are never skipped. */
   skipCareersUrls?: Set<string>;
@@ -55,6 +58,12 @@ export type DiscoverResult = {
   companies: CompanyLead[];
   /** Companies on hosts we don't scrape (LinkedIn/Indeed/…), surfaced for manual review. */
   skipped: CompanyLead[];
+  /** Company ids (`makeCompanyId`) whose whole job list was read this run: the read succeeded, wasn't
+   *  cut short, and (for a rendered careers page) found at least one job. A live posting of one of
+   *  these companies that this run didn't see is no longer listed, so it can be expired. */
+  completeCompanyIds: Set<string>;
+  /** Lead sources that couldn't be read this run (the directory was down), by name. */
+  failedLeadSources: string[];
 };
 
 const DEFAULT_CONCURRENCY = 4;
@@ -82,6 +91,13 @@ export function laneKey(careersUrl: string): string {
   return isUnscrapableHost(careersUrl) ? "unscrapable" : "browser";
 }
 
+/** The warning for a careers page where no reader found a posting. */
+export function noPostingsNote(why: string | undefined): string {
+  const base =
+    "no postings found: no supported job board, sitemap job pages or JobPosting data on the careers page";
+  return why ? `${base} (${why})` : base;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -93,8 +109,9 @@ function sleep(ms: number): Promise<void> {
  */
 async function collectLeads(
   deps: DiscoverDeps,
-): Promise<{ leads: CompanyLead[]; warnings: Warning[] }> {
+): Promise<{ leads: CompanyLead[]; warnings: Warning[]; failedSources: string[] }> {
   const warnings: Warning[] = [];
+  const failedSources: string[] = [];
   const sources = deps.sources ?? LEAD_SOURCES;
 
   const sourceDeps = {
@@ -108,16 +125,21 @@ async function collectLeads(
   // Sources run in registry order so first-wins dedup is deterministic. Each degrades to warnings.
   const results = await Promise.all(
     sources.map((source) =>
-      source.fetch(sourceDeps).catch((error) => ({
-        leads: [],
-        warnings: [{ source: source.name, message: errorMessage(error) }],
-      })),
+      source.fetch(sourceDeps).catch(
+        (error): LeadSourceResult => ({
+          leads: [],
+          warnings: [{ source: source.name, message: errorMessage(error) }],
+          failed: true,
+        }),
+      ),
     ),
   );
-  for (const result of results) {
+  results.forEach((result, i) => {
     sourceLeads.push(...result.leads);
     warnings.push(...result.warnings);
-  }
+    const source = sources[i];
+    if (result.failed && source) failedSources.push(source.name);
+  });
 
   const trackedLeads: CompanyLead[] = (deps.trackedCompanies ?? []).map((tracked) => ({
     company: tracked.name ?? hostnameOf(tracked.careersUrl),
@@ -138,7 +160,7 @@ async function collectLeads(
     if (!byUrl.has(key)) byUrl.set(key, lead);
   }
 
-  return { leads: [...byUrl.values()], warnings };
+  return { leads: [...byUrl.values()], warnings, failedSources };
 }
 
 /**
@@ -156,10 +178,11 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   const delayMs = deps.delayMs ?? DEFAULT_DELAY_MS;
 
   deps.onProgress?.({ kind: "directory" });
-  const { leads, warnings } = await collectLeads(deps);
+  const { leads, warnings, failedSources } = await collectLeads(deps);
   deps.onProgress?.({ kind: "leads", total: leads.length });
 
   const browser = new BrowserConnector();
+  const sitemapJobs = deps.sitemapJobs ?? new SitemapJobsConnector();
   const byId = new Map<string, JobPosting>();
   let started = 0;
 
@@ -238,12 +261,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     return shared;
   };
 
+  const connectorContext = (lead: CompanyLead): ConnectorContext => ({
+    companyName: lead.company,
+    ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+  });
+
   const crawlBoard = (resolved: ResolvedAts, lead: CompanyLead): Promise<ConnectorResult> => {
     if (resolved.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
-    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
-      companyName: lead.company,
-      ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
-    });
+    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, connectorContext(lead));
   };
 
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
@@ -257,14 +282,28 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     // A careers page on the employer's own domain gets one plain GET before the much heavier
     // render: it may be a Phenom site, redirect onto a board we read, or embed exactly one.
     const page = await fetchCareersPage(lead.careersUrl, fetcher);
+    // What the sitemap reader found or why it stopped, kept for when the render finds nothing too.
+    let sitemap: SitemapJobsResult | undefined;
     if (page) {
       const phenomBase = detectPhenomSite(page.html, page.finalUrl);
       if (phenomBase) return crawlPhenomSite(phenomBase, lead);
       const board = resolvePageBoard(page.finalUrl, page.html);
       if (board) return crawlPageBoard(board, lead);
+      // No connector claims the page: read the site's sitemap and job pages' JobPosting data.
+      sitemap = await sitemapJobs
+        .fetchPostings(page, fetcher, connectorContext(lead))
+        .catch((error): SitemapJobsResult => ({ ok: false, warning: errorMessage(error) }));
+      if (sitemap.ok && sitemap.postings.length > 0) return sitemap;
+      // robots.txt or a block closes the site to us: rendering it instead would work around that.
+      if (!sitemap.ok && "closed" in sitemap) {
+        return { ok: true, postings: [], partial: noPostingsNote(sitemap.warning) };
+      }
     }
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
-    return { ok: true, postings };
+    if (postings.length > 0) return { ok: true, postings };
+    // Nothing anywhere: say so rather than fail silently (not as a failure, so it isn't retried).
+    const why = !sitemap ? undefined : sitemap.ok ? sitemap.partial : sitemap.warning;
+    return { ok: true, postings, partial: noPostingsNote(why) };
   };
 
   // A board found through a careers page. It runs under its own platform's concurrency cap, so
@@ -292,6 +331,22 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   };
 
   const failed: { lead: CompanyLead; result: Extract<ConnectorResult, { ok: false }> }[] = [];
+  // Leads whose whole job list was read (see `DiscoverResult.completeCompanyIds`). Only an ATS
+  // board's own list counts, even when it answered with no jobs. A rendered careers page never does:
+  // it may show only the first jobs ("load more", paging) or have failed to render quietly. A
+  // careers-page lead counts when its page led to a board (a redirect, an embed, a Phenom site) and
+  // that board's list is what came back: non-empty, with no rendered postings in it.
+  const completeCompanyIds = new Set<string>();
+  const noteRead = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
+    if (result.partial) return;
+    const lane = laneKey(lead.careersUrl);
+    if (lane === "browser" || lane === "unscrapable") {
+      const boardRead =
+        result.postings.length > 0 && result.postings.every((p) => p.source !== "browser");
+      if (!boardRead) return;
+    }
+    completeCompanyIds.add(makeCompanyId(lead.careersUrl));
+  };
   try {
     const collected = await Promise.all(
       leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
@@ -323,6 +378,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         continue;
       }
       if (result.partial) warnings.push({ source: lead.company, message: result.partial });
+      noteRead(lead, result);
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -372,6 +428,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         continue;
       }
       if (result.partial) warnings.push({ source: lead.company, message: result.partial });
+      noteRead(lead, result);
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -389,7 +446,11 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         const posting = byId.get(id);
         if (posting) byId.set(id, { ...posting, company: owner.company, companyId });
       }
-      if (site.partial) warnings.push({ source: owner.company, message: site.partial });
+      if (site.partial) {
+        warnings.push({ source: owner.company, message: site.partial });
+        // Only the first lead saw the cut-short flag; none of the site's leads had a complete read.
+        for (const lead of site.leads) completeCompanyIds.delete(makeCompanyId(lead.careersUrl));
+      }
     }
     // Anything not retried (skip-listed) keeps its main-pass warning so the failure is still surfaced.
     for (const { lead, result } of failed) {
@@ -433,5 +494,12 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     ...posting,
     description: descriptionText(posting.description),
   }));
-  return { postings, warnings, companies: leads, skipped };
+  return {
+    postings,
+    warnings,
+    companies: leads,
+    skipped,
+    completeCompanyIds,
+    failedLeadSources: failedSources,
+  };
 }

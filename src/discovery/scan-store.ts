@@ -41,10 +41,6 @@ export interface ScanStore {
    * these. Returns `[]` for a zero/negative window (skipping disabled → behaves like full). */
   listFreshCompanyUrls(freshnessHours: number): string[] | Promise<string[]>;
   markPostingExpired(postingId: string): boolean | Promise<boolean>;
-  /** Optional: count a source's open postings as seen this scan (its feed failed to load), but
-   *  only those actually fetched at or after `fetchedSince`, so a long outage stops holding them. */
-  markSourceSeen?(source: string, scanId: number, fetchedSince: Date): number | Promise<number>;
-  expireStalePostings(scanId: number, staleAfter?: number): number | Promise<number>;
   finishScan(
     scanId: number,
     summary: { postingsSeen: number; companiesSeen: number } & DirectoryDiff,

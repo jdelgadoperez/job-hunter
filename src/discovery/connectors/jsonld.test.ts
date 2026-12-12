@@ -2,7 +2,12 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { makePostingId } from "../posting-id";
-import { extractJsonLdDescription, extractJsonLdPostings } from "./jsonld";
+import {
+  extractJsonLdDescription,
+  extractJsonLdPostings,
+  isJobPostingClosed,
+  readJobPostingPage,
+} from "./jsonld";
 
 async function fixtureHtml(): Promise<string> {
   const path = fileURLToPath(new URL("./__fixtures__/jobposting.html", import.meta.url));
@@ -132,5 +137,71 @@ describe("extractJsonLdPostings — posted date", () => {
     const [dated, undated] = extractJsonLdPostings(html, PAGE_URL, "Acme");
     expect(dated?.postedAt?.toISOString()).toBe("2026-11-04T00:00:00.000Z");
     expect(undated?.postedAt).toBeUndefined();
+  });
+});
+
+describe("readJobPostingPage", () => {
+  const page = (node: Record<string, unknown>) =>
+    `<script type="application/ld+json">${JSON.stringify({ "@type": "JobPosting", ...node })}</script>`;
+
+  it("maps the fields a job page carries", () => {
+    const data = readJobPostingPage(
+      page({
+        title: " Staff Engineer ",
+        description: " <p>Build things</p> ",
+        hiringOrganization: { "@type": "Organization", name: "Acme" },
+        jobLocation: [
+          { address: { addressLocality: "Austin", addressRegion: "TX", addressCountry: "US" } },
+          { address: { addressLocality: "Denver", addressCountry: { name: "US" } } },
+        ],
+        datePosted: "2026-12-01T00:00:00Z",
+        validThrough: "2027-01-01",
+        identifier: { "@type": "PropertyValue", value: 1234 },
+      }),
+    );
+    expect(data).toEqual({
+      title: "Staff Engineer",
+      description: "<p>Build things</p>",
+      organization: "Acme",
+      location: "Austin, TX, US; Denver, US",
+      postedAt: new Date("2026-12-01T00:00:00Z"),
+      validThrough: new Date("2027-01-01"),
+      identifier: "1234",
+    });
+  });
+
+  it("reads remote jobs and where their applicants may live", () => {
+    expect(
+      readJobPostingPage(
+        page({
+          title: "Engineer",
+          jobLocationType: "TELECOMMUTE",
+          applicantLocationRequirements: [{ "@type": "Country", name: "Canada" }, "US"],
+          identifier: "R-9",
+          datePosted: "not a date",
+        }),
+      ),
+    ).toEqual({
+      title: "Engineer",
+      description: "",
+      location: "Remote (Canada; US)",
+      remote: true,
+      identifier: "R-9",
+    });
+    expect(readJobPostingPage(page({ title: "Anywhere", jobLocationType: "TELECOMMUTE" }))).toEqual(
+      { title: "Anywhere", description: "", location: "Remote", remote: true },
+    );
+  });
+
+  it("is undefined without a titled JobPosting", () => {
+    expect(readJobPostingPage("<html></html>")).toBeUndefined();
+    expect(readJobPostingPage(page({ description: "no title" }))).toBeUndefined();
+  });
+
+  it("knows when a posting has closed", () => {
+    const now = new Date("2026-12-10T00:00:00Z");
+    expect(isJobPostingClosed(page({ title: "a", validThrough: "2026-12-09" }), now)).toBe(true);
+    expect(isJobPostingClosed(page({ title: "a", validThrough: "2026-12-11" }), now)).toBe(false);
+    expect(isJobPostingClosed(page({ title: "a" }), now)).toBe(false);
   });
 });

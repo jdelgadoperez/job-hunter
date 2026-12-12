@@ -172,9 +172,21 @@ describe("PhenomConnector", () => {
     const b = await connector.fetchPostings(BASE, failing, { now });
     // The failed page is skipped, not the end of the list.
     expect(b.ok && b.postings).toHaveLength(11);
-    expect(b.ok && b.partial).toBe("1 search page failed (unexpected status 500)");
-    expect(a.ok && a.partial).toBeUndefined();
+    // Both passes ended short of the total the first page reported, so neither is a full list.
+    expect(b.ok && b.partial).toBe(
+      "listed 11 of 30 jobs; 1 search page failed (unexpected status 500)",
+    );
+    expect(a.ok && a.partial).toBe("listed 1 of 50 jobs");
     expect(b.ok && b.postings[0]?.location).toBe("Belton, MO");
+  });
+
+  it("reads a pass that lists every job the first page counted as complete", async () => {
+    const whole = new RouteFetcher({
+      [search(0)]: ok(searchPage([job("A", "A role"), job("B", "B role")], 2)),
+    });
+    const result = await connector.fetchPostings(BASE, whole, { now });
+    expect(result.ok && result.postings).toHaveLength(2);
+    expect(result.ok && result.partial).toBeUndefined();
   });
 
   it("stops when a page adds no new jobs (a site that ignores `from`)", async () => {
