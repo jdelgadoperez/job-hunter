@@ -115,6 +115,39 @@ does) and Arbeitnow (EU-only, and commercial use needs a paid agreement).
 To add a query, keep Jobicy to at most 6 values per pack (it ignores a filter with too many values
 and returns everything) and check the query returns relevant roles first.
 
+## Job boards per pack
+
+Packs can also bring field-specific job boards that publish no feed or API, read like a careers
+site: robots.txt first, then the board's job sitemap, then the schema.org `JobPosting` data on each
+job page ([sitemap-jobs.md](sitemap-jobs.md)). They're listed in
+`src/discovery/sources/data/field-pack-boards.json` (pack id → boards). Each posting's source is
+`pack-board:<pack>:<board>`, and its company is the hiring employer the job page names.
+
+- **Role pre-filter:** a board lists thousands of jobs, so only job URLs whose slug contains every
+  word of one of the profile's role keywords are considered, before any job page is fetched. With
+  no role keywords the board isn't read, and the scan says so.
+- **Per-board cap:** `maxJobPages` job pages per scan (plus up to 30 requests for robots.txt and
+  sitemaps), spaced at least a second apart. The rest come on later scans; pages already read come
+  from the description cache until their `lastmod` changes.
+- **Expiry:** a role the scan no longer finds is re-checked at its own job page and expires only
+  when that page says it's gone (404/410, a closed-posting notice, or past its `validThrough`).
+  Dropping out of the sitemap alone isn't proof. A board's re-checks run one at a time, a second
+  apart, at most 50 per scan (oldest first), and stop for that scan at a 403 or 429. Pages left for
+  later scans aren't a warning. A warning (a sitemap that can't be read, or no role keywords to search with) holds that
+  board's postings for up to a week, as for any feed that fails.
+- **Local scans only:** boards are read for the user's areas on local and hybrid scans. The hosted
+  scanner never reads them, so their listings aren't republished in the shared feed.
+
+A board is added only after someone reads its terms of use and finds nothing against automated
+reading; `terms` records the page, the date it was read and whether republishing is allowed. Boards
+whose terms forbid it stay out, as do boards behind a bot challenge. Checked so far (2026-12):
+
+| Board | Field | Outcome |
+| --- | --- | --- |
+| HospitalRecruiting | Healthcare | Added: terms say nothing against automated reading; robots.txt allows job pages |
+| Health eCareers | Healthcare | Not added: terms forbid crawling, scraping and redistributing listings |
+| Idealist | Nonprofit | Not added: terms forbid bots, scraping and republishing |
+
 ## Adding a pack
 
 1. Add the pack to `FIELD_PACKS`. Make it `optIn: true` unless most users should have it.

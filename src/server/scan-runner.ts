@@ -41,10 +41,13 @@ export function createScanRunner(repo: Repository) {
             profile,
             scorer,
             ...(feed ? { feed } : {}),
-            // The user's own job-board feeds plus their field-pack areas' multi-company feeds.
+            // The user's own job-board feeds, plus their field-pack areas' multi-company feeds and
+            // job boards.
             boardFeeds: resolveScanFeeds(repo, fetcher, {
               packAreas: fieldPackAreas(repo),
               hybrid: Boolean(feed),
+              roleKeywords: profile.roleKeywords,
+              descriptionCache: repo,
             }),
             scope,
             // An incremental scan skips companies re-crawled within the freshness window; a full scan

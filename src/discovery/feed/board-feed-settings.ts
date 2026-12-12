@@ -1,6 +1,8 @@
 import type { Fetcher } from "@app/net/fetcher";
+import type { DescriptionCache } from "../description-cache";
 import { isUnscrapableHost } from "../unscrapable";
 import { JobBoardFeed, type JobBoardFeedConfig } from "./job-board-feed";
+import { resolvePackBoards } from "./pack-boards";
 import { resolvePackFeeds, usaJobsCredentials } from "./pack-feeds";
 import type { PostingFeed } from "./posting-feed";
 
@@ -93,8 +95,8 @@ export function resolveBoardFeeds(
 }
 
 /**
- * Every posting feed a local scan reads: the user's own job-board feeds plus the multi-company
- * feeds of their field-pack areas (`resolvePackFeeds`).
+ * Every posting feed a local scan reads: the user's own job-board feeds, the multi-company feeds of
+ * their field-pack areas (`resolvePackFeeds`), and those packs' job boards (`resolvePackBoards`).
  */
 export function resolveScanFeeds(
   settings: Pick<SettingsStore, "getSetting">,
@@ -102,6 +104,9 @@ export function resolveScanFeeds(
   opts: {
     packAreas: ReadonlySet<string>;
     hybrid: boolean;
+    /** The profile's role keywords: a pack board's job URLs are picked by them. */
+    roleKeywords?: readonly string[];
+    descriptionCache?: DescriptionCache;
     env?: Record<string, string | undefined>;
   },
 ): PostingFeed[] {
@@ -113,6 +118,12 @@ export function resolveScanFeeds(
       fetcher,
       hybrid: opts.hybrid,
       ...(usaJobs ? { usaJobs } : {}),
+    }),
+    ...resolvePackBoards({
+      packs: opts.packAreas,
+      roleKeywords: opts.roleKeywords ?? [],
+      fetcher,
+      ...(opts.descriptionCache ? { descriptionCache: opts.descriptionCache } : {}),
     }),
   ];
 }
