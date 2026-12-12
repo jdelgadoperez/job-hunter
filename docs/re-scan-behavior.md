@@ -16,8 +16,7 @@ re-scanning never re-charges your API budget.
   window (`scanFreshnessHours`, default 24h) and crawls only the rest. Companies you track yourself
   are always crawled. A **full** scan (`scan --all`, the dashboard's **Rescan all**, or
   `scanFreshnessHours = 0`) re-visits every company. See
-  [Incremental scans and the freshness window](#incremental-scans-and-the-freshness-window) below —
-  the full pipeline (diff, liveness, expiry) runs only on a full scan.
+  [Incremental scans and the freshness window](#incremental-scans-and-the-freshness-window) below.
 - A scan is recorded as a **unit** (a row in the `scans` table) tagged with its scope (`full` /
   `incremental` / `retry`). Each posting and company remembers the scan that last saw it, which is how
   the tool computes "new", "gone", and "stale".
@@ -26,8 +25,10 @@ re-scanning never re-charges your API budget.
   their postings aren't re-scored that run.) Claude scoring is **not** part of `scan`; it's the
   separate `score` command, which skips postings it already Claude-scored (unless `--rescore`), so it
   never silently re-charges.
-- Postings that **weren't seen this run** are re-checked for liveness and expired — immediately if
-  confirmed gone, otherwise after they've been missing for two or more scans.
+- **Only postings confirmed closed expire.** A posting expires when its company's board was read in
+  full this run and no longer lists it, or when a liveness re-check confirms it's gone. A company
+  leaving the directory, a board that fails to load, or a missed scan never expires anything by
+  itself.
 - A posting that **reappears after being expired is revived** automatically.
 
 ## The scan pipeline
@@ -41,9 +42,8 @@ flowchart TD
     open --> discover["<b>Discover</b><br/>read directory + tracked companies,<br/>fetch each board, collect postings"]
     discover --> diff["<b>Directory snapshot + diff</b><br/>compare companies vs. baseline<br/>→ new companies, gone companies"]
     diff --> upsert["<b>Upsert + score postings</b><br/>for every discovered posting:<br/>save it, then re-score it"]
-    upsert --> recheck["<b>Liveness re-check</b><br/>for live postings NOT seen this run,<br/>re-fetch to confirm gone-or-still-there"]
-    recheck --> sweep["<b>Stale-miss sweep</b><br/>expire anything missing 2+ scans"]
-    sweep --> close["<b>Close scan unit</b><br/>record totals + the directory diff"]
+    upsert --> expire["<b>Expire closed postings</b><br/>unseen + its board was read in full → expired<br/>unseen + company not crawled → liveness re-check"]
+    expire --> close["<b>Close scan unit</b><br/>record totals + the directory diff"]
     close --> done([scan finishes])
 
     discover -. "a company fails to load" .-> warn[/"collected as a warning,<br/>scan continues"/]
@@ -53,8 +53,8 @@ flowchart TD
 On a **full** scan the discover and score phases treat the baseline as irrelevant — they fetch and
 score whatever is live right now. (An **incremental** scan is the exception: discovery consults each
 company's `last_seen_at` and skips those still inside the freshness window — see the next section.)
-The interesting re-scan behavior is in the **diff**, the **liveness re-check**, and the **stale-miss
-sweep**, which all compare "this run" against "what the baseline remembered".
+The interesting re-scan behavior is in the **diff** and in **expiry**, which compare "this run"
+against "what the baseline remembered".
 
 ## Incremental scans and the freshness window
 
@@ -71,15 +71,11 @@ Forcing a full re-visit:
 - **Dashboard** — tick **Rescan all** beside **Scan now**.
 - **Setting** — `scanFreshnessHours = 0` makes every normal scan a full scan.
 
-An incremental scan skips only the **crawl** for fresh companies — it does **not** run the directory
-diff, the liveness re-check, or the stale-miss sweep. That's deliberate and load-bearing: those phases
-compare "seen this run" against the baseline, so running them on a scan that intentionally didn't
-visit most companies would wrongly flag every skipped-but-healthy company as "gone" and expire its
-live postings. Instead, an incremental scan is recorded with scope `incremental`, and expiry counts
-only `full` scans toward the staleness clock — so **a skipped company's postings are never expired for
-not being seen** on an incremental run. The scheduled auto-refresh runs incrementally for the same
-reason; run a full scan periodically (or on demand) to reconcile the directory diff and expire roles
-that have genuinely closed.
+An incremental scan skips only the **crawl** for fresh companies. Expiry still runs, but it never
+touches a skipped company's postings: they weren't looked at, so not seeing them says nothing. The
+companies it did crawl are judged the same way as on a full scan, so routine incremental refreshes
+(the dashboard's scheduled auto-refresh among them) expire roles that have closed. The directory's
+"no longer listed" diff is computed on full scans only.
 
 ## How companies diff against the baseline
 
@@ -89,9 +85,10 @@ re-scan the tool reports two deltas, relative to the **immediately preceding** s
 | Delta | Meaning |
 |---|---|
 | **New companies** | In this run's directory, never recorded before. |
-| **Gone companies** | Seen in the *previous* scan, absent from this one. |
+| **No longer listed** | Seen in the *previous* scan, absent from this one. |
 
-"Gone" fires **once**, the first time a company disappears — a company that's been absent for several
+The company itself is never removed, and nothing of its expires because of it: its postings are
+re-checked one by one (see below). "No longer listed" fires **once**, the first time a company disappears — a company that's been absent for several
 scans is not re-reported every run. On the very first scan both deltas are empty (there's no baseline
 to diff against).
 
@@ -130,9 +127,8 @@ cost first with `score --dry-run`.
 
 ## The posting lifecycle
 
-A posting moves through these states across scans. The key signal is `last_seen_scan` — the ID of the
-most recent scan that saw it. "Missed N scans" is simply the gap between the current scan ID and
-`last_seen_scan`; there's no separate miss counter.
+A posting moves through these states across scans. `last_seen_scan` records the most recent scan
+that saw it; there's no miss counter, and missing scans never expire a posting by themselves.
 
 ```mermaid
 stateDiagram-v2
@@ -142,49 +138,72 @@ stateDiagram-v2
     Scored --> SeenAgain: appears in a later scan
     SeenAgain --> SeenAgain: re-scored, last_seen advances
 
-    SeenAgain --> MissedOnce: not in this run's results
-    Scored --> MissedOnce: not in this run's results
+    SeenAgain --> Unseen: not in this run's results
+    Scored --> Unseen: not in this run's results
 
-    MissedOnce --> Expired: re-check confirms gone<br/>(404 / 410 / absent from ATS feed / expired-page marker)
-    MissedOnce --> SeenAgain: reappears next scan
-    MissedOnce --> Stale: still missing
-
-    Stale --> Expired: missing 2+ scans (heuristic sweep)
-    Stale --> SeenAgain: reappears (revived)
+    Unseen --> Expired: its board was read in full and no longer lists it
+    Unseen --> Expired: re-check confirms gone<br/>(404 / 410 / absent from a full ATS read / expired-page marker)
+    Unseen --> SeenAgain: reappears in a later scan
+    Unseen --> Unseen: read failed, cut short or inconclusive → stays open
 
     Expired --> SeenAgain: reappears → un-expired (revived)
     Expired --> [*]: stays expired, hidden by default
-
-    note right of MissedOnce
-        An inconclusive re-check
-        (timeout / unreachable feed)
-        leaves the posting live and
-        defers to the stale sweep.
-    end note
 ```
 
-### Why a posting disappears
+### Why a posting expires
 
-When a posting isn't in a run's results, the tool doesn't assume it's gone — it tries to confirm:
+When a posting isn't in a run's results, the tool doesn't assume it's gone. It expires it only on
+evidence:
 
-- **ATS-backed postings** (Greenhouse, Lever, Ashby, …) — the connector re-fetches the whole board
-  feed. If the feed loads and the posting isn't in it, it's **expired**. If the feed is unreachable,
-  the result is **inconclusive** and the posting is left for the stale sweep.
-- **Browser-scraped postings** — an HTTP GET to the posting URL. A `404`/`410`, or a body matching a
-  known "this job has closed" marker, means **expired**. A healthy `2xx` means **still live**.
-  Anything else is **inconclusive**.
+- **Its company's board was read in full this run** and the posting isn't on it. "In full" means the
+  read succeeded and wasn't cut short: a later page that failed, or a board bigger than the
+  connector's page cap, makes the read `partial`, and nothing absent from a partial read expires.
+  Only an ATS board counts, including one reached through a company's own careers page (a redirect,
+  an embed, a Phenom site). A rendered careers page never does, since it may show only its first
+  jobs or have failed to render.
+- **A liveness re-check confirms it's gone**, for a posting whose company wasn't crawled this run
+  (it left the directory, or it came from a feed that dropped it), or that a rendered careers page
+  no longer shows:
+  - **ATS-backed postings** (Greenhouse, Lever, Ashby, …): the connector re-reads the whole board. If
+    the read is complete and the posting isn't on it, it's **expired**. A failed or partial read is
+    **inconclusive**.
+  - **Other postings** (browser-scraped, job-board and pack feeds): an HTTP GET to the posting URL.
+    A `404`/`410`, or a body matching a known "this job has closed" marker, means **expired**. A
+    healthy `2xx` means **still live**. Anything else is **inconclusive**.
 
-Confirmed-gone postings are expired immediately. Inconclusive ones survive until they've been missing
-across **two or more** scans, at which point the stale-miss sweep expires them — a backstop so a flaky
-fetch doesn't expire a posting prematurely, but a genuinely-removed one still ages out.
+Inconclusive postings stay open. A company crawled this run whose board read failed or was cut short
+has its postings left alone when the board itself is what a re-check would read (Greenhouse, Lever,
+Ashby, …). Workday, UKG and Phenom postings, and rendered careers-page postings, get the per-URL
+re-check instead. A company an incremental scan skipped is left alone.
 
-**Feed outages.** When a posting feed (a user's job-board feed or a field pack's feed) fails to load,
-its postings weren't seen, but that's no evidence they're gone. The scan counts that feed's open
-postings as seen instead (`markSourceSeen`), so the outage doesn't advance their miss clock. Each
-job-board feed has its own `source` (`job-board-feed:<host>:<hash>`), so one broken feed never holds
-another feed's closed roles. The hold covers only postings actually fetched within the last
-`FEED_OUTAGE_GRACE_DAYS` (7) days: a feed that stays broken longer stops holding its roles, and they
-expire on the usual misses. If the feed comes back, a role still listed is revived.
+**Known limits.** Because nothing expires without evidence, a few postings can stay open longer than
+the job does:
+
+- A company whose Greenhouse, Lever, Ashby (or similar) board keeps failing, or keeps getting cut
+  short, keeps its postings until a read succeeds in full. The scan warns about the board each time.
+- A paged board read ends early ("listed 40 of 60") when a page comes back empty before the total
+  the first page reported. Nothing missing from it expires off that read. A board whose reported
+  total over-counts (or a Phenom site whose shifting search order hides some jobs, when it has no
+  sitemap) therefore never reads as complete, and its postings expire only through a re-check. The
+  same goes for a list where a job showed up on two pages (the order shifted, so another was missed)
+  and an Ashby board with a job that couldn't be read.
+- A company that moved off an ATS onto its own careers page keeps its old ATS postings while the old
+  board can't be read.
+- A company whose careers page leads to a board that now lists no jobs at all keeps its old postings:
+  an empty answer through a careers page isn't trusted as a full read.
+- A board can still hide a job from a read in a rare race: one job closes on a page already read
+  while another is posted on a page not yet read, so the count still adds up. The hidden job is
+  expired, and revived on the next scan that lists it.
+- A closed job whose URL redirects to a healthy page (often the careers listing) reads as live.
+- A posting that a re-check confirms live is re-checked again on the next scan.
+
+**Source outages.** When a posting feed (a job-board feed or a field pack's feed), the directory, or
+(in hybrid mode) the shared feed fails to load, the postings it would have covered aren't re-checked
+that scan. Each job-board feed has its own `source` (`job-board-feed:<host>:<hash>`), so one broken
+feed never holds another's roles. The hold covers only postings actually fetched within the last
+`FEED_OUTAGE_GRACE_DAYS` (7) days: past that, they're re-checked like any other unseen posting, and
+expire only if the re-check confirms it. If the feed comes back, a role still listed is revived. The
+hosted scanner fails its run when the directory can't be read, so the outage is visible.
 
 ## Re-scan reconciliation, end to end
 
@@ -202,7 +221,7 @@ sequenceDiagram
     S->>DB: open scan unit (scanId)
     S->>D: discover companies + postings
     D-->>S: postings + company list
-    S->>DB: diff companies → new / gone
+    S->>DB: diff companies → new / no longer listed
     loop every discovered posting
         S->>DB: upsert (mark seen this scan, un-expire if needed)
         S->>Sc: re-score against profile
@@ -210,14 +229,17 @@ sequenceDiagram
     end
     S->>DB: list live postings NOT seen this run
     loop each unseen posting
-        S->>D: re-fetch to check liveness
-        alt confirmed gone
+        alt its board was read in full this run
             S->>DB: expire now
-        else inconclusive
-            Note over S,DB: leave live, defer to sweep
+        else company not crawled, source not down
+            S->>D: re-check liveness
+            alt confirmed gone
+                S->>DB: expire now
+            else live or inconclusive
+                Note over S,DB: stays open
+            end
         end
     end
-    S->>DB: sweep: expire anything missing 2+ scans
     S->>DB: close scan unit (totals + diff)
     S-->>U: "+N new, -N gone, expired N"
 ```
@@ -253,9 +275,10 @@ actions persist.
 **A posting I applied to vanished — where is it?** It was expired (the role closed or dropped from
 its board). Use **Show expired** in the dashboard to find it.
 
-**Why was a posting expired when the role is clearly still open?** Most likely its board was
-temporarily unreachable across two scans and the stale sweep aged it out. The next successful scan
-that sees it will **revive** it automatically.
+**Why was a posting expired when the role is clearly still open?** Its board no longer listed it on
+a complete read, or its page answered 404 or showed a "this job has closed" marker. Boards sometimes
+take a role down and repost it under a new title or URL, which the tool sees as a new posting. A scan
+that sees the original again will **revive** it automatically.
 
 **Can I avoid re-paying for Claude scoring on every scan?** Not currently — re-scoring is
 unconditional. Scan deliberately rather than on a frequent auto-refresh if API cost is a concern, or
@@ -289,8 +312,9 @@ still saved from sourcing but have no new score this run. It is one summary line
 the run log lists each posting. `[scan-history] Failed to record scan-failure history: …` means the
 scan finished but the needs-attention bookkeeping wasn't updated, so that list may be one run stale.
 
-**Does "gone company" mean it's deleted?** No — it means the company left the directory (or you
-untracked it). Its already-discovered postings remain until they expire on their own.
+**Does "no longer listed" mean the company is deleted?** No. It means the company left the
+directory (or you untracked it). Companies are never removed, and its postings stay open until a
+re-check confirms each one has closed.
 
 ---
 

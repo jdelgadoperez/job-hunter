@@ -58,22 +58,6 @@ describe("PostgresScanStore.recordDirectory", () => {
   });
 });
 
-describe("PostgresScanStore.expireStalePostings", () => {
-  test("counts only finished full scans in its staleness predicate", async () => {
-    const sql = fakeSql([]);
-    const store = new PostgresScanStore(sql as never);
-    await store.expireStalePostings(10, 2);
-    const update = sql.calls.find((c) =>
-      c.strings.join("").includes("UPDATE postings SET expired_at"),
-    );
-    const query = update?.strings.join("") ?? "";
-    expect(query).toContain("kind = 'full'");
-    // A crashed/unfinished scan (finished_at IS NULL) must not advance the staleness clock — parity
-    // with the SQLite Repository, so a worker that crashes twice can't expire live postings.
-    expect(query).toContain("finished_at IS NOT NULL");
-  });
-});
-
 describe("PostgresScanStore.pruneExpiredPostings", () => {
   test("deletes only postings expired longer than the retention window", async () => {
     const sql = fakeSql(Object.assign([], { count: 7 }));
@@ -93,17 +77,5 @@ describe("PostgresScanStore.pruneExpiredPostings", () => {
     const store = new PostgresScanStore(sql as never);
     expect(await store.pruneExpiredPostings(days)).toBe(0);
     expect(sql.calls).toHaveLength(0);
-  });
-});
-
-describe("PostgresScanStore.markSourceSeen", () => {
-  test("stamps open postings from the source fetched since the cutoff with the scan", async () => {
-    const sql = fakeSql([{ id: "a" }, { id: "b" }]);
-    const store = new PostgresScanStore(sql as never);
-    const since = new Date("2026-06-01T00:00:00Z");
-    expect(await store.markSourceSeen("jobicy:data", 7, since)).toBe(2);
-    const update = sql.calls.find((c) => c.strings.join("").includes("SET last_seen_scan"));
-    expect(update?.strings.join("?")).toContain("fetched_at >= ?");
-    expect(update?.values).toEqual([7, "jobicy:data", since]);
   });
 });

@@ -10,6 +10,7 @@ import {
   planDetailFetches,
 } from "../description-cache";
 import { makePostingId } from "../posting-id";
+import { readSitemap } from "../sitemap";
 import { type FeedRetryOptions, fetchWithRetry } from "./fetch-feed";
 import type { AtsConnector, ConnectorContext, ConnectorResult } from "./types";
 
@@ -32,8 +33,6 @@ const MAX_PASSES = 3;
 const MAX_BARREN_PAGES = 3;
 /** Search pages in a row that fail (after retries) before a pass gives up. */
 const MAX_FAILED_PAGES = 3;
-/** Child sitemaps followed from a sitemap index. */
-const MAX_SITEMAP_FILES = 20;
 /**
  * Job pages fetched per site per scan. A first scan of a large site would otherwise send thousands;
  * jobs past the cap use the list's teaser and skills, uncached, and get their page on a later scan.
@@ -336,6 +335,9 @@ export class PhenomConnector implements AtsConnector {
     let barren = 0;
     let failedInRow = 0;
     const failures: string[] = [];
+    // The job count the first page reports. A pass that ends with fewer distinct jobs missed some
+    // (the order shifts between pages), so it isn't a full list.
+    let totalHits: number | undefined;
     let page = 0;
     for (; page < MAX_PAGES; page += 1) {
       const from = page * PAGE_SIZE;
@@ -361,6 +363,7 @@ export class PhenomConnector implements AtsConnector {
       failedInRow = 0;
 
       const search = result.data.eagerLoadRefineSearch;
+      if (page === 0) totalHits = search.totalHits;
       let added = 0;
       for (const raw of search.data.jobs) {
         const job = PhenomJob.safeParse(raw);
@@ -373,12 +376,14 @@ export class PhenomConnector implements AtsConnector {
         search.data.jobs.length === 0 ||
         (search.totalHits !== undefined && from + search.data.jobs.length >= search.totalHits);
       if (reachedEnd) {
-        return {
-          ok: true,
-          jobs,
-          pages: page + 1,
-          ...(failures.length ? { partial: skippedPages(failures) } : {}),
-        };
+        const short =
+          totalHits !== undefined && jobs.length < totalHits
+            ? `listed ${jobs.length} of ${totalHits} jobs`
+            : undefined;
+        const partial = [short, failures.length ? skippedPages(failures) : undefined]
+          .filter((part) => part !== undefined)
+          .join("; ");
+        return { ok: true, jobs, pages: page + 1, ...(partial ? { partial } : {}) };
       }
       // Shifting order can make one page all repeats; several in a row means the site ignores
       // `from`, so stop.
@@ -411,47 +416,24 @@ function stoppedEarly(pages: number, totalHits: number | undefined): string {
 /** Every job id in the site's sitemap (`sitemap.xml`, or `sitemap_index.xml` and its children);
  *  null when there is none or it can't be read. */
 async function readSitemapJobIds(baseUrl: string, fetcher: Fetcher): Promise<Set<string> | null> {
-  const host = new URL(baseUrl).hostname;
   const jobPrefix = new URL("job/", baseUrl).href;
   for (const name of ["sitemap.xml", "sitemap_index.xml"]) {
-    const top = await fetchText(new URL(name, baseUrl).href, fetcher);
-    if (top === undefined) continue;
-    const bodies = [top];
-    if (/<sitemapindex[\s>]/i.test(top)) {
-      bodies.length = 0;
-      const children = xmlLocs(top).filter((loc) => {
-        try {
-          return new URL(loc).hostname === host;
-        } catch {
-          return false;
-        }
-      });
-      // Too many files to read: a partial id list would hide jobs as "complete", so don't use one.
-      if (children.length > MAX_SITEMAP_FILES) return null;
-      for (const child of children) {
-        const body = await fetchText(child, fetcher);
-        if (body === undefined) return null; // an incomplete list would look like missing jobs
-        bodies.push(body);
-      }
-    }
+    const read = await readSitemap(new URL(name, baseUrl).href, {
+      fetchText: (url) => fetchText(url, fetcher),
+    });
+    if (!read.ok && read.reason === "missing") continue;
+    // A partial id list would hide jobs as "complete", so don't use one.
+    if (!read.ok) return null;
     const ids = new Set<string>();
-    for (const body of bodies) {
-      for (const loc of xmlLocs(body)) {
-        if (!loc.startsWith(jobPrefix)) continue;
-        const id = loc.slice(jobPrefix.length).split("/")[0];
-        if (id) ids.add(safeDecode(id));
-      }
+    for (const { loc } of read.entries) {
+      if (!loc.startsWith(jobPrefix)) continue;
+      const id = loc.slice(jobPrefix.length).split("/")[0];
+      if (id) ids.add(safeDecode(id));
     }
     // A sitemap of landing pages only: the jobs may be in the other file.
     if (ids.size > 0) return ids;
   }
   return null;
-}
-
-function xmlLocs(xml: string): string[] {
-  return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)].map((m) =>
-    (m[1] ?? "").replace(/&amp;/g, "&"),
-  );
 }
 
 function safeDecode(value: string): string {

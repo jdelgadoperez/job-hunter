@@ -40,6 +40,23 @@ Connectors currently implemented: Greenhouse, Lever, Ashby, Workday, Rippling, R
 SmartRecruiters, BambooHR, UKG, Breezy, Workable, Phenom (`connectors/registry.ts`), plus a
 JSON-LD/`schema.org` JobPosting fallback and host-fingerprint detection (`detect-ats-fingerprint.ts`).
 
+What every connector's postings have in common once discovery returns them:
+
+- **Plain-text descriptions.** Boards send HTML, sometimes entity-escaped HTML (Greenhouse's
+  `&lt;p&gt;`). `discover` runs every description through `descriptionText`
+  (`src/domain/plain-text.ts`): it decodes the escaping, turns block tags into line breaks, drops
+  the rest of the markup, and decodes every named and numeric entity. Job-board RSS/Atom feeds and
+  Jobicy, which don't go through `discover`, use the same `plainText` helper. Descriptions already
+  stored are cleaned the next time a scan reads their board.
+- **Posted dates where the board gives one.** `postedAt` comes from Greenhouse `first_published`,
+  Lever `createdAt`, Ashby `publishedAt`, Recruitee `published_at`, SmartRecruiters `releasedDate`
+  and JSON-LD `datePosted`. A missing or unparseable date leaves it unset; nothing is guessed.
+- **One bad job doesn't sink a board.** Greenhouse, Lever, Ashby and Recruitee check each job on its
+  own. Jobs that can't be read are skipped and the read is marked partial: a scan warning says how
+  many, and a posting the partial read lacks counts as unknown, not gone, so it isn't expired (see
+  [re-scan-behavior.md](re-scan-behavior.md)). Only a response where no job can be read fails the
+  board.
+
 ---
 
 ## 1. ATS-native public APIs

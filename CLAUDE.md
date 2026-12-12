@@ -22,6 +22,7 @@ npm run test:coverage  # with the CI coverage gate (see thresholds below)
 npm run test:web       # web dashboard tests (jsdom + React Testing Library, web/vitest.config.ts)
 npm run typecheck      # tsc --noEmit (server + CLI)
 npm run typecheck:web  # tsc for the web dashboard (web/tsconfig.json)
+npm run typecheck:scripts # tsc over scripts/ and the config files (tsconfig.scripts.json)
 npm run lint           # Biome check (lint + format)
 npm run lint:fix       # Biome auto-fix
 npm run build:web      # build the dashboard to web/dist
@@ -36,9 +37,10 @@ npx vitest run src/discovery/discover.test.ts          # one file
 npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 ```
 
-CI (`.github/workflows/ci.yml`) runs three jobs in parallel: lint + typecheck + typecheck:web + the
-review-gate script's shell test;
-test:coverage (unit + integration in one run, with the gate); and test:web + build:web. A `check`
+CI (`.github/workflows/ci.yml`) runs four jobs in parallel: lint + typecheck + typecheck:web +
+typecheck:scripts + the review-gate script's shell test; test:coverage (unit + integration in one run,
+with the gate); test:web + build:web; and the Supabase migrations applied by the worker's runner to a
+local `supabase db start` database (all on the first run, none on the second). A `check`
 job gathers them into the single status the `main` ruleset requires. The ruleset also requires
 three `review-gate/*` statuses (code review, staff-eng pre-flight, security review) on the head of a
 `claude/*` PR, posted by `.claude/hooks/record-review.sh` (directly, or through a PR comment that
@@ -66,8 +68,9 @@ real browser, no live network.
   de-dups by normalized careers URL, then for each lead either resolves a known ATS connector
   (`resolve-ats.ts`). A careers page on the company's own domain gets one plain GET first
   (`careers-page.ts`): a Phenom site, or a page that redirects to or embeds exactly one connected
-  board (`embedded-board.ts`), is read by that connector; anything else is rendered in a browser
-  (`connectors/browser.ts`).
+  board (`embedded-board.ts`), is read by that connector; anything else is read through its sitemap
+  and job pages' `JobPosting` data (`connectors/sitemap-jobs.ts`, robots.txt first; see
+  `docs/sitemap-jobs.md`), and failing that rendered in a browser (`connectors/browser.ts`).
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
 - **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,
@@ -88,9 +91,10 @@ real browser, no live network.
   (`docs/field-packs.md`). Packs can also list employers that hire for the field
   (`sources/data/field-pack-employers.json`): the hosted scanner crawls all of them, local scans
   only active packs; hybrid scans keep their postings (scoring ranks off-field roles low).
-- **`src/freshness/`** — posting liveness. After a scan, postings not seen this run are re-fetched
-  and expired immediately if confirmed gone (`detect-liveness.ts`); inconclusive ones fall to the
-  consecutive-miss heuristic (`repo.expireStalePostings`).
+- **`src/freshness/`** — posting liveness. A posting expires only on evidence: it's missing from a
+  complete read of its own board, or a re-fetch confirms it's gone (`detect-liveness.ts`,
+  `expireClosedPostings` in `src/cli/commands.ts`). Inconclusive checks keep it live. Companies are
+  never removed, only postings.
 - **Licenses** — `src/domain/licenses.ts` reads license requirements from postings and compares
   them with the profile's `credentials`; `/api/matches` tags and can hide unmet ones
   (`docs/licenses.md`).

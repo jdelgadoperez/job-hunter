@@ -50,6 +50,7 @@ const METHOD_LABEL: Record<string, string> = {
   phenom: "Phenom",
   recruitee: "Recruitee",
   rippling: "Rippling",
+  sitemap: "Site job pages",
   smartrecruiters: "SmartRecruiters",
   ukg: "UKG",
   workable: "Workable",

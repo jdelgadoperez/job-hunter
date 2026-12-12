@@ -19,6 +19,7 @@
     "test:web": "vitest run --config web/vitest.config.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:web": "tsc -p web/tsconfig.json",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "dev": "node --import tsx scripts/dev.ts",
     "dev:web": "vite web",
     "build:web": "vite build web",
@@ -40,6 +41,7 @@
     "analyze:custom-domains": "node --import tsx scripts/probe-custom-domains.ts",
     "analyze:unscrapable": "node --import tsx scripts/probe-unscrapable.ts",
     "analyze:embedded-boards": "node --import tsx scripts/probe-embedded-boards.ts",
+    "analyze:sitemap-jobs": "node --import tsx scripts/probe-sitemap-jobs.ts",
     "build:skill-seed": "node --import tsx scripts/build-skill-seed.ts",
     "check:wiki-links": "node --import tsx scripts/check-wiki-links.ts",
     "prepare": "husky"
@@ -75,6 +77,7 @@
     "@hono/node-server": "^2.0.12",
     "@tanstack/react-query": "^5.101.4",
     "better-sqlite3": "^12.11.1",
+    "decode-named-character-reference": "^1.3.0",
     "hono": "^4.12.31",
     "lucide-react": "^1.25.0",
     "mammoth": "^1.12.0",

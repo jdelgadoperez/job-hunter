@@ -74,6 +74,7 @@ describe("AshbyConnector", () => {
     expect(engineer && "location" in engineer).toBe(false);
     expect(engineer && "remote" in engineer).toBe(false);
     expect(designer?.remote).toBe(true);
+    expect(result.partial).toBe("1 job(s) couldn't be read (first at [1].title)");
   });
 
   it("fails for a non-200 status", async () => {
@@ -224,5 +225,25 @@ describe("AshbyConnector — remote field", () => {
     const result = await new AshbyConnector().fetchPostings("acme", fetcher);
     if (!result.ok) throw new Error("expected ok");
     expect(result.postings[0]?.remote).toBe(false);
+  });
+});
+
+describe("AshbyConnector — posted date", () => {
+  it("reads publishedAt as postedAt", async () => {
+    const feed = {
+      jobs: [
+        {
+          title: "Engineer",
+          jobUrl: "https://jobs.ashbyhq.com/acme/1",
+          publishedAt: "2026-10-20T12:00:00.000+00:00",
+        },
+      ],
+    };
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new AshbyConnector().fetchPostings("acme", fetcher);
+    if (!result.ok) throw new Error(`expected ok, got: ${result.warning}`);
+    expect(result.postings[0]?.postedAt?.toISOString()).toBe("2026-10-20T12:00:00.000Z");
   });
 });
