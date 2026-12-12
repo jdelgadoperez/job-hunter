@@ -68,7 +68,7 @@ export async function fetchAtsPostings<Feed, Job>(
   const postings: JobPosting[] = jobs.map((job) => {
     const mapped = opts.map(job);
     return {
-      id: makePostingId({ company: opts.boardToken, title: mapped.title, url: mapped.url }),
+      id: makePostingId({ source: opts.source, title: mapped.title, url: mapped.url }),
       company: opts.boardToken,
       title: mapped.title,
       url: mapped.url,

@@ -1,5 +1,6 @@
 import { rowToPosting } from "@app/backend/postgres-mappers";
 import { fetchFeed } from "@app/discovery/connectors/fetch-feed";
+import { makePostingId } from "@app/discovery/posting-id";
 import type { JobPosting, Warning } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
 import { z } from "zod";
@@ -94,7 +95,9 @@ export class HttpPostingFeed implements PostingFeed {
 
     const postings = rows.map((r) =>
       rowToPosting({
-        id: r.id,
+        // Recomputed rather than trusted, so a feed written by an older scanner (older ids) still
+        // lands on the same rows as this install's own scans.
+        id: makePostingId({ source: r.source, title: r.title, url: r.url }),
         company: r.company,
         title: r.title,
         url: r.url,

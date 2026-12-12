@@ -126,7 +126,7 @@ export class WorkdayConnector implements AtsConnector {
     const postings = jobs.map(
       (job) =>
         ({
-          id: makePostingId({ company: wd.tenant, title: job.title, url: job.url }),
+          id: makePostingId({ source: this.source, title: job.title, url: job.url }),
           company: wd.tenant,
           title: job.title,
           url: job.url,
