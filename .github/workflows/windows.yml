@@ -135,6 +135,7 @@ jobs:
       - name: Restart the service
         run: |
           $before = (Get-NetTCPConnection -LocalPort 48373 -State Listen).OwningProcess | Select-Object -First 1
+          if (-not $before) { throw "Nothing is listening on 48373 before the restart" }
           powershell -ExecutionPolicy Bypass -File .\service-restart.ps1
           if ($LASTEXITCODE -ne 0) { throw "service-restart.ps1 exited with $LASTEXITCODE" }
           $after = $null

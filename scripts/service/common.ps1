@@ -40,7 +40,12 @@ function Get-ServeEntry { return (Join-Path (Get-RepoDir) "src\cli\main.ts") }
 function Stop-DashboardProcess {
     $entry = Get-ServeEntry
     $procs = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
-        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($entry) -and $_.CommandLine.Contains("serve --no-open") }
+        Where-Object {
+            # Case-insensitive: Windows paths are, and the casing can differ between install and now.
+            $_.CommandLine -and
+            $_.CommandLine.IndexOf($entry, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+            $_.CommandLine.Contains("serve --no-open")
+        }
     foreach ($proc in $procs) {
         Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
     }
