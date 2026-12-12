@@ -260,8 +260,8 @@ export type SourcingOutcome = {
   /** Lead sources (or the shared feed) that couldn't be read this run. Their companies weren't
    *  crawled, so nothing of theirs was expired; the hosted worker reports this as a failed run. */
   failedLeadSources: string[];
-  /** Sources that found far fewer postings than in the last scan of the same kind (see
-   *  `yieldDrops`); each also has a warning. The hosted worker reports these as a failed run. */
+  /** Sources that found far fewer postings than in recent full scans (see `yieldDrops` and
+   *  `baselineCounts`); each also has a warning. The hosted worker reports these as a failed run. */
   yieldDrops: string[];
 };
 

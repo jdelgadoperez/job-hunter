@@ -115,7 +115,7 @@ async function main(): Promise<void> {
       );
       process.exitCode = 1;
     }
-    // A source that found far fewer postings than last run probably broke quietly (its warning is
+    // A source that found far fewer postings than in recent runs probably broke quietly (its warning is
     // above); fail the run so the alert fires instead of the feed thinning out unnoticed.
     if (outcome.yieldDrops.length > 0) {
       console.error(
