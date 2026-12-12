@@ -250,7 +250,7 @@ export function Home({ active = true }: { active?: boolean } = {}) {
             )}
             <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
               <label
-                className={`inline-flex h-9 items-center gap-2 rounded-md border border-control bg-surface px-3.5 text-sm font-medium text-fg transition-colors hover:border-faint hover:bg-raised focus-within:ring-3 focus-within:ring-ring/30 ${
+                className={`inline-flex h-9 items-center gap-2 rounded-md border border-control bg-surface px-3.5 text-sm font-medium text-fg transition-colors hover:border-muted hover:bg-raised focus-within:ring-3 focus-within:ring-ring/30 ${
                   upload.isPending ? "cursor-not-allowed opacity-50" : "cursor-pointer"
                 }`}
               >

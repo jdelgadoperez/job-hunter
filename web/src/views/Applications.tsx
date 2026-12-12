@@ -18,11 +18,13 @@ import {
 } from "../components/ui";
 import { formatCount, statusLabel } from "../format";
 import {
+  INPUT_DEBOUNCE_MS,
   useAddApplicationNote,
   useApplicationStats,
   useApplications,
   useArchiveApplication,
   useCreateApplication,
+  useDebounced,
   useRemoveApplication,
   useUpdateApplication,
 } from "../hooks";
@@ -230,7 +232,7 @@ function ApplicationRow({ app }: { app: Application }) {
                   href={app.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-muted hover:text-fg hover:underline"
+                  className="text-muted underline hover:text-fg"
                 >
                   posting
                 </a>
@@ -275,12 +277,14 @@ export function Applications() {
   const [archived, setArchived] = useState(false);
   const [status, setStatus] = useState<ApplicationStatus | undefined>(undefined);
   const [search, setSearch] = useState("");
+  // The list follows the search box once typing pauses, like the Matches search.
+  const settledSearch = useDebounced(search, INPUT_DEBOUNCE_MS).trim();
   const [adding, setAdding] = useState(false);
   const stats = useApplicationStats();
   const apps = useApplications({
     archived,
     ...(status ? { status } : {}),
-    ...(search.trim() ? { search: search.trim() } : {}),
+    ...(settledSearch ? { search: settledSearch } : {}),
   });
 
   const counts = archived ? stats.data?.archived : stats.data?.active;
@@ -320,7 +324,7 @@ export function Applications() {
             className="select w-full pl-9"
           />
         </div>
-        {counts && Object.keys(counts).length > 0 && !search.trim() ? (
+        {counts && Object.keys(counts).length > 0 && !settledSearch ? (
           <fieldset aria-label="Filter by status" className="flex flex-wrap gap-1">
             <Button
               variant="toggle"
@@ -329,14 +333,15 @@ export function Applications() {
             >
               All
             </Button>
-            {APPLICATION_STATUSES.filter((s) => counts[s]).map((s) => (
+            {/* The selected status stays visible at 0, so its filter can always be turned off. */}
+            {APPLICATION_STATUSES.filter((s) => counts[s] || status === s).map((s) => (
               <Button
                 key={s}
                 variant="toggle"
                 pressed={status === s}
                 onClick={() => setStatus(status === s ? undefined : s)}
               >
-                {statusLabel(s)} · {counts[s]}
+                {statusLabel(s)} · {counts[s] ?? 0}
               </Button>
             ))}
           </fieldset>
@@ -346,11 +351,29 @@ export function Applications() {
         </Button>
       </div>
 
+      {apps.isError && apps.data ? (
+        // A failed refresh keeps the list it already has.
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-md bg-pill-negative-bg px-3 py-2 text-sm text-pill-negative-ink"
+        >
+          <span>Couldn't refresh applications, showing the last results.</span>
+          <Button variant="ghost" onClick={() => void apps.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
       {apps.isLoading ? (
         <Loading label="Loading applications…" />
-      ) : apps.error ? (
-        <ErrorNote error={apps.error} />
-      ) : apps.data && apps.data.length > 0 ? (
+      ) : !apps.data ? (
+        <div className="space-y-2">
+          <ErrorNote error={apps.error} />
+          <Button variant="secondary" onClick={() => void apps.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : apps.data.length > 0 ? (
         <ul className="divide-y divide-rule rounded-lg border border-border bg-surface">
           {apps.data.map((app) => (
             <ApplicationRow key={app.id} app={app} />
@@ -358,7 +381,7 @@ export function Applications() {
         </ul>
       ) : (
         <Empty>
-          {search.trim() || status || archived
+          {settledSearch || status || archived
             ? "No applications match."
             : "No applications yet. Mark a match applied, or add one above."}
         </Empty>

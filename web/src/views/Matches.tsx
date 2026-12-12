@@ -3,13 +3,14 @@ import {
   Check,
   Globe,
   type LucideIcon,
+  MessageSquareText,
   RotateCcw,
   Search,
   Star,
   TrendingUp,
   Users,
 } from "lucide-react";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ScoredPosting } from "../api";
 import { type CompanyLink, companyDisplayName, companyLinks } from "../company-links";
 import {
@@ -22,14 +23,22 @@ import {
   SCORE_THRESHOLDS,
   ScorePill,
 } from "../components/ui";
-import { formatCount } from "../format";
-import { useMatchAction, useMatches, useProfile } from "../hooks";
+import { formatAbsoluteTime, formatCount, formatRelativeTime } from "../format";
+import {
+  INPUT_DEBOUNCE_MS,
+  useDebounced,
+  useLatestScan,
+  useMatchAction,
+  useMatches,
+  useProfile,
+} from "../hooks";
 
 // Semantic glyphs for each research link. lucide dropped brand marks, so these are generic icons
 // (people/reviews/funding/site) — the aria-label + title carry the actual meaning.
 const LINK_ICONS: Record<CompanyLink["key"], LucideIcon> = {
   website: Globe,
-  glassdoor: Star,
+  // Not Star: that's the Save button's icon, right next to these links.
+  glassdoor: MessageSquareText,
   linkedin: Users,
   crunchbase: TrendingUp,
 };
@@ -89,25 +98,39 @@ const MatchCard = memo(function MatchCard({
   // When the user is filtering by country, flag postings whose country couldn't be parsed — they're
   // kept in the results (we never silently drop unknowns) but the user should know why they appear.
   const showUnknownCountry = countryFilterActive && posting.country === undefined;
+  const posted = formatRelativeTime(posting.postedAt);
 
   return (
-    <li
-      className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-5 py-4 transition-colors hover:bg-raised ${expired ? "opacity-60" : ""}`}
-    >
-      <ScorePill score={result.score} />
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-5 py-4 transition-colors hover:bg-raised">
+      {/* An expired card dims only its score and title: dimming the whole card took the smaller
+          text below the contrast minimum. The "expired" pill carries the meaning. */}
+      <div className={expired ? "opacity-60" : undefined}>
+        <ScorePill score={result.score} />
+      </div>
       <div className="min-w-0">
         <a
           href={posting.url}
           target="_blank"
           rel="noreferrer"
-          className="text-[15px] font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 rounded-sm"
+          className={`text-[15px] font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 rounded-sm ${expired ? "opacity-60" : ""}`}
         >
           {posting.title}
         </a>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span>
-            {posting.company}
+            {companyDisplayName(posting.company)}
             {posting.location ? ` · ${posting.location}` : ""}
+            {posted ? (
+              <>
+                {" · "}
+                <time
+                  dateTime={posting.postedAt}
+                  title={formatAbsoluteTime(posting.postedAt) ?? undefined}
+                >
+                  Posted {posted}
+                </time>
+              </>
+            ) : null}
           </span>
           {posting.remote ? <Pill tone="accent">Remote</Pill> : null}
           {showUnknownCountry ? (
@@ -239,7 +262,12 @@ const MatchCard = memo(function MatchCard({
 
 export function Matches() {
   // Default to the "relevant" floor so the list leads with genuinely relevant matches.
+  // The slider's position updates live; the query follows once it stops moving, so dragging across
+  // ten steps sends one request instead of ten (or twenty, with the Applied count).
+  const [minScoreInput, setMinScoreInput] = useState<number>(SCORE_THRESHOLDS.relevant);
   const [minScore, setMinScore] = useState<number>(SCORE_THRESHOLDS.relevant);
+  const settledMinScore = useDebounced(minScoreInput, INPUT_DEBOUNCE_MS);
+  useEffect(() => setMinScore(settledMinScore), [settledMinScore]);
   const [includeExpired, setIncludeExpired] = useState(false);
   const [includeDismissed, setIncludeDismissed] = useState(false);
   const [remoteOnly, setRemoteOnly] = useState(false);
@@ -249,10 +277,12 @@ export function Matches() {
   const [hideUnlicensed, setHideUnlicensed] = useState(false);
   // The license filter only makes sense once the user has listed their licenses.
   const hasCredentials = (useProfile().data?.credentials?.length ?? 0) > 0;
-  // The controlled input value (updates per keystroke) vs the committed term that drives the query.
-  // The query only re-runs on Enter or blur, so typing doesn't fire a request per character.
+  // The controlled input value (updates per keystroke) vs the term that drives the query. The query
+  // follows once typing pauses, like the Applications search; Enter or blur applies it at once.
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState<string | undefined>(undefined);
+  const settledSearch = useDebounced(searchInput, INPUT_DEBOUNCE_MS);
+  useEffect(() => setSearch(settledSearch.trim() || undefined), [settledSearch]);
   const commitSearch = () => setSearch(searchInput.trim() || undefined);
   // In the Applied view (onlyApplied) the include*/expired flags are meaningless — the server shows
   // exactly the applied set (expired included) — so we send only the filters that still apply. This
@@ -284,17 +314,18 @@ export function Matches() {
     search,
     hideUnlicensed,
   });
-  const appliedCount = appliedCountSource.data?.length ?? 0;
+  // No number while that query is failing: "Applied 0" would read as a fact.
+  const appliedCount = appliedCountSource.isError
+    ? null
+    : (appliedCountSource.data?.length ?? null);
 
   // Country dropdown options are derived from the main query rather than a separate fetch. Selecting
   // a country narrows the main query (and thus the countries present in it), so we accumulate every
   // country we've ever seen into a persistent superset — otherwise the dropdown would collapse to
   // just the selected country and the user couldn't switch directly to another.
-  // Whether any filter is narrowing the result set, so a zero-result list can say "loosen your
-  // filters" instead of misleadingly telling a user with data to go run a scan. minScore > 0 counts
-  // because even the default 50 floor can hide every posting in a sparse DB.
+  // Whether any filter differs from its default, which is when "Clear filters" has something to do.
   const filtersAreActive =
-    minScore > 0 ||
+    minScore !== SCORE_THRESHOLDS.relevant ||
     includeExpired ||
     includeDismissed ||
     remoteOnly ||
@@ -354,6 +385,8 @@ export function Matches() {
   // Resets every filter to its default value in one action. minScore goes back to the "relevant"
   // floor (not 0) so clearing filters mirrors the initial mount state, not a maximally-broad one.
   const clearFilters = () => {
+    // Both the slider and the query value, so the cleared query goes out once, not twice.
+    setMinScoreInput(SCORE_THRESHOLDS.relevant);
     setMinScore(SCORE_THRESHOLDS.relevant);
     setIncludeExpired(false);
     setIncludeDismissed(false);
@@ -361,9 +394,12 @@ export function Matches() {
     setCountry(undefined);
     setIncludeApplied(false);
     setOnlyApplied(false);
+    setHideUnlicensed(false);
     setSearchInput("");
     setSearch(undefined);
   };
+  const latestScan = useLatestScan();
+  const neverScanned = latestScan.isSuccess && latestScan.data === null;
 
   const checkLabel =
     "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted hover:text-fg";
@@ -398,7 +434,7 @@ export function Matches() {
           </div>
           <div className="flex h-9 items-center gap-3 px-1">
             <label htmlFor="minScore" className="num text-sm whitespace-nowrap text-muted">
-              Minimum score: <span className="font-semibold text-fg">{minScore}</span>
+              Minimum score: <span className="font-semibold text-fg">{minScoreInput}</span>
             </label>
             <input
               id="minScore"
@@ -406,8 +442,8 @@ export function Matches() {
               min={0}
               max={100}
               step={5}
-              value={minScore}
-              onChange={(e) => setMinScore(Number(e.target.value))}
+              value={minScoreInput}
+              onChange={(e) => setMinScoreInput(Number(e.target.value))}
               className="control w-32"
             />
           </div>
@@ -439,7 +475,10 @@ export function Matches() {
               pressed={onlyApplied}
               onClick={() => setOnlyApplied((v) => !v)}
             >
-              Applied <span className="num text-faint">{formatCount(appliedCount)}</span>
+              Applied{" "}
+              {appliedCount === null ? null : (
+                <span className="num text-faint">{formatCount(appliedCount)}</span>
+              )}
             </Button>
           </div>
         </div>
@@ -500,7 +539,7 @@ export function Matches() {
         </div>
       </div>
 
-      {matches.data && matches.data.length > 0 ? (
+      {matches.data && matches.data.length > 0 && !matches.isError ? (
         <p className="num text-sm text-muted">
           Showing{" "}
           <span className="font-semibold text-fg">
@@ -516,19 +555,51 @@ export function Matches() {
         </p>
       ) : null}
 
+      {matches.isError && matches.data ? (
+        // A failed refresh keeps the list it already has: say so, and offer a retry.
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-md bg-pill-negative-bg px-3 py-2 text-sm text-pill-negative-ink"
+        >
+          <span>Couldn't refresh matches, showing the last results.</span>
+          <Button variant="ghost" onClick={() => void matches.refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
       {matches.isPending ? (
         <Loading label="Loading matches…" />
-      ) : matches.isError ? (
-        <ErrorNote error={matches.error} />
+      ) : !matches.data ? (
+        <div className="space-y-2">
+          <ErrorNote error={matches.error} />
+          <Button variant="secondary" onClick={() => void matches.refetch()}>
+            Retry
+          </Button>
+        </div>
       ) : matches.data.length === 0 ? (
         <Empty>
-          {filtersAreActive
-            ? "No matches at these filters. Try lowering the minimum score or clearing filters."
-            : "No matches yet. Run a scan from the Home tab."}
+          {neverScanned ? (
+            <>
+              No scan yet.{" "}
+              <a href="#home" className="text-link underline">
+                Run your first scan
+              </a>{" "}
+              from Home.
+            </>
+          ) : filtersAreActive ? (
+            "No matches at these filters. Try lowering the minimum score or clearing filters."
+          ) : (
+            "No matches at the default filters. Lower the minimum score, or show expired or dismissed roles."
+          )}
         </Empty>
       ) : (
         <>
-          <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-border bg-surface">
+          {/* While a filter change loads, the previous list stays up, faded, until the new one lands. */}
+          <ul
+            aria-busy={matches.isPlaceholderData}
+            className={`divide-y divide-rule overflow-hidden rounded-lg border border-border bg-surface transition-opacity ${matches.isPlaceholderData ? "opacity-60" : ""}`}
+          >
             {visibleMatches.map((m) => (
               <MatchCard
                 key={m.posting.id}

@@ -19,11 +19,11 @@
  *   active   slate-200  selected nav / rows      slate-700
  *   border   slate-200  card edges               slate-800
  *   rule     slate-100  row dividers             slate-800/60 over slate-900
- *   control  slate-300  input borders            slate-700
+ *   control  slate-500  input + button borders   slate-500 (≥3:1 on surface, WCAG non-text)
  *   fg       slate-900  primary text             slate-100
  *   muted    slate-600  secondary text           slate-300
  *   faint    slate-500  meta (≥4.5:1 on canvas)  slate-400
- *   primary  blue-600   the one filled action    blue-600 (white text in both themes)
+ *   primary  blue-600   the one filled action    blue-600 (white text in both themes; hover blue-700)
  *   accent   blue-600   score, selection, focus  blue-400
  *   accent-soft / accent-ink: blue-50 + blue-700 (dark: blue-950 + blue-300)
  *   success / warning / danger: emerald / amber / rose; pills use the -50/-700 (dark -950/-300) pairs.
@@ -39,14 +39,14 @@
   --color-active: #e2e8f0;
   --color-border: #e2e8f0;
   --color-rule: #f1f5f9;
-  --color-control: #cad5e2;
+  --color-control: #62748e;
   --color-fg: #0f172b;
   --color-muted: #45556c;
   /* Meta text sits on the canvas as well as on white, so it is set to clear 4.5:1 on slate-50. */
   --color-faint: #62748e;
   /* The primary action takes the accent: the one place a fill of colour appears. */
   --color-primary: #155dfc;
-  --color-primary-hover: #2b7fff;
+  --color-primary-hover: #1447e6;
   --color-on-primary: #ffffff;
   --color-accent: #155dfc;
   --color-accent-track: #dbeafe;
@@ -80,12 +80,12 @@
   --color-active: #314158;
   --color-border: #1d293d;
   --color-rule: #172236;
-  --color-control: #314158;
+  --color-control: #62748e;
   --color-fg: #f1f5f9;
   --color-muted: #cad5e2;
   --color-faint: #90a1b9;
   --color-primary: #155dfc;
-  --color-primary-hover: #2b7fff;
+  --color-primary-hover: #1447e6;
   --color-on-primary: #ffffff;
   --color-accent: #51a2ff;
   --color-accent-track: #1c398e;
@@ -124,7 +124,7 @@
 
 @layer components {
   .input {
-    @apply mt-2 h-9 w-full rounded-md border border-control bg-surface px-3 text-sm text-fg transition-colors placeholder:text-faint hover:border-faint focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20;
+    @apply mt-2 h-9 w-full rounded-md border border-control bg-surface px-3 text-sm text-fg transition-colors placeholder:text-faint hover:border-muted focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20;
   }
 
   /* Native checkboxes/radios/range: pick up the indigo accent and a focus ring matching the rest of
@@ -135,7 +135,7 @@
 
   /* Native <select>: bordered/themed like .input but inline-sized for toolbars. */
   .select {
-    @apply h-9 rounded-md border border-control bg-surface px-2.5 text-sm text-fg transition-colors hover:border-faint focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20;
+    @apply h-9 rounded-md border border-control bg-surface px-2.5 text-sm text-fg transition-colors hover:border-muted focus:border-ring focus:outline-none focus:ring-3 focus:ring-ring/20;
   }
 
   /* Rendered markdown (application notes). Tailwind's preflight strips element styles, so restore
