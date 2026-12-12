@@ -42,7 +42,7 @@ const MAX_TOKENS = 2048;
 
 /** The advisor tool block for a given advisor model. */
 function advisorTool(advisor: string) {
-  return { type: "advisor_20260301" as const, name: "advisor", model: advisor };
+  return { type: "advisor_20260301" as const, name: "advisor" as const, model: advisor };
 }
 
 /** The (executor, advisor) pairs to probe, target first, documented fallback second. */
@@ -256,7 +256,7 @@ async function tryCreatePath(
     messages,
   });
   const text = response.content
-    .filter((block): block is { type: "text"; text: string } => block.type === "text")
+    .filter((block) => block.type === "text")
     .map((block) => block.text)
     .join("");
   let parsedJson: unknown;

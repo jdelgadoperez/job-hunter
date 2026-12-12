@@ -30,10 +30,12 @@ set up automatically the first time the worker runs. The migrations create the t
 enable RLS so the anon key can only read `postings`/`companies`; every write requires the service-role
 key, which only the worker holds.
 
-To apply the schema **before** the first scan (or to preview a change), the optional
+To apply the schema **before** the first scan, the optional
 [`migrate`](../../.github/workflows/migrate.yml) workflow runs the same migration runner as the worker
-(`npm run migrate`) on merge to `main`, on **Actions → migrate → Run workflow**, and as a dry run on
-PRs. It uses the worker's **`DATABASE_URL`** secret, so there's nothing extra to configure. Locally,
+(`npm run migrate`) on merge to `main` and on **Actions → migrate → Run workflow**. It uses the
+worker's **`DATABASE_URL`** secret, from the repo or from the `production` environment that both it and
+`scan-worker` use. On PRs, CI
+applies the migrations to a local Supabase database instead, so no PR run sees the real one. Locally,
 `DATABASE_URL=… npm run migrate` applies and `npm run migrate -- --dry-run` lists what's pending. See
 the "Database schema & migrations" section of [`worker-runbook.md`](./worker-runbook.md) for details.
 

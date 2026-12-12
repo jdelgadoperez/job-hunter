@@ -25,6 +25,7 @@ Run the same checks CI runs, in this order:
 npm run lint          # Biome (lint + format) — use `npm run lint:fix` to auto-fix
 npm run typecheck     # server + CLI
 npm run typecheck:web # web dashboard
+npm run typecheck:scripts # scripts/ and config files
 npm run test:unit        # unit suite (offline)
 npm run test:integration # integration suite (offline; real SQLite, HTTP app, scan pipeline)
 npm run test:web      # web dashboard tests
@@ -45,8 +46,9 @@ npm run smoke:postgres    # exercise the hosted Postgres store (needs DATABASE_U
 The hosted scanner worker runs with `npm run scan:worker` (needs `DATABASE_URL`). Design docs,
 the local HTTP API, and backend runbooks are indexed in [`docs/`](docs/README.md).
 
-CI runs these as three parallel jobs (lint + both typechecks; `test:coverage`, which runs the unit
-and integration suites once with the gate; `test:web` + `build:web`), and a final `check` job
+CI runs these as parallel jobs (lint + the typechecks; `test:coverage`, which runs the unit
+and integration suites once with the gate; `test:web` + `build:web`; and the Supabase migrations
+applied to a local database), and a final `check` job
 reports them as the one required status. The coverage gate lives in `vitest.config.ts` (statements 92 / branches 85 /
 functions 90 / lines 93) and is measured over unit + integration together — keep new code green
 rather than lowering the floor.

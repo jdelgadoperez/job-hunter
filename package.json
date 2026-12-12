@@ -19,6 +19,7 @@
     "test:web": "vitest run --config web/vitest.config.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:web": "tsc -p web/tsconfig.json",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "dev": "node --import tsx scripts/dev.ts",
     "dev:web": "vite web",
     "build:web": "vite build web",

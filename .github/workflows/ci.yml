@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Read-only token: this workflow runs PR code (npm scripts, tests), which must not be able to write
+# to the repo or post statuses (such as the required review-gate ones).
+permissions:
+  contents: read
+
 # A new push to a PR branch supersedes the run in flight. Runs on main always finish.
 concurrency:
   group: ci-${{ github.ref }}
@@ -22,9 +27,10 @@ jobs:
   static:
     name: Lint + typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -39,15 +45,19 @@ jobs:
       - name: Typecheck (web)
         run: npm run typecheck:web
 
+      - name: Typecheck (scripts)
+        run: npm run typecheck:scripts
+
       - name: Review-gate status script
         run: bash .github/scripts/review-gate-status.test.sh
 
   test:
     name: Tests + coverage (unit + integration)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -61,9 +71,10 @@ jobs:
   web:
     name: Web dashboard (test + build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -75,10 +86,52 @@ jobs:
       - name: Build web dashboard
         run: npm run build:web
 
+  migrations:
+    name: Migrations (local Supabase Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.6.0
+      # Postgres with Supabase's roles and auth schema, which the migrations' policies rely on.
+      # `db start` would apply supabase/migrations/ itself, so start it without them and create only
+      # the empty ledger: the worker's own runner below must be what applies them.
+      - name: Start the local database (no migrations applied)
+        run: |
+          mv supabase/migrations "$RUNNER_TEMP/migrations"
+          supabase db start
+          mv "$RUNNER_TEMP/migrations" supabase/migrations
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+            CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+            CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations
+              (version text PRIMARY KEY, statements text[], name text);"
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Apply every migration with the worker's own runner, then again: the first run must apply all
+      # of them and the second none, which proves the ledger records and skips applied versions.
+      - name: Apply migrations twice
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          set -euo pipefail
+          expected=$(ls supabase/migrations/*.sql | wc -l)
+          npm run migrate | tee first.log
+          grep -q "applied ${expected} migration(s)" first.log
+          npm run migrate | tee second.log
+          grep -q "schema up to date" second.log
+
   check:
-    needs: [static, test, web]
+    needs: [static, test, web, migrations]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: All CI jobs passed
         env:

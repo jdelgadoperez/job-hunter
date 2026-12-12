@@ -3,14 +3,21 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch: {}
 
+# The action acts with RELEASE_PLEASE_TOKEN (below), so this run's own token needs no write access.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+# Two quick merges would otherwise run release-please side by side and race on the release PR.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Reads Conventional Commits since the last release, opens/updates a "Release PR" that bumps
       # package.json + updates CHANGELOG.md, and — when that PR is merged — tags and cuts the GitHub
