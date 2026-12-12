@@ -48,7 +48,7 @@ if (-not (Test-NodeOk)) {
         Write-Host "Couldn't set up a compatible Node automatically."
         Write-Host "Install Node 24 (see .nvmrc) from https://nodejs.org, then re-run ./install.ps1."
         Write-Host "Tip: you can leave 'Automatically install the necessary tools for Native Module" `
-            "compilation' unchecked — job-hunter uses a prebuilt SQLite binary, so no C++ tools are needed."
+            "compilation' unchecked - job-hunter uses a prebuilt SQLite binary, so no C++ tools are needed."
         exit 1
     }
 }
@@ -67,7 +67,7 @@ npm install
 # to install several GB of Visual Studio build tools they almost never need).
 node --input-type=commonjs -e "require('better-sqlite3')" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning "The better-sqlite3 native module didn't load — its prebuilt binary likely couldn't be downloaded (e.g. a proxy blocking GitHub Releases)."
+    Write-Warning "The better-sqlite3 native module didn't load - its prebuilt binary likely couldn't be downloaded (e.g. a proxy blocking GitHub Releases)."
     Write-Warning "Retry on a normal network, or run: npm rebuild better-sqlite3"
     Write-Warning "Only if that keeps failing do you need C++ build tools (the standalone VS Build Tools with 'Desktop development with C++'), not the full Visual Studio."
 }
