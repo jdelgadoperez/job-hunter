@@ -37,7 +37,7 @@ describe("RecruiteeConnector", () => {
     expect(first?.location).toBe(firstOffer.location);
     expect(first?.description).toBe(firstOffer.description);
     expect(first?.id).toBe(
-      makePostingId({ company: SLUG, title: firstOffer.title, url: firstOffer.careers_url }),
+      makePostingId({ source: "recruitee", title: firstOffer.title, url: firstOffer.careers_url }),
     );
     expect(first?.fetchedAt).toBeInstanceOf(Date);
   });

@@ -63,7 +63,7 @@ export class RipplingConnector implements AtsConnector {
         limit(async () => {
           const description = await this.fetchDescription(slug, job, fetcher);
           return {
-            id: makePostingId({ company: slug, title: job.title, url: job.url }),
+            id: makePostingId({ source: this.source, title: job.title, url: job.url }),
             company: slug,
             title: job.title,
             url: job.url,

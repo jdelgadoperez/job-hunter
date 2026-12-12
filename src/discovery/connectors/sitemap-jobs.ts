@@ -490,7 +490,7 @@ function toPosting(
 ): JobPosting {
   return {
     // The id hashes the host, not the display name, so renaming a company keeps its postings.
-    id: makePostingId({ company: host, title: data.title, url }),
+    id: makePostingId({ source: SITEMAP_SOURCE, title: data.title, url }),
     company: companyName?.trim() || data.organization || host,
     title: data.title,
     url,

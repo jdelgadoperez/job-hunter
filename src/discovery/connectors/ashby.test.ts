@@ -31,7 +31,7 @@ describe("AshbyConnector", () => {
     expect(first?.location).toBe("Remote - Worldwide");
     expect(first?.description).toContain("React");
     expect(first?.id).toBe(
-      makePostingId({ company: "acme", title: first?.title ?? "", url: first?.url ?? "" }),
+      makePostingId({ source: "ashby", title: first?.title ?? "", url: first?.url ?? "" }),
     );
     expect(first?.fetchedAt).toBeInstanceOf(Date);
     const hybrid = result.postings.find((p) => p.title === "Data Analyst");
