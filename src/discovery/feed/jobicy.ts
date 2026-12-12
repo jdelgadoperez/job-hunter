@@ -70,7 +70,7 @@ export class JobicyFeed implements PostingFeed {
       for (const job of result.data.jobs) {
         const posted = job.pubDate ? new Date(job.pubDate) : undefined;
         postings.push({
-          id: makePostingId({ company: job.companyName, title: job.jobTitle, url: job.url }),
+          id: makePostingId({ source: this.source, title: job.jobTitle, url: job.url }),
           company: job.companyName,
           title: job.jobTitle,
           url: job.url,

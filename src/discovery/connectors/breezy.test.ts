@@ -47,7 +47,7 @@ describe("BreezyConnector", () => {
     expect(first?.location).toBe(firstJob.location.name);
     expect(first?.description).toBe(expectedDescription);
     expect(first?.id).toBe(
-      makePostingId({ company: SLUG, title: firstJob.name, url: firstJob.url }),
+      makePostingId({ source: "breezy", title: firstJob.name, url: firstJob.url }),
     );
 
     // The second position page 404s, so it falls back to title + location.

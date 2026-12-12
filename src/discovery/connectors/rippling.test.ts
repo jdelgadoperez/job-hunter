@@ -55,7 +55,7 @@ describe("RipplingConnector", () => {
     const role = (detail.description as { role: string }).role;
     expect(first?.description).toBe(role.trim());
     expect(first?.id).toBe(
-      makePostingId({ company: SLUG, title: firstItem.name, url: firstItem.url }),
+      makePostingId({ source: "rippling", title: firstItem.name, url: firstItem.url }),
     );
     expect(first?.fetchedAt).toBeInstanceOf(Date);
     // The second job's detail 404s, so it falls back to a title + location description.
