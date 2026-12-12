@@ -7,6 +7,7 @@ import {
 } from "@app/discovery/description-cache";
 import type { DirectoryDiff, ScanScope, ScanStore } from "@app/discovery/scan-store";
 import type { JobPosting } from "@app/domain/types";
+import { planRekey } from "@app/storage/rekey-plan";
 import type { CompanyRef } from "@app/storage/repository";
 import type { Sql } from "postgres";
 import { type PostingRow, postingToRow, rowToPosting } from "./postgres-mappers";
@@ -260,6 +261,50 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
       WHERE expired_at IS NOT NULL
         AND expired_at < now() - make_interval(days => ${retentionDays})`;
     return result.count;
+  }
+
+  /**
+   * Move stored postings onto the current `makePostingId`, the same way the local store does
+   * (`planRekey`): each job's kept row takes the current id, and other rows of the same job keep
+   * their old id and are marked expired (the job stays live under the kept row). Nothing else in
+   * the hosted database refers to posting ids, so there's nothing to carry across. Safe to run on
+   * every start: once the ids are current it only reads them. Worker-only.
+   */
+  async rekeyPostings(): Promise<{ renamed: number; duplicates: number }> {
+    const rows = await this.sql<
+      {
+        id: string;
+        url: string;
+        title: string;
+        source: string;
+        expired_at: Date | null;
+        fetched_at: Date;
+      }[]
+    >`SELECT id, url, title, source, expired_at, fetched_at FROM postings`;
+    const plan = planRekey(
+      rows.map((r) => ({
+        id: r.id,
+        url: r.url,
+        title: r.title,
+        source: r.source,
+        expiredAt: r.expired_at ? new Date(r.expired_at).toISOString() : null,
+        fetchedAt: new Date(r.fetched_at).toISOString(),
+      })),
+    );
+    for (const part of chunk(plan.renames, INSERT_CHUNK_SIZE)) {
+      const pairs = part.map((r) => [r.from, r.to]);
+      await this.sql`
+        UPDATE postings SET id = v.to_id
+        FROM (VALUES ${this.sql(pairs)}) AS v(from_id, to_id)
+        WHERE postings.id = v.from_id`;
+    }
+    // Only live duplicates need a write; an expired one is already as this would leave it.
+    const live = new Set(rows.filter((r) => r.expired_at === null).map((r) => r.id));
+    const duplicates = plan.duplicates.filter((d) => live.has(d.id)).map((d) => d.id);
+    for (const part of chunk(duplicates, INSERT_CHUNK_SIZE)) {
+      await this.sql`UPDATE postings SET expired_at = now() WHERE id IN ${this.sql(part)}`;
+    }
+    return { renamed: plan.renames.length, duplicates: duplicates.length };
   }
 
   async finishScan(

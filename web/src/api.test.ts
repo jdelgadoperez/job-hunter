@@ -54,8 +54,8 @@ describe("api response validation", () => {
     await expect(api.getSettings()).rejects.toThrow();
   });
 
-  it("parses a matches response array", async () => {
-    const matches = [
+  it("parses a page of matches, sending the sort and page size", async () => {
+    const items = [
       {
         posting: {
           id: "p1",
@@ -63,7 +63,6 @@ describe("api response validation", () => {
           title: "Engineer",
           url: "https://acme.com/jobs/1",
           source: "greenhouse",
-          description: "build things",
           fetchedAt: "2026-06-30T00:00:00.000Z",
         },
         result: { score: 88, matchedSkills: ["typescript"], missingSkills: [] },
@@ -71,10 +70,14 @@ describe("api response validation", () => {
         expired: false,
       },
     ];
-    mockFetchOnce(matches);
+    const page = { items, total: 7, countries: ["US"], unknownLocation: 2 };
+    mockFetchOnce(page);
 
-    const parsed = await api.getMatches(50);
-    expect(parsed).toEqual(matches);
+    const parsed = await api.getMatches(50, {}, { sort: "posted", limit: 100 });
+    expect(parsed).toEqual(page);
+    expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toBe(
+      "/api/matches?minScore=50&sort=posted&limit=100",
+    );
   });
 
   it("surfaces the server's error message on a non-2xx response", async () => {

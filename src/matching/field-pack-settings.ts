@@ -24,9 +24,16 @@ export type FieldPackRepo = {
 export function fieldPackStatuses(
   repo: Pick<FieldPackRepo, "listSkills" | "getSetting" | "getLatestProfile">,
 ): PackStatus[] {
+  return statusesFor(repo, repo.getLatestProfile());
+}
+
+function statusesFor(
+  repo: Pick<FieldPackRepo, "listSkills" | "getSetting">,
+  profile: SkillProfile | undefined,
+): PackStatus[] {
   return packStatuses({
     skills: repo.listSkills(),
-    profileSkills: repo.getLatestProfile()?.skills ?? [],
+    profileSkills: profile?.skills ?? [],
     modes: catalogPackModes(repo),
   });
 }
@@ -35,8 +42,16 @@ export function fieldPackStatuses(
 export function fieldPackAreas(
   repo: Pick<FieldPackRepo, "listSkills" | "getSetting" | "getLatestProfile">,
 ): Set<string> {
+  return profilePackAreas(repo, repo.getLatestProfile());
+}
+
+/** `fieldPackAreas` for a profile the caller already has. */
+export function profilePackAreas(
+  repo: Pick<FieldPackRepo, "listSkills" | "getSetting">,
+  profile: SkillProfile | undefined,
+): Set<string> {
   return new Set(
-    fieldPackStatuses(repo)
+    statusesFor(repo, profile)
       .filter((status) => status.area)
       .map((status) => status.id),
   );

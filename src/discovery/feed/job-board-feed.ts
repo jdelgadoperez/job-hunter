@@ -239,13 +239,9 @@ export class JobBoardFeed implements PostingFeed {
       const remote =
         (item.location !== undefined && isRemote(item.location)) || /\bremote\b/i.test(item.title);
       return {
-        // Key the id on the item's own company, else the feed URL, never on the display name or
-        // the feed's title: renaming a feed must not turn every posting into a new row.
-        id: makePostingId({
-          company: item.company ?? this.config.url,
-          title: item.title,
-          url: item.url,
-        }),
+        // Keyed on the item's URL and title, never on the feed's display name: renaming a feed
+        // must not turn every posting into a new row.
+        id: makePostingId({ source: this.source, title: item.title, url: item.url }),
         company,
         title: item.title,
         url: item.url,

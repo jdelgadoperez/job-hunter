@@ -4,15 +4,39 @@ import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Matches } from "./Matches";
 
+type Scored = ReturnType<typeof scored>;
+
+/**
+ * What GET /api/matches sends for a full result list: the page the request's limit/offset asks
+ * for, the total, every country in the result and the unknown-location count. Other bodies pass
+ * through unchanged.
+ */
+function asPage(body: unknown, url: string): unknown {
+  if (!String(url).startsWith("/api/matches?") || !Array.isArray(body)) return body;
+  const list = body as Scored[];
+  const params = new URL(url, "http://localhost").searchParams;
+  const offset = Number(params.get("offset") ?? 0);
+  const limit = Number(params.get("limit") ?? 50);
+  const countries = [
+    ...new Set(list.flatMap((m) => (m.posting.country ? [m.posting.country] : []))),
+  ].sort();
+  return {
+    items: list.slice(offset, offset + limit),
+    total: list.length,
+    countries,
+    unknownLocation: list.filter((m) => m.posting.country === undefined).length,
+  };
+}
+
 function mockMatches(body: unknown) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(() =>
+    vi.fn((url: string) =>
       Promise.resolve({
         ok: true,
         status: 200,
         statusText: "OK",
-        json: () => Promise.resolve(body),
+        json: () => Promise.resolve(asPage(body, url)),
       }),
     ),
   );
@@ -27,6 +51,9 @@ function renderMatches() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // The view is remembered in the URL and storage; each test starts from the defaults.
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
 });
 
 type PostingSeed = { id: string; title: string; company: string; country?: string };
@@ -63,7 +90,7 @@ function mockSearchableMatches(all: PostingSeed[]) {
         ok: true,
         status: 200,
         statusText: "OK",
-        json: () => Promise.resolve(matched.map(scored)),
+        json: () => Promise.resolve(asPage(matched.map(scored), url)),
       });
     }),
   );
@@ -83,7 +110,7 @@ function mockCountryFilterableMatches(all: PostingSeed[]) {
         ok: true,
         status: 200,
         statusText: "OK",
-        json: () => Promise.resolve(matched.map(scored)),
+        json: () => Promise.resolve(asPage(matched.map(scored), url)),
       });
     }),
   );
@@ -128,7 +155,7 @@ function mockMatchesWithActions(seeds: PostingSeed[]) {
         ok: true,
         status: 200,
         statusText: "OK",
-        json: () => Promise.resolve(body),
+        json: () => Promise.resolve(asPage(body, url)),
       });
     }),
   );
@@ -224,7 +251,8 @@ describe("Matches empty state", () => {
           ok: true,
           status: 200,
           statusText: "OK",
-          json: () => Promise.resolve(url.includes("/api/scans/latest") ? latestScan : []),
+          json: () =>
+            Promise.resolve(url.includes("/api/scans/latest") ? latestScan : asPage([], url)),
         }),
       ),
     );
@@ -297,6 +325,18 @@ describe("Matches pagination", () => {
     await waitFor(() => expect(screen.getByText(/Posting Number 119/)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /show more/i })).not.toBeInTheDocument();
     expect(screen.getByText(/Showing/)).toHaveTextContent("Showing 120 matches");
+  });
+
+  it("asks the server for one more page per click, not the whole list up front", async () => {
+    mockMatches(manySeeds(120).map(scored));
+    renderMatches();
+
+    await screen.findByText(/Posting Number 0/);
+    const urls = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(urls().some((u) => u.includes("limit=50"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /show more/i }));
+    await waitFor(() => expect(urls().some((u) => u.includes("offset=50&limit=50"))).toBe(true));
+    expect(urls().some((u) => u.includes("limit=100"))).toBe(false);
   });
 
   it("does not show a Show more button when the result set fits in one page", async () => {
@@ -562,7 +602,7 @@ describe("Matches licenses", () => {
           ok: true,
           status: 200,
           statusText: "OK",
-          json: () => Promise.resolve(body),
+          json: () => Promise.resolve(asPage(body, url)),
         });
       }),
     );
@@ -608,7 +648,7 @@ describe("Matches clear filters — licenses", () => {
                     categories: [],
                     credentials: [{ name: "License", jurisdictions: ["Ohio"] }],
                   }
-                : [],
+                : asPage([], url),
             ),
         }),
       ),
@@ -680,9 +720,9 @@ describe("Matches refresh errors", () => {
           status: 200,
           statusText: "OK",
           json: () =>
-            Promise.resolve([
-              scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" }),
-            ]),
+            Promise.resolve(
+              asPage([scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" })], url),
+            ),
         });
       }),
     );
@@ -739,9 +779,9 @@ describe("Matches request count", () => {
           status: 200,
           statusText: "OK",
           json: () =>
-            Promise.resolve([
-              scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" }),
-            ]),
+            Promise.resolve(
+              asPage([scored({ id: "a", title: "Staff Platform Engineer", company: "Acme" })], url),
+            ),
         });
       }),
     );
@@ -759,5 +799,65 @@ describe("Matches request count", () => {
 
     expect(urls.some((u) => u.includes("minScore=20"))).toBe(false);
     expect(slider).toHaveValue("50");
+  });
+});
+
+describe("Matches sort and remembered view", () => {
+  it("sends the chosen sort and counts it as a filter to clear", async () => {
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+    await screen.findByText("Engineer");
+
+    fireEvent.change(screen.getByLabelText(/sort/i), { target: { value: "posted" } });
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes("sort=posted"))).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /clear filters/i }));
+    expect(screen.getByLabelText(/sort/i)).toHaveValue("score");
+  });
+
+  it("opens with the filters in the URL", async () => {
+    window.history.replaceState(null, "", "/#matches?min=70&q=platform&sort=company&remote=1");
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+    await screen.findByText("Engineer");
+
+    expect(screen.getByLabelText(/search matches/i)).toHaveValue("platform");
+    expect(screen.getByLabelText(/sort/i)).toHaveValue("company");
+    expect(screen.getByLabelText("Remote only")).toBeChecked();
+    const first = String(
+      vi.mocked(fetch).mock.calls.find(([u]) => String(u).startsWith("/api/matches?"))?.[0],
+    );
+    expect(first).toContain("minScore=70");
+    expect(first).toContain("search=platform");
+    expect(first).toContain("sort=company");
+    expect(first).toContain("remoteOnly=true");
+  });
+
+  it("follows a link to other filters while it stays open, and restores its own on return", async () => {
+    window.history.replaceState(null, "", "/#matches");
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+    await screen.findByText("Engineer");
+
+    window.location.hash = "matches?q=platform&remote=1";
+    await waitFor(() => expect(screen.getByLabelText(/search matches/i)).toHaveValue("platform"));
+    expect(screen.getByLabelText("Remote only")).toBeChecked();
+
+    window.location.hash = "home";
+    window.location.hash = "matches";
+    await waitFor(() => expect(window.location.hash).toBe("#matches?q=platform&remote=1"));
+  });
+
+  it("writes a changed filter back to the URL", async () => {
+    window.history.replaceState(null, "", "/#matches");
+    mockMatches([scored({ id: "a", title: "Engineer", company: "Acme" })]);
+    renderMatches();
+    await screen.findByText("Engineer");
+
+    fireEvent.click(screen.getByLabelText("Remote only"));
+    await waitFor(() => expect(window.location.hash).toBe("#matches?remote=1"));
   });
 });

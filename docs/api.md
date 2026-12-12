@@ -24,7 +24,7 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/matches?minScore=` | ranked matches; each carries `license` when its posting states a license requirement, and `hideUnlicensed=true` drops ones the user isn't licensed for |
+| `GET /api/matches?minScore=` | one page of ranked matches: `{ items, total, countries, unknownLocation }`. `limit` (default 50, max 500) and `offset` pick the page; `sort` is `score` (default), `posted` or `company`. Items leave out the posting's description. Each carries `license` when its posting states a license requirement, and `hideUnlicensed=true` drops ones the user isn't licensed for |
 | `PUT\|DELETE /api/matches/:id/action` | save / dismiss / mark-applied a match (or clear the action) |
 | `GET /api/profile` | the skill profile (with suggested role keywords, skills-list items the dictionary doesn't know, and which parser ran) |
 | `POST /api/profile` | upload a resume (`.txt`/`.md`/`.pdf`/`.docx`) or post `{ "resumeText": … }`; adds a Claude pass when the `resumeParser` setting is `ai` and a key is set |

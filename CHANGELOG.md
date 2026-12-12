@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.16.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.15.1...job-hunter-v0.16.0) (2026-12-12)
+
+
+### Features
+
+* **discovery:** read careers sites through their sitemap and JobPosting data ([#260](https://github.com/jdelgadoperez/job-hunter/issues/260)) ([b33a0a3](https://github.com/jdelgadoperez/job-hunter/commit/b33a0a3e2f729ad18e1a5245637c2fe12af95c65))
+* **feeds:** field packs bring job boards read through their sitemap ([#267](https://github.com/jdelgadoperez/job-hunter/issues/267)) ([a93a47a](https://github.com/jdelgadoperez/job-hunter/commit/a93a47af205763efbd54589addac67e45340bc25))
+* **matches:** page and sort on the server, keep filters in the URL ([#273](https://github.com/jdelgadoperez/job-hunter/issues/273)) ([23a4f16](https://github.com/jdelgadoperez/job-hunter/commit/23a4f165ae793b5d5f528daee21381acada5a1a4))
+* **search-links:** link higher-ed boards from the education pack ([#274](https://github.com/jdelgadoperez/job-hunter/issues/274)) ([5c2a580](https://github.com/jdelgadoperez/job-hunter/commit/5c2a580e710709027c7c89de69b646145b694214))
+
+
+### Bug Fixes
+
+* **freshness:** expire postings only on evidence; never save a failed deep score ([#261](https://github.com/jdelgadoperez/job-hunter/issues/261)) ([1f39bea](https://github.com/jdelgadoperez/job-hunter/commit/1f39bea0894bb6291963cfa9441fe368e55fd694))
+* **identity:** key postings on a canonical job URL, keep scores and state ([#272](https://github.com/jdelgadoperez/job-hunter/issues/272)) ([df4c94c](https://github.com/jdelgadoperez/job-hunter/commit/df4c94cb1d499304fcfff0a0a854a74809d45247))
+* **ingestion:** plain-text descriptions, posted dates, per-job feed parsing ([#264](https://github.com/jdelgadoperez/job-hunter/issues/264)) ([5fdeee5](https://github.com/jdelgadoperez/job-hunter/commit/5fdeee5d96860ce78db52959badbf62da84ec63c))
+* **web:** dashboard quick wins from the audit ([#265](https://github.com/jdelgadoperez/job-hunter/issues/265)) ([bb751c1](https://github.com/jdelgadoperez/job-hunter/commit/bb751c140dfee6b77fc2347f2c64888fa03aa48a))
+
+
+### Dependencies
+
+* **deps:** bump googleapis/release-please-action ([#270](https://github.com/jdelgadoperez/job-hunter/issues/270)) ([e7ed04a](https://github.com/jdelgadoperez/job-hunter/commit/e7ed04a6c3dbc7a5a642a7a52bd8afd0d58ae148))
+* **deps:** bump hono from 4.13.17 to 5.0.0 ([#271](https://github.com/jdelgadoperez/job-hunter/issues/271)) ([fff2218](https://github.com/jdelgadoperez/job-hunter/commit/fff2218e99a1c07bf27a21ab5a9d71f0a060d410))
+* **deps:** bump lucide-react from 1.25.0 to 1.89.0 ([#269](https://github.com/jdelgadoperez/job-hunter/issues/269)) ([d93bdc8](https://github.com/jdelgadoperez/job-hunter/commit/d93bdc8b32d6d753225742165f251df979cf5f97))
+* **deps:** bump node from 24-bookworm-slim to 25-bookworm-slim ([#268](https://github.com/jdelgadoperez/job-hunter/issues/268)) ([2177010](https://github.com/jdelgadoperez/job-hunter/commit/2177010a10dee0a2bf35f7bc70a69c2e8831bc0e))
+
 ## [0.15.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.15.0...job-hunter-v0.15.1) (2026-12-11)
 
 

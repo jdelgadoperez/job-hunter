@@ -21,6 +21,9 @@ function mockAllEndpoints() {
 }
 
 function bodyFor(url: string): unknown {
+  if (url.startsWith("/api/matches?")) {
+    return { items: [], total: 0, countries: [], unknownLocation: 0 };
+  }
   if (url.includes("/api/version"))
     return { version: "1.0.0", behind: null, updateAvailable: false };
   if (url.includes("/api/update/status")) {
@@ -91,6 +94,8 @@ function renderApp() {
 
 beforeEach(() => {
   window.location.hash = "";
+  // The Matches view remembers its filters; each test starts without one.
+  window.localStorage.clear();
 });
 
 afterEach(() => {
@@ -151,6 +156,14 @@ describe("App accessibility", () => {
     await waitFor(() => expect(document.title).toBe("Home · job-hunter"));
     window.location.hash = "matches";
     await waitFor(() => expect(document.title).toBe("Matches · job-hunter"));
+  });
+
+  it("opens the Matches tab from a link that carries its filters", async () => {
+    mockAllEndpoints();
+    window.location.hash = "matches?min=70&remote=1";
+    renderApp();
+    await waitFor(() => expect(document.title).toBe("Matches · job-hunter"));
+    expect(await screen.findByLabelText("Remote only")).toBeChecked();
   });
 
   it("offers a skip link that moves focus to the content without changing the tab", async () => {

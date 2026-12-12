@@ -25,9 +25,12 @@ import { Skills } from "./views/Skills";
 const TABS = ["Home", "Matches", "Applications", "Skills", "Companies", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
-/** Map the URL hash (e.g. `#companies`) to a tab, falling back to Home. Case-insensitive. */
+/** Map the URL hash (e.g. `#companies`, `#matches?min=60`) to a tab, falling back to Home.
+ *  Case-insensitive. */
 function tabFromHash(): Tab {
-  const raw = window.location.hash.replace(/^#\/?/, "").toLowerCase();
+  // The Matches tab keeps its filters after a `?` (see match-view.ts); only the part before names
+  // the tab.
+  const raw = window.location.hash.replace(/^#\/?/, "").split("?")[0]?.toLowerCase() ?? "";
   return TABS.find((t) => t.toLowerCase() === raw) ?? "Home";
 }
 

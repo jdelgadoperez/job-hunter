@@ -45,7 +45,7 @@ export class WorkableConnector implements AtsConnector {
     const postings: JobPosting[] = jobs.map((job) => {
       const url = job.url ?? `https://apply.workable.com/${token}/j/${job.shortcode}/`;
       return {
-        id: makePostingId({ company: token, title: job.title, url }),
+        id: makePostingId({ source: this.source, title: job.title, url }),
         company: token,
         title: job.title,
         url,

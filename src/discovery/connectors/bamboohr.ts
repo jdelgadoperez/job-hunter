@@ -48,7 +48,7 @@ export class BambooHrConnector implements AtsConnector {
         limit(async () => {
           const { description, url } = await this.fetchDetail(slug, ref, fetcher);
           return {
-            id: makePostingId({ company: slug, title: ref.title, url }),
+            id: makePostingId({ source: this.source, title: ref.title, url }),
             company: slug,
             title: ref.title,
             url,

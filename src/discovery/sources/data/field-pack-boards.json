@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "packs": {
+    "healthcare": [
+      {
+        "name": "HospitalRecruiting",
+        "url": "https://www.hospitalrecruiting.com/job/",
+        "sitemaps": ["https://www.hospitalrecruiting.com/sitemap_jobs.xml"],
+        "maxJobPages": 50,
+        "terms": {
+          "url": "https://www.hospitalrecruiting.com/terms-and-conditions/",
+          "readOn": "2026-12-11",
+          "republish": false
+        }
+      }
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+import { makePostingId } from "@app/discovery/posting-id";
 import { describe, expect, test } from "vitest";
 import { PostgresScanStore } from "./postgres-scan-store";
 
@@ -77,5 +78,68 @@ describe("PostgresScanStore.pruneExpiredPostings", () => {
     const store = new PostgresScanStore(sql as never);
     expect(await store.pruneExpiredPostings(days)).toBe(0);
     expect(sql.calls).toHaveLength(0);
+  });
+});
+
+describe("PostgresScanStore.rekeyPostings", () => {
+  const url = "https://boards.greenhouse.io/acme/jobs/1";
+  const stored = [
+    {
+      id: "old",
+      url,
+      title: "Senior Engineer",
+      source: "greenhouse",
+      expired_at: null,
+      fetched_at: new Date("2026-12-10T00:00:00Z"),
+    },
+    {
+      id: "older",
+      url: `${url}/`,
+      title: "Engineer",
+      source: "greenhouse",
+      expired_at: new Date("2026-12-09T00:00:00Z"),
+      fetched_at: new Date("2026-12-01T00:00:00Z"),
+    },
+  ];
+
+  /** `fakeSql`, also callable as `sql(values)` the way porsager builds a VALUES or IN list. */
+  function sqlWithLists(rows: unknown[]) {
+    const tagged = fakeSql((text) => (text.includes("FROM postings") ? rows : []));
+    const sql = (first: unknown, ...rest: unknown[]) =>
+      Array.isArray(first) && !("raw" in first)
+        ? { list: first }
+        : tagged(first as TemplateStringsArray, ...rest);
+    return Object.assign(sql, { calls: tagged.calls });
+  }
+
+  test("renames each job's kept row and expires its duplicates under their old ids", async () => {
+    // The older copy is live too here, so it needs expiring.
+    const sql = sqlWithLists([stored[0], { ...stored[1], expired_at: null }]);
+    const result = await new PostgresScanStore(sql as never).rekeyPostings();
+    const keptId = makePostingId({ source: "greenhouse", title: "", url });
+    expect(result).toEqual({ renamed: 1, duplicates: 1 });
+    const rename = sql.calls.find((c) => c.strings.join("").includes("SET id = v.to_id"));
+    expect(rename?.values).toEqual([{ list: [["old", keptId]] }]);
+    const expire = sql.calls.find((c) => c.strings.join("").includes("expired_at = now()"));
+    expect(expire?.values).toEqual([{ list: ["older"] }]);
+  });
+
+  test("changes nothing once the ids are current", async () => {
+    const keptId = makePostingId({ source: "greenhouse", title: "", url });
+    const sql = sqlWithLists([{ ...stored[0], id: keptId }]);
+    expect(await new PostgresScanStore(sql as never).rekeyPostings()).toEqual({
+      renamed: 0,
+      duplicates: 0,
+    });
+    expect(sql.calls).toHaveLength(1);
+  });
+
+  test("leaves an already expired duplicate alone", async () => {
+    const sql = sqlWithLists(stored);
+    expect(await new PostgresScanStore(sql as never).rekeyPostings()).toEqual({
+      renamed: 1,
+      duplicates: 0,
+    });
+    expect(sql.calls.some((c) => c.strings.join("").includes("expired_at = now()"))).toBe(false);
   });
 });
