@@ -11,7 +11,12 @@ import { isPackBoardSource } from "@app/discovery/feed/pack-boards";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
-import { countBySource, yieldDrops } from "@app/discovery/source-yield";
+import {
+  BASELINE_SCANS,
+  baselineCounts,
+  countBySource,
+  yieldDrops,
+} from "@app/discovery/source-yield";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
 import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-packs";
@@ -282,7 +287,7 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   // async Postgres-backed store (both satisfy the ScanStore seam).
   const scanId = await repo.startScan(scope);
   try {
-    return await sourceScan(deps, scanId);
+    return await sourceScan(deps, scanId, scope);
   } catch (error) {
     // Say why the scan didn't finish, then let the caller handle the error as before. Recording it
     // must not hide the original error.
@@ -296,9 +301,12 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
 }
 
 /** Everything `runSourcing` does after opening the scan. */
-async function sourceScan(deps: SourcingDeps, scanId: number): Promise<SourcingOutcome> {
+async function sourceScan(
+  deps: SourcingDeps,
+  scanId: number,
+  scope: ScanScope,
+): Promise<SourcingOutcome> {
   const { repo, feed, onProgress } = deps;
-  const scope = deps.scope ?? "full";
 
   // For an incremental scan, skip directory companies crawled within the freshness window. Built
   // here so the same skip-set flows to whichever sourcing path runs (feed+tracked or full crawl).
@@ -372,16 +380,23 @@ async function sourceScan(deps: SourcingDeps, scanId: number): Promise<SourcingO
     fetcher: deps.discoverDeps.fetcher,
     onProgress,
   });
-  // A source that found far fewer postings than in the last full scan probably broke quietly. Only
+  // A source that found far fewer postings than in recent full scans probably broke quietly. Only
   // full scans are compared: an incremental scan skips a different set of recently crawled
-  // companies each time, and a retry crawls a handful, so their counts swing for no reason.
+  // companies each time, and a retry crawls a handful, so their counts swing for no reason. A scan
+  // whose directory or shared feed failed neither compares nor records its counts: it already
+  // reports that failure, and its shrunken counts would hide the next real drop.
   const sourceCounts = countBySource(postings);
-  const yieldWarnings =
-    scope === "full" ? yieldDrops(sourceCounts, await repo.lastSourceCounts("full")) : [];
+  const healthy = scope === "full" && !mainSourceFailed;
+  const yieldWarnings = healthy
+    ? yieldDrops(
+        sourceCounts,
+        baselineCounts(await repo.recentSourceCounts("full", BASELINE_SCANS)),
+      )
+    : [];
   await repo.finishScan(scanId, {
     postingsSeen: postings.length,
     companiesSeen: companies.length,
-    sourceCounts,
+    ...(healthy ? { sourceCounts } : {}),
     ...diff,
   });
 

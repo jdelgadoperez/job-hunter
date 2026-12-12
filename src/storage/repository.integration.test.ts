@@ -184,17 +184,17 @@ describe("incremental scans — directory diff", () => {
   it("keeps each scan's postings per source, read back per kind", () => {
     const repo = newRepo();
     const summary = { postingsSeen: 0, companiesSeen: 0, newCompanies: [], removedCompanies: [] };
-    expect(repo.lastSourceCounts("full")).toBeUndefined();
-    const full = repo.startScan("full");
-    repo.finishScan(full, { ...summary, sourceCounts: { greenhouse: 40, lever: 3 } });
-    const incremental = repo.startScan("incremental");
-    repo.finishScan(incremental, { ...summary, sourceCounts: { greenhouse: 2 } });
-    // A scan that never finished doesn't count.
+    expect(repo.recentSourceCounts("full", 3)).toEqual([]);
+    for (const greenhouse of [40, 30, 20]) {
+      repo.finishScan(repo.startScan("full"), { ...summary, sourceCounts: { greenhouse } });
+    }
+    repo.finishScan(repo.startScan("incremental"), { ...summary, sourceCounts: { greenhouse: 2 } });
+    // Neither a scan that never finished nor one that recorded no counts counts.
     repo.startScan("full");
+    repo.finishScan(repo.startScan("full"), summary);
 
-    expect(repo.lastSourceCounts("full")).toEqual({ greenhouse: 40, lever: 3 });
-    expect(repo.lastSourceCounts("incremental")).toEqual({ greenhouse: 2 });
-    expect(repo.lastSourceCounts("retry")).toBeUndefined();
+    expect(repo.recentSourceCounts("full", 2)).toEqual([{ greenhouse: 20 }, { greenhouse: 30 }]);
+    expect(repo.recentSourceCounts("incremental", 3)).toEqual([{ greenhouse: 2 }]);
     repo.close();
   });
 

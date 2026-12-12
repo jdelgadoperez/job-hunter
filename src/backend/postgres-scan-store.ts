@@ -327,12 +327,14 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
       WHERE id = ${scanId}`;
   }
 
-  async lastSourceCounts(kind: ScanScope): Promise<SourceCounts | undefined> {
+  async recentSourceCounts(kind: ScanScope, limit: number): Promise<SourceCounts[]> {
     const rows = await this.sql<{ source_counts: unknown }[]>`
       SELECT source_counts FROM scans
       WHERE kind = ${kind} AND finished_at IS NOT NULL AND source_counts IS NOT NULL
-      ORDER BY id DESC LIMIT 1`;
-    return rows[0] ? parseSourceCounts(rows[0].source_counts) : undefined;
+      ORDER BY id DESC LIMIT ${limit}`;
+    return rows
+      .map((row) => parseSourceCounts(row.source_counts))
+      .filter((counts): counts is SourceCounts => counts !== undefined);
   }
 
   async failScan(scanId: number, reason: string): Promise<void> {

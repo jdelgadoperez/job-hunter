@@ -146,13 +146,20 @@ The worker writes everything it got and then exits 1, so the scheduler's alert f
 
 - **A lead source couldn't be read** (`lead source(s) failed: …`). The directory was down, so its
   companies weren't crawled this run. Nothing of theirs expires.
-- **A source found far fewer postings than last run** (`source(s) found far fewer postings: …`).
-  Each scan records how many postings each source found (`scans.source_counts`: `greenhouse`,
-  `workday`, `browser`, each feed, …). A source that found none, or under half, of what it found in
-  the previous full run gets a warning naming both counts. That's how a source that
-  breaks quietly shows up: a changed API, a block, or a parser that stopped matching. A source
-  with fewer than 10 postings last time isn't judged. A real drop (a big employer closing most of
-  its roles) also trips this once; the next run compares against the new count.
+- **A source found far fewer postings than in recent runs** (`source(s) found far fewer postings:
+  …`). Each full scan records how many postings each source found (`scans.source_counts`:
+  `greenhouse`, `workday`, `browser`, each feed, …). A source's baseline is its best count over the
+  last 3 full runs. One that finds none, or under half of that, gets a warning naming both counts.
+  That's how a source that breaks quietly shows up: a changed API, a block, or a parser that
+  stopped matching. A source whose baseline is under 10 isn't judged.
+  - A source that stays broken keeps failing the run for 3 runs, then its baseline catches up and
+    the run goes green again. **A later green run doesn't mean the source was fixed:** read the
+    warnings of the run that first failed.
+  - A real drop (a big employer closing most of its roles) also fails up to 3 runs.
+  - A run whose directory couldn't be read doesn't compare or record counts, since its counts
+    would hide the next real drop.
+  - Two workers writing to one database (the GitHub Action and a home server, side by side) share
+    the baseline, so a source blocked from only one of them can make runs flip between red and green.
 
 A scan that stopped on an error records why in `scans.error`. A scan that's killed (a timeout, a
 signal) has no reason recorded and is left with `finished_at` empty.

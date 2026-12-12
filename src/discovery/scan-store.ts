@@ -50,8 +50,9 @@ export interface ScanStore {
       sourceCounts?: SourceCounts;
     } & DirectoryDiff,
   ): void | Promise<void>;
-  /** Per-source posting counts of the latest finished scan of this kind that recorded them. */
-  lastSourceCounts(kind: ScanScope): SourceCounts | undefined | Promise<SourceCounts | undefined>;
+  /** Per-source posting counts of the latest `limit` finished scans of this kind that recorded
+   *  them, newest first. */
+  recentSourceCounts(kind: ScanScope, limit: number): SourceCounts[] | Promise<SourceCounts[]>;
   /** Record why a scan stopped before finishing, so an unfinished scan isn't a mystery. */
   failScan(scanId: number, reason: string): void | Promise<void>;
 }

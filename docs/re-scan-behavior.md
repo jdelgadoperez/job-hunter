@@ -276,8 +276,9 @@ expired and dismissed postings are hidden. There is **no per-posting "new this r
 CLI — the diff totals are the signal.
 
 A full scan also warns about any source (an ATS such as `greenhouse`, the browser fallback, a feed)
-that found no postings, or under half as many as the previous full scan. Sources with fewer than 10
-postings last time aren't judged. Incremental and retry scans aren't compared, because each crawls a
+that found no postings, or under half of its best count over the last 3 full scans. Sources whose
+best count is under 10 aren't judged, and a scan whose directory or shared feed couldn't be read
+neither compares nor records counts. Incremental and retry scans aren't compared, because each crawls a
 different subset of companies. The counts are kept per scan
 (`scans.source_counts`), and a scan that stops on an error records why (`scans.error`).
 

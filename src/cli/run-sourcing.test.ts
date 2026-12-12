@@ -93,7 +93,7 @@ function fakeStore(
         ...(summary.sourceCounts ? { sourceCounts: summary.sourceCounts } : {}),
       });
     },
-    lastSourceCounts: () => opts.lastCounts,
+    recentSourceCounts: () => (opts.lastCounts ? [opts.lastCounts] : []),
     failScan: (_id, reason) => {
       failed.push(reason);
     },
@@ -806,13 +806,35 @@ describe("runSourcing — source health", () => {
     expect(outcome.yieldDrops).toEqual(["greenhouse", "job-board-feed"]);
     expect(outcome.warnings).toEqual(
       expect.arrayContaining([
-        { source: "greenhouse", message: "found no postings this scan, down from 50 last scan" },
+        {
+          source: "greenhouse",
+          message: "found no postings this scan, down from 50 in recent scans",
+        },
         {
           source: "job-board-feed",
-          message: "found 12 postings this scan, down from 30 last scan",
+          message: "found 12 postings this scan, down from 30 in recent scans",
         },
       ]),
     );
+  });
+
+  it("neither compares nor records counts when the directory couldn't be read", async () => {
+    const { store, finished } = fakeStore({ lastCounts: { greenhouse: 50 } });
+    const broken: LeadSource = {
+      name: "directory",
+      fetch: async () => ({
+        leads: [],
+        warnings: [{ source: "directory", message: "down" }],
+        failed: true,
+      }),
+    };
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: { ...discoverDeps({}, []), sources: [broken] },
+    });
+    expect(outcome.failedLeadSources.length).toBeGreaterThan(0);
+    expect(outcome.yieldDrops).toEqual([]);
+    expect(finished[0]?.sourceCounts).toBeUndefined();
   });
 
   it("doesn't compare incremental or retry scans", async () => {

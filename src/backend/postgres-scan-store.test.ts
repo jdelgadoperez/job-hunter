@@ -145,16 +145,11 @@ describe("PostgresScanStore.rekeyPostings", () => {
 });
 
 describe("PostgresScanStore source health", () => {
-  test("reads the last counts recorded for a kind", async () => {
-    const sql = fakeSql([{ source_counts: { greenhouse: 40 } }]);
+  test("reads the recent counts recorded for a kind", async () => {
+    const sql = fakeSql([{ source_counts: { greenhouse: 40 } }, { source_counts: "bad" }]);
     const store = new PostgresScanStore(sql as never);
-    expect(await store.lastSourceCounts("full")).toEqual({ greenhouse: 40 });
-    expect(sql.calls[0]?.values).toEqual(["full"]);
-  });
-
-  test("has no counts before any scan recorded them", async () => {
-    const store = new PostgresScanStore(fakeSql([]) as never);
-    expect(await store.lastSourceCounts("full")).toBeUndefined();
+    expect(await store.recentSourceCounts("full", 3)).toEqual([{ greenhouse: 40 }]);
+    expect(sql.calls[0]?.values).toEqual(["full", 3]);
   });
 
   test("records why a scan stopped", async () => {

@@ -1264,16 +1264,19 @@ export class Repository {
       });
   }
 
-  /** Per-source posting counts of the latest finished scan of this kind that recorded them. */
-  lastSourceCounts(kind: ScanScope): SourceCounts | undefined {
-    const row = this.db
+  /** Per-source posting counts of the latest `limit` finished scans of this kind that recorded
+   *  them, newest first. */
+  recentSourceCounts(kind: ScanScope, limit: number): SourceCounts[] {
+    const rows = this.db
       .prepare(
         `SELECT source_counts FROM scans
          WHERE kind = ? AND finished_at IS NOT NULL AND source_counts IS NOT NULL
-         ORDER BY id DESC LIMIT 1`,
+         ORDER BY id DESC LIMIT ?`,
       )
-      .get(kind) as { source_counts: string } | undefined;
-    return row ? parseSourceCounts(row.source_counts) : undefined;
+      .all(kind, limit) as { source_counts: string }[];
+    return rows
+      .map((row) => parseSourceCounts(row.source_counts))
+      .filter((counts): counts is SourceCounts => counts !== undefined);
   }
 
   /** Record why a scan stopped before finishing. */

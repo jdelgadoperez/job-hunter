@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countBySource, parseSourceCounts, yieldDrops } from "./source-yield";
+import { baselineCounts, countBySource, parseSourceCounts, yieldDrops } from "./source-yield";
 
 describe("countBySource", () => {
   it("counts postings per source", () => {
@@ -18,8 +18,11 @@ describe("yieldDrops", () => {
     expect(
       yieldDrops({ lever: 40, workday: 10 }, { greenhouse: 200, lever: 50, workday: 30 }),
     ).toEqual([
-      { source: "greenhouse", message: "found no postings this scan, down from 200 last scan" },
-      { source: "workday", message: "found 10 postings this scan, down from 30 last scan" },
+      {
+        source: "greenhouse",
+        message: "found no postings this scan, down from 200 in recent scans",
+      },
+      { source: "workday", message: "found 10 postings this scan, down from 30 in recent scans" },
     ]);
   });
 
@@ -40,5 +43,17 @@ describe("parseSourceCounts", () => {
     for (const bad of ["not json", "[1]", '{"lever":"3"}', null, 7]) {
       expect(parseSourceCounts(bad)).toBeUndefined();
     }
+  });
+});
+
+describe("baselineCounts", () => {
+  it("takes each source's best count across recent scans", () => {
+    expect(
+      baselineCounts([{ lever: 0, ashby: 12 }, { lever: 40 }, { lever: 35, ashby: 3 }]),
+    ).toEqual({ lever: 40, ashby: 12 });
+  });
+
+  it("has no baseline without scans", () => {
+    expect(baselineCounts([])).toBeUndefined();
   });
 });
