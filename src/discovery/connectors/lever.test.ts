@@ -122,3 +122,44 @@ describe("LeverConnector — remote field", () => {
     expect(result.postings[0]?.remote).toBeUndefined();
   });
 });
+
+describe("LeverConnector — posted date and unknown workplace", () => {
+  it('reads createdAt as postedAt and leaves remote unset for "unspecified"', async () => {
+    const feed = [
+      {
+        id: "u1",
+        text: "Some Role",
+        hostedUrl: "https://jobs.lever.co/acme/u1",
+        descriptionPlain: "desc",
+        categories: { location: "Somewhere" },
+        workplaceType: "unspecified",
+        createdAt: Date.UTC(2026, 10, 3),
+      },
+    ];
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new LeverConnector().fetchPostings("acme", fetcher);
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.postings[0]?.remote).toBeUndefined();
+    expect(result.postings[0]?.postedAt?.toISOString()).toBe("2026-11-03T00:00:00.000Z");
+  });
+
+  it("maps hybrid to remote=false", async () => {
+    const feed = [
+      {
+        id: "h1",
+        text: "Hybrid Role",
+        hostedUrl: "https://jobs.lever.co/acme/h1",
+        categories: {},
+        workplaceType: "hybrid",
+      },
+    ];
+    const fetcher = new FakeFetcher({
+      [ENDPOINT]: { statusCode: 200, finalUrl: ENDPOINT, bodyText: JSON.stringify(feed) },
+    });
+    const result = await new LeverConnector().fetchPostings("acme", fetcher);
+    if (!result.ok) throw new Error("expected ok");
+    expect(result.postings[0]?.remote).toBe(false);
+  });
+});

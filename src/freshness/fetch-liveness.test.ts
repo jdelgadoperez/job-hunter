@@ -54,6 +54,26 @@ describe("fetchLivenessSignal", () => {
     expect(detectLiveness(signal)).toBe("expired");
   });
 
+  it("reports a posting missing from a partial read as unknown, not expired", async () => {
+    const posting = await acmePosting();
+    // One job in the feed can't be read; it may be ours, so absence proves nothing.
+    const partialFeed = JSON.stringify({
+      jobs: [
+        {
+          title: "Other Role",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/2",
+          content: "role",
+        },
+        { nope: true },
+      ],
+    });
+    const fetcher = new FakeFetcher({
+      [GH_ENDPOINT]: { statusCode: 200, finalUrl: GH_ENDPOINT, bodyText: partialFeed },
+    });
+    const signal = await fetchLivenessSignal(posting, { fetcher });
+    expect(detectLiveness(signal)).toBe("unknown");
+  });
+
   it("reports a transient ATS feed failure as unknown, not expired", async () => {
     const posting = await acmePosting();
     // Board API 503s on the re-check: the feed is unavailable, not proof of removal.
@@ -133,6 +153,24 @@ describe("fetchLivenessSignalsForBoard", () => {
     expect(fetcher.counts.get(GH_ENDPOINT)).toBe(1);
     expect(detectLiveness(signals.get(present.id) ?? unreachable())).toBe("live");
     expect(detectLiveness(signals.get(gone.id) ?? unreachable())).toBe("expired");
+  });
+
+  it("keeps present postings live but missing ones unknown when the board read is partial", async () => {
+    const present = await acmePosting();
+    const missing: JobPosting = { ...present, id: "missing-id" };
+    const partialFeed = JSON.stringify({
+      jobs: [JSON.parse(greenhouseBody()).jobs[0], { nope: true }],
+    });
+    const fetcher = new FakeFetcher({
+      [GH_ENDPOINT]: { statusCode: 200, finalUrl: GH_ENDPOINT, bodyText: partialFeed },
+    });
+
+    const signals = await fetchLivenessSignalsForBoard(present.source, "acme", [present, missing], {
+      fetcher,
+    });
+
+    expect(detectLiveness(signals.get(present.id) ?? unreachable())).toBe("live");
+    expect(detectLiveness(signals.get(missing.id) ?? unreachable())).toBe("unknown");
   });
 
   it("marks every posting unknown when the shared feed is unavailable", async () => {
