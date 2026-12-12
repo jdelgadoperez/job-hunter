@@ -77,7 +77,13 @@ describe("useMatchAction", () => {
         onlyApplied: false,
       },
     ];
-    client.setQueryData(key, [scoredPosting("p1", null)]);
+    client.setQueryData(key, pageOf([scoredPosting("p1", null)]));
+    // A paged list query holds its pages side by side.
+    const listKey = ["matches", { minScore: 50, sort: "score" }];
+    client.setQueryData(listKey, {
+      pages: [pageOf([scoredPosting("p0", null)]), pageOf([scoredPosting("p1", null)])],
+      pageParams: [0, 1],
+    });
 
     const { result } = renderHook(() => useMatchAction(), { wrapper: withClient(client) });
 
@@ -85,8 +91,11 @@ describe("useMatchAction", () => {
       await result.current.mutateAsync({ id: "p1", action: "saved" });
     });
 
-    const patched = client.getQueryData<ReturnType<typeof scoredPosting>[]>(key);
-    expect(patched?.[0]?.action).toBe("saved");
+    const patched = client.getQueryData<ReturnType<typeof pageOf>>(key);
+    expect(patched?.items[0]?.action).toBe("saved");
+    const list = client.getQueryData<{ pages: ReturnType<typeof pageOf>[] }>(listKey);
+    expect(list?.pages[1]?.items[0]?.action).toBe("saved");
+    expect(list?.pages[0]?.items[0]?.action).toBeNull();
   });
 
   it("rolls the cache back to its prior value when the action request fails", async () => {
@@ -104,7 +113,7 @@ describe("useMatchAction", () => {
         onlyApplied: false,
       },
     ];
-    client.setQueryData(key, [scoredPosting("p1", null)]);
+    client.setQueryData(key, pageOf([scoredPosting("p1", null)]));
 
     const { result } = renderHook(() => useMatchAction(), { wrapper: withClient(client) });
 
@@ -112,8 +121,8 @@ describe("useMatchAction", () => {
       await result.current.mutateAsync({ id: "p1", action: "saved" }).catch(() => {});
     });
 
-    const rolledBack = client.getQueryData<ReturnType<typeof scoredPosting>[]>(key);
-    expect(rolledBack?.[0]?.action).toBeNull();
+    const rolledBack = client.getQueryData<ReturnType<typeof pageOf>>(key);
+    expect(rolledBack?.items[0]?.action).toBeNull();
   });
 });
 
@@ -170,6 +179,11 @@ describe("useScanStatus", () => {
     vi.useRealTimers();
   });
 });
+
+/** A one-page GET /api/matches response holding these matches. */
+function pageOf(items: ReturnType<typeof scoredPosting>[]) {
+  return { items, total: items.length, countries: [], unknownLocation: 0 };
+}
 
 function scoredPosting(id: string, action: "saved" | "dismissed" | "applied" | null) {
   return {

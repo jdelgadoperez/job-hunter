@@ -35,7 +35,9 @@ const ON_COMPANY_SITE = new Set(["browser", "sitemap"]);
  * postings the posting URL is on the company's own site, so its origin is a good direct website
  * link; otherwise the website falls back to a search like the rest.
  */
-export function companyLinks(posting: JobPosting): CompanyLink[] {
+export function companyLinks(
+  posting: Pick<JobPosting, "company" | "source" | "url">,
+): CompanyLink[] {
   const name = companyDisplayName(posting.company);
   const website = ON_COMPANY_SITE.has(posting.source)
     ? (siteOrigin(posting.url) ?? ddgSearch(name))

@@ -55,6 +55,18 @@ export type ListMatchesOptions = {
   onlyApplied?: boolean;
   /** Case-insensitive substring match across title, company, location, and description. */
   search?: string;
+  /** Result order; best score first by default. */
+  sort?: MatchSort;
+};
+
+/** Orders for `listScoredPostings`. Undated postings sort last under `posted`. */
+export const MATCH_SORTS = ["score", "posted", "company"] as const;
+export type MatchSort = (typeof MATCH_SORTS)[number];
+
+const MATCH_ORDER: Record<MatchSort, string> = {
+  score: "m.score DESC, p.title",
+  posted: "p.posted_at IS NULL, p.posted_at DESC, m.score DESC, p.title",
+  company: "p.company COLLATE NOCASE, m.score DESC, p.title",
 };
 
 /**
@@ -462,7 +474,7 @@ export class Repository {
          JOIN postings p ON p.id = m.posting_id
          LEFT JOIN user_actions ua ON ua.posting_id = p.id
          WHERE m.score >= ?${hideExpired}${actionSql}${countrySql}${searchSql}
-         ORDER BY m.score DESC, p.title`,
+         ORDER BY ${MATCH_ORDER[opts.sort ?? "score"]}`,
       )
       .all(...params) as {
       id: string;
