@@ -34,8 +34,8 @@ export function packBoardSource(packId: string, boardName: string): string {
   return `pack-board:${packId}:${words(boardName).join("-")}`;
 }
 
-/** Whether postings came from a pack board. The post-scan liveness re-check skips them: it would
- *  send unspaced requests to the board, and its sitemap read already shows what's still listed. */
+/** Whether postings came from a pack board. The post-scan liveness re-check reads these one at a
+ *  time: one board serves many employers, so grouping by company would burst it. */
 export function isPackBoardSource(source: string): boolean {
   return source.startsWith("pack-board:");
 }

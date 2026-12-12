@@ -1,4 +1,5 @@
 import { makeCompanyId } from "@app/discovery/company-id";
+import { boardSources, connectorBySource } from "@app/discovery/connectors/registry";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
 import {
   addBoardFeed,
@@ -16,7 +17,7 @@ import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-pac
 import { normalizeCareersUrl } from "@app/domain/normalize";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting, Scorer, SkillProfile, Warning } from "@app/domain/types";
-import { detectLiveness } from "@app/freshness/detect-liveness";
+import { detectLiveness, type LivenessSignal } from "@app/freshness/detect-liveness";
 import { fetchLivenessSignalsForBoard } from "@app/freshness/fetch-liveness";
 import { fieldPackAreas } from "@app/matching/field-pack-settings";
 import { parseCountry } from "@app/matching/location-filter";
@@ -189,7 +190,8 @@ export type ScanOutcome = {
   /** Directory companies that appeared / disappeared vs. the previous scan. */
   newCompanies: CompanyRef[];
   removedCompanies: CompanyRef[];
-  /** Postings marked expired this run (gone from their board across consecutive scans). */
+  /** Postings marked expired this run: no longer listed on a board read in full, or confirmed closed
+   *  by a liveness re-check. */
   expired: number;
 };
 
@@ -212,8 +214,8 @@ export type SourcingDeps = {
    */
   boardFeeds?: PostingFeed[];
   onProgress?: (event: ScanProgressEvent) => void;
-  /** `"retry"` scopes the run to the crawled subset: no removed-diff, no liveness re-check, no
-   * expiry, and the scan is recorded as a retry so it's excluded from the staleness clock.
+  /** `"retry"` scopes the run to the crawled subset: no removed-diff and no liveness re-check; only
+   * postings of the companies it read in full can expire.
    * Defaults to `"full"` (the normal whole-directory scan and the hosted worker). */
   scope?: ScanScope;
   /** The freshness window (hours) for building the incremental skip-set; ignored unless scope is
@@ -249,13 +251,16 @@ export type SourcingOutcome = {
   /** Needs-attention companies whose postings reappeared in the shared feed this run — cleared from
    * `failed_leads` by `runScan` even though they weren't locally crawled. */
   recoveredFromFeed?: CompanyRef[];
+  /** Lead sources (or the shared feed) that couldn't be read this run. Their companies weren't
+   *  crawled, so nothing of theirs was expired; the hosted worker reports this as a failed run. */
+  failedLeadSources: string[];
 };
 
 /**
- * How long a failing feed holds off expiry for its postings, counted from when each was last
- * actually fetched. Past it, they get the usual liveness re-check and consecutive-miss expiry: a
- * feed that has been down this long is more likely gone (a removed saved search, a board that
- * dropped RSS) than briefly unreachable. A posting that reappears later is revived on save.
+ * How long a source that failed to load (a job-board feed, the shared feed, the directory) holds off
+ * the liveness re-check for its postings, counted from when each was last actually fetched. Past it
+ * they get re-checked like any unseen posting, so a source that stays broken doesn't keep its roles
+ * listed forever. Nothing expires unless a re-check confirms it's closed either way.
  */
 export const FEED_OUTAGE_GRACE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -299,7 +304,7 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
         deps.packAreas,
       )
     : await sourceFromFullCrawl(discoverDeps, onProgress);
-  const { companies, recoveredFromFeed } = sourced;
+  const { companies, recoveredFromFeed, completeCompanyIds, mainSourceFailed } = sourced;
   const { postings, warnings, failedFeedSources } =
     scope === "retry" || !deps.boardFeeds?.length
       ? { ...sourced, failedFeedSources: new Set<string>() }
@@ -310,7 +315,8 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   const diff = await repo.recordDirectory(
     scanId,
     companies.map((c) => ({ careersUrl: c.careersUrl, name: c.company })),
-    { computeRemoved: scope === "full" },
+    // A directory that couldn't be read would list every company as removed, so skip it then too.
+    { computeRemoved: scope === "full" && !mainSourceFailed },
   );
 
   // Enrich each posting with a normalized country derived from its location string — but only when
@@ -330,30 +336,36 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
   // serial upsert for the synchronous SQLite Repository, which has no per-row round-trip cost.
   if (repo.savePostings) await repo.savePostings(enriched, scanId);
   else for (const posting of enriched) await repo.savePosting(posting, scanId);
-  // A feed that failed to load says nothing about its roles: keep its postings alive this scan
-  // rather than let an outage expire them (the miss clock resumes on the next scan that reads the
-  // feed). Each feed has its own source, so one feed failing never holds another's. The hold covers
-  // only postings fetched within the grace window: a feed that stays broken stops holding its roles.
-  const holdSince = new Date(Date.now() - FEED_OUTAGE_GRACE_DAYS * DAY_MS);
-  for (const source of failedFeedSources) await repo.markSourceSeen?.(source, scanId, holdSince);
 
-  // Precise liveness re-check: postings we didn't see this scan get their source re-fetched and are
-  // expired immediately when confirmed gone (404 / removed from the board), rather than waiting for
-  // the consecutive-miss heuristic. "unknown" (unreachable) is left for that heuristic backstop.
-  // A scoped retry refreshes only the companies it crawled; it must not re-check or expire the
-  // postings of companies it never looked at (that treats "not seen this scan" as "gone").
-  const expired =
-    scope === "full"
-      ? (await recheckLiveness(repo, scanId, deps.discoverDeps.fetcher, onProgress)) +
-        (await repo.expireStalePostings(scanId))
-      : 0;
+  // Only postings confirmed closed expire: gone from a board this scan read in full, or confirmed by
+  // a liveness re-check. A company dropping out of the directory, or a source that's down, never
+  // expires anything by itself.
+  const expired = await expireClosedPostings(repo, scanId, {
+    scope,
+    companies,
+    completeCompanyIds,
+    freshCareersUrls: skipCareersUrls,
+    failedFeedSources,
+    mainSourceFailed,
+    fetcher: deps.discoverDeps.fetcher,
+    onProgress,
+  });
   await repo.finishScan(scanId, {
     postingsSeen: postings.length,
     companiesSeen: companies.length,
     ...diff,
   });
 
-  return { scanId, postings, companies, warnings, expired, recoveredFromFeed, ...diff };
+  return {
+    scanId,
+    postings,
+    companies,
+    warnings,
+    expired,
+    recoveredFromFeed,
+    failedLeadSources: sourced.failedLeadSources,
+    ...diff,
+  };
 }
 
 /**
@@ -407,6 +419,13 @@ type SourceResult = {
   companies: CompanyLead[];
   warnings: Warning[];
   recoveredFromFeed?: CompanyRef[];
+  /** Companies whose whole job list was read this run (see `DiscoverResult.completeCompanyIds`). */
+  completeCompanyIds: Set<string>;
+  /** Lead sources, or the shared feed, that couldn't be read this run. */
+  failedLeadSources: string[];
+  /** The scan's main source of companies failed: the directory in a full local crawl, the shared
+   *  feed in hybrid mode. Postings it would have covered are held, not re-checked. */
+  mainSourceFailed: boolean;
 };
 
 /** Full local crawl: the directory sources + tracked companies (today's default behavior). */
@@ -418,11 +437,20 @@ async function sourceFromFullCrawl(
     postings,
     warnings,
     companies = [],
+    completeCompanyIds = new Set<string>(),
+    failedLeadSources = [],
   } = await discover({
     ...discoverDeps,
     onProgress,
   });
-  return { postings, companies, warnings };
+  return {
+    postings,
+    companies,
+    warnings,
+    completeCompanyIds,
+    failedLeadSources,
+    mainSourceFailed: failedLeadSources.length > 0,
+  };
 }
 
 /**
@@ -472,11 +500,16 @@ async function sourceFromFeedAndTracked(
     feedCompanyIds.has(makeCompanyId(c.careersUrl)),
   );
 
+  // The feed reports a failed read as warnings (a page that fails fails the whole read).
+  const feedFailed = feedResult.warnings.length > 0;
   return {
     postings: [...byId.values()],
     companies: local.companies ?? [],
     warnings: [...feedResult.warnings, ...local.warnings],
     ...(recoveredFromFeed ? { recoveredFromFeed } : {}),
+    completeCompanyIds: local.completeCompanyIds ?? new Set<string>(),
+    failedLeadSources: [...(feedFailed ? ["feed"] : []), ...(local.failedLeadSources ?? [])],
+    mainSourceFailed: feedFailed,
   };
 }
 
@@ -599,39 +632,144 @@ export async function runScan(deps: ScanDeps, log: Logger): Promise<ScanOutcome>
 
 const SCORE_CONCURRENCY = 4;
 const RECHECK_CONCURRENCY = 4;
+/** Re-check cap for board types the crawl also runs in a tight lane: Workday rate-limits by client
+ *  IP, and postings with no connector are re-checked one URL at a time. */
+const RECHECK_TIGHT_CONCURRENCY = 2;
+/** Spacing between two re-check requests to one pack board, as its scan spaces them. */
+const PACK_BOARD_RECHECK_SPACING_MS = 1_000;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether a posting came from crawling a company's own board (an ATS connector or its rendered
+ *  careers page), as opposed to a multi-company feed. Only these can be judged by a company read. */
+function isBoardSource(source: string): boolean {
+  return source === "browser" || boardSources.has(source);
+}
+
+type ExpiryContext = {
+  scope: ScanScope;
+  /** Companies crawled this run, whatever the outcome. */
+  companies: CompanyLead[];
+  completeCompanyIds: Set<string>;
+  /** An incremental scan's recently crawled companies (normalized careers URLs), not crawled now. */
+  freshCareersUrls: Set<string> | undefined;
+  failedFeedSources: Set<string>;
+  mainSourceFailed: boolean;
+  fetcher: Fetcher;
+  onProgress?: (event: ScanProgressEvent) => void;
+};
 
 /**
- * Re-fetch the liveness of postings not seen in this scan and expire the ones confirmed gone.
- * Bounded by a small concurrency cap; a failed/inconclusive re-check ("unknown") is left untouched
- * for the consecutive-miss heuristic. Returns how many were expired.
+ * Expire the postings this scan shows are no longer open, and only those. For each live posting the
+ * scan didn't see:
+ * - its company's board was read in full this run: it's no longer listed, so it's expired;
+ * - its company's ATS board was crawled but the read failed or was cut short, or an incremental scan
+ *   skipped the company as recently crawled: left alone;
+ * - its source was down this run (a failed feed, the directory, the shared feed) and it was fetched
+ *   within `FEED_OUTAGE_GRACE_DAYS`: left alone;
+ * - anything else (a company no longer listed in the directory, a role dropped from a feed) gets a
+ *   liveness re-check and is expired only when that confirms it's gone.
+ * A scoped retry only expires from its own complete reads. Returns how many postings were expired.
+ */
+async function expireClosedPostings(
+  repo: ScanStore,
+  scanId: number,
+  ctx: ExpiryContext,
+): Promise<number> {
+  const notSeen = await repo.listLivePostingsNotSeen(scanId);
+  if (notSeen.length === 0) return 0;
+  const crawled = new Set(ctx.companies.map((c) => makeCompanyId(c.careersUrl)));
+  const fresh = new Set([...(ctx.freshCareersUrls ?? [])].map((url) => makeCompanyId(url)));
+  const holdSince = Date.now() - FEED_OUTAGE_GRACE_DAYS * DAY_MS;
+
+  const delisted: string[] = [];
+  const toRecheck: JobPosting[] = [];
+  for (const posting of notSeen) {
+    const fromBoard = isBoardSource(posting.source);
+    const companyId = posting.companyId;
+    if (fromBoard && companyId !== undefined && ctx.completeCompanyIds.has(companyId)) {
+      delisted.push(posting.id);
+      continue;
+    }
+    if (ctx.scope === "retry") continue;
+    // A board that was crawled but not read in full (it failed or was cut short) can't say the
+    // posting is gone, and a board re-check would hit the same board. Postings with no board
+    // re-check (a rendered careers page, Workday, UKG, Phenom) get the URL re-check below instead,
+    // which reads a different endpoint.
+    const crawledBoard =
+      companyId !== undefined &&
+      Object.hasOwn(connectorBySource, posting.source) &&
+      crawled.has(companyId);
+    if (fromBoard && companyId !== undefined && (crawledBoard || fresh.has(companyId))) continue;
+    const sourceDown =
+      ctx.failedFeedSources.has(posting.source) || (ctx.mainSourceFailed && fromBoard);
+    if (sourceDown && posting.fetchedAt.getTime() >= holdSince) continue;
+    toRecheck.push(posting);
+  }
+
+  let expired = 0;
+  for (const id of delisted) if (await repo.markPostingExpired(id)) expired += 1;
+  return expired + (await recheckLiveness(repo, toRecheck, ctx));
+}
+
+/**
+ * Re-fetch the liveness of the given unseen postings and expire the ones confirmed gone. Bounded by
+ * a small concurrency cap (tighter for Workday and per-URL checks); a failed or inconclusive
+ * re-check ("unknown") leaves the posting open. Returns how many were expired.
  */
 async function recheckLiveness(
   repo: ScanStore,
-  scanId: number,
-  fetcher: Fetcher,
-  onProgress?: (event: ScanProgressEvent) => void,
+  candidates: JobPosting[],
+  ctx: Pick<ExpiryContext, "fetcher" | "onProgress">,
 ): Promise<number> {
-  // Pack boards are left out: re-checking their job pages would send unspaced requests to one
-  // board, and a role gone from its sitemap expires through the consecutive-miss rule instead.
-  const candidates = (await repo.listLivePostingsNotSeen(scanId)).filter(
-    (posting) => !isPackBoardSource(posting.source),
-  );
+  const { fetcher, onProgress } = ctx;
   if (candidates.length === 0) return 0;
   onProgress?.({ kind: "recheck", total: candidates.length });
 
   // Group by board (source + company) so each ATS feed is fetched once, not once per stale posting.
+  // A pack board's postings are re-checked apart: one board, many employers.
   const groups = new Map<string, { source: string; company: string; postings: JobPosting[] }>();
+  const packBoards = new Map<string, JobPosting[]>();
   for (const posting of candidates) {
-    const key = `${posting.source} ${posting.company}`;
+    if (isPackBoardSource(posting.source)) {
+      packBoards.set(posting.source, [...(packBoards.get(posting.source) ?? []), posting]);
+      continue;
+    }
+    const key = `${posting.source}\u0000${posting.company}`;
     const group = groups.get(key);
     if (group) group.postings.push(posting);
     else groups.set(key, { source: posting.source, company: posting.company, postings: [posting] });
   }
 
+  const expireIfGone = async (posting: JobPosting, signal: LivenessSignal | undefined) =>
+    signal !== undefined &&
+    detectLiveness(signal) === "expired" &&
+    (await repo.markPostingExpired(posting.id));
+
+  // A pack board's job pages are re-checked one at a time, spaced like its scan reads them, so the
+  // board never gets a burst of requests.
+  const boardCounts = Promise.all(
+    [...packBoards.values()].map(async (postings) => {
+      let expired = 0;
+      for (const [index, posting] of postings.entries()) {
+        if (index > 0) await sleep(PACK_BOARD_RECHECK_SPACING_MS);
+        const signals = await fetchLivenessSignalsForBoard(
+          posting.source,
+          posting.company,
+          [posting],
+          { fetcher },
+        );
+        if (await expireIfGone(posting, signals.get(posting.id))) expired += 1;
+      }
+      return expired;
+    }),
+  );
+
   const limit = pLimit(RECHECK_CONCURRENCY);
-  const expiredCounts = await Promise.all(
-    [...groups.values()].map((group) =>
-      limit(async () => {
+  const tightLimit = pLimit(RECHECK_TIGHT_CONCURRENCY);
+  const groupCounts = Promise.all(
+    [...groups.values()].map((group) => {
+      const tight = group.source === "workday" || !Object.hasOwn(connectorBySource, group.source);
+      return (tight ? tightLimit : limit)(async () => {
         const signals = await fetchLivenessSignalsForBoard(
           group.source,
           group.company,
@@ -640,15 +778,14 @@ async function recheckLiveness(
         );
         let expired = 0;
         for (const posting of group.postings) {
-          const signal = signals.get(posting.id);
-          if (!signal || detectLiveness(signal) !== "expired") continue;
-          if (await repo.markPostingExpired(posting.id)) expired += 1;
+          if (await expireIfGone(posting, signals.get(posting.id))) expired += 1;
         }
         return expired;
-      }),
-    ),
+      });
+    }),
   );
-  return expiredCounts.reduce((total, count) => total + count, 0);
+  const counts = [...(await boardCounts), ...(await groupCounts)];
+  return counts.reduce((total, count) => total + count, 0);
 }
 
 function usd(amount: number): string {

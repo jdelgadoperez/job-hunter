@@ -1,6 +1,7 @@
 import { makeCompanyId } from "@app/discovery/company-id";
 import type { PageRenderer } from "@app/discovery/connectors/browser";
 import { FakePostingFeed } from "@app/discovery/feed/posting-feed";
+import { makePostingId } from "@app/discovery/posting-id";
 import type { ScanStore } from "@app/discovery/scan-store";
 import { FakeSharedViewReader } from "@app/discovery/sources/airtable";
 import { AirtableSource } from "@app/discovery/sources/airtable-source";
@@ -50,25 +51,19 @@ function airtableData(companies: { name: string; url: string }[]): unknown {
  * A ScanStore with no real DB — captures what sourcing writes. Crucially has NO saveMatchResult.
  * `batched: true` adds the optional `savePostings` so sourcing takes the bulk-write path; `batchCalls`
  * records each batch (so a test can assert one call per chunk rather than one per posting).
- * `onListLivePostingsNotSeen` / `onExpireStalePostings` are spies a test can pass in to observe
- * whether the retry-scope path skips the liveness recheck and expiry calls.
+ * `notSeen` is what `listLivePostingsNotSeen` returns (the live postings this scan didn't see), and
+ * `expired` records every posting id the scan expires.
  */
-function fakeStore(
-  opts: {
-    batched?: boolean;
-    onListLivePostingsNotSeen?: () => void;
-    onExpireStalePostings?: () => void;
-    /** Postings the liveness re-check is handed as not seen this scan. */
-    notSeen?: JobPosting[];
-  } = {},
-): {
+function fakeStore(opts: { batched?: boolean; notSeen?: JobPosting[] } = {}): {
   store: ScanStore;
   saved: JobPosting[];
   batchCalls: JobPosting[][];
+  expired: string[];
   finished: { postingsSeen: number; companiesSeen: number }[];
 } {
   const saved: JobPosting[] = [];
   const batchCalls: JobPosting[][] = [];
+  const expired: string[] = [];
   const finished: { postingsSeen: number; companiesSeen: number }[] = [];
   const store: ScanStore = {
     startScan: () => 1,
@@ -79,15 +74,11 @@ function fakeStore(
     savePosting: (posting) => {
       saved.push(posting);
     },
-    listLivePostingsNotSeen: () => {
-      opts.onListLivePostingsNotSeen?.();
-      return opts.notSeen ?? [];
-    },
+    listLivePostingsNotSeen: () => opts.notSeen ?? [],
     listFreshCompanyUrls: () => [],
-    markPostingExpired: () => false,
-    expireStalePostings: () => {
-      opts.onExpireStalePostings?.();
-      return 0;
+    markPostingExpired: (id) => {
+      expired.push(id);
+      return true;
     },
     finishScan: (_id, summary) => {
       finished.push({ postingsSeen: summary.postingsSeen, companiesSeen: summary.companiesSeen });
@@ -99,7 +90,7 @@ function fakeStore(
       saved.push(...postings);
     };
   }
-  return { store, saved, batchCalls, finished };
+  return { store, saved, batchCalls, expired, finished };
 }
 
 function discoverDeps(routes: Record<string, string>, companies: { name: string; url: string }[]) {
@@ -171,35 +162,57 @@ describe("runSourcing — job-board feeds", () => {
     expect(outcome.warnings).toContainEqual({ source: "job-board-feed", message: "boom" });
   });
 
-  it("keeps board-feed postings alive when a feed fails to load, not when all load", async () => {
-    const seen: [string, number][] = [];
+  it("holds an unseen board-feed posting while its feed is down, and re-checks it otherwise", async () => {
+    // The posting's own URL answers 404, so a re-check would confirm it closed.
+    const stale = { ...boardPosting("gone"), fetchedAt: new Date() };
     const run = async (boardFeeds: FakePostingFeed[]) => {
-      const { store } = fakeStore();
-      store.markSourceSeen = (source, scanId) => {
-        seen.push([source, scanId]);
-        return 0;
-      };
+      const { store, expired } = fakeStore({ notSeen: [stale] });
       await runSourcing({ repo: store, discoverDeps: deps(), boardFeeds });
+      return expired;
     };
-    await run([new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] })]);
-    expect(seen).toEqual([]);
-    await run([
-      new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
-      new FakePostingFeed({
-        postings: [],
-        warnings: [{ source: "job-board-feed", message: "Board: HTTP 503" }],
-      }),
-    ]);
-    expect(seen).toEqual([["job-board-feed", 1]]);
+    expect(
+      await run([new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] })]),
+    ).toEqual(["gone"]);
+    expect(
+      await run([
+        new FakePostingFeed({
+          postings: [],
+          warnings: [{ source: "job-board-feed", message: "Board: HTTP 503" }],
+        }),
+      ]),
+    ).toEqual([]);
   });
 
-  it("keeps a failed pack feed's own postings alive, by its source", async () => {
-    const seen: string[] = [];
-    const { store } = fakeStore();
-    store.markSourceSeen = (source) => {
-      seen.push(source);
-      return 0;
-    };
+  it("stops holding a failed feed's postings once they are older than the grace window", async () => {
+    const old = { ...boardPosting("old"), fetchedAt: new Date("2020-01-01T00:00:00Z") };
+    const { store, expired } = fakeStore({ notSeen: [old] });
+    await runSourcing({
+      repo: store,
+      discoverDeps: deps(),
+      boardFeeds: [
+        new FakePostingFeed({
+          postings: [],
+          warnings: [{ source: "job-board-feed", message: "Board: HTTP 503" }],
+        }),
+      ],
+    });
+    expect(expired).toEqual(["old"]);
+  });
+
+  it("holds a failed pack feed's own postings, by its source", async () => {
+    const posting = (id: string, source: string): JobPosting => ({
+      ...boardPosting(id),
+      source,
+      fetchedAt: new Date(),
+    });
+    const { store, expired } = fakeStore({
+      notSeen: [
+        posting("vet", "jobicy:veterinary"),
+        posting("eng", "jobicy:engineering"),
+        posting("data", "jobicy:data"),
+        posting("ok", "jobicy:legal"),
+      ],
+    });
     const failing = (source: string) =>
       Object.assign(
         new FakePostingFeed({ postings: [], warnings: [{ source, message: "down" }] }),
@@ -212,7 +225,6 @@ describe("runSourcing — job-board feeds", () => {
       discoverDeps: deps(),
       boardFeeds: [
         failing("jobicy:veterinary"),
-        failing("usajobs:legal"),
         // Failed after its first page: some roles may be missing, so it counts as failed too.
         Object.assign(
           new FakePostingFeed({
@@ -227,15 +239,13 @@ describe("runSourcing — job-board feeds", () => {
             throw new Error("boom");
           },
         },
-        new FakePostingFeed({ postings: [boardPosting("b1")], warnings: [] }),
+        Object.assign(new FakePostingFeed({ postings: [], warnings: [] }), {
+          source: "jobicy:legal",
+        }),
       ],
     });
-    expect(seen.sort()).toEqual([
-      "jobicy:data",
-      "jobicy:engineering",
-      "jobicy:veterinary",
-      "usajobs:legal",
-    ]);
+    // Only the loaded feed's dropped posting was re-checked (and its URL 404s).
+    expect(expired).toEqual(["ok"]);
   });
 
   it("skips board feeds on a scoped retry", async () => {
@@ -520,43 +530,17 @@ describe("runSourcing", () => {
     ]);
   });
 
-  it("re-checks unseen postings over HTTP, but never a pack board's", async () => {
-    const unseen = (id: string, source: string): JobPosting => ({
-      id,
-      company: "Mercy Hospital",
-      title: "Registered Nurse",
-      url: `https://jobs.example.org/${id}`,
-      source,
+  it("doesn't re-check anything on a retry-scope sourcing run", async () => {
+    const stale: JobPosting = {
+      id: "elsewhere",
+      company: "acme",
+      title: "Engineer",
+      url: "https://jobs.example.org/gone",
+      source: "job-board-feed",
       description: "",
-      fetchedAt: new Date("2026-06-26T00:00:00Z"),
-    });
-    const { store } = fakeStore({
-      notSeen: [
-        unseen("site-1", "sitemap"),
-        unseen("board-1", "pack-board:healthcare:example-board"),
-      ],
-    });
-    const requested: string[] = [];
-    const deps = discoverDeps({}, []);
-    const fetcher: Fetcher = {
-      fetch: (url) => {
-        requested.push(url);
-        return deps.fetcher.fetch(url);
-      },
+      fetchedAt: new Date("2020-01-01T00:00:00Z"),
     };
-
-    await runSourcing({ repo: store, discoverDeps: { ...deps, fetcher } });
-
-    expect(requested).toContain("https://jobs.example.org/site-1");
-    expect(requested).not.toContain("https://jobs.example.org/board-1");
-  });
-
-  it("skips liveness re-check and expiry on a retry-scope sourcing run", async () => {
-    const calls: string[] = [];
-    const { store } = fakeStore({
-      onListLivePostingsNotSeen: () => calls.push("recheck"),
-      onExpireStalePostings: () => calls.push("expire"),
-    });
+    const { store, expired } = fakeStore({ notSeen: [stale] });
 
     const outcome = await runSourcing({
       repo: store,
@@ -564,10 +548,185 @@ describe("runSourcing", () => {
       discoverDeps: discoverDeps({}, []),
     });
 
-    expect(calls).not.toContain("recheck");
-    expect(calls).not.toContain("expire");
+    expect(expired).toEqual([]);
     expect(outcome.expired).toBe(0);
     expect(outcome.removedCompanies).toEqual([]);
+  });
+});
+
+describe("runSourcing — expiry", () => {
+  const ghFeed = (jobs: { id: number; title: string }[]) =>
+    JSON.stringify({
+      jobs: jobs.map((j) => ({
+        id: j.id,
+        title: j.title,
+        absolute_url: `https://boards.greenhouse.io/acme/jobs/${j.id}`,
+        location: { name: "Remote" },
+        content: "desc",
+        updated_at: "2026-06-01T00:00:00Z",
+      })),
+    });
+  const ACME = { name: "Acme", url: "https://boards.greenhouse.io/acme" };
+  const API = "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true";
+  const stored = (id: string, overrides: Partial<JobPosting> = {}): JobPosting => ({
+    id,
+    company: "acme",
+    title: "Old role",
+    url: `https://boards.greenhouse.io/acme/jobs/${id}`,
+    source: "greenhouse",
+    description: "",
+    fetchedAt: new Date(),
+    companyId: makeCompanyId(ACME.url),
+    ...overrides,
+  });
+
+  it("expires a posting its company's board no longer lists after a full read", async () => {
+    const { store, expired } = fakeStore({ notSeen: [stored("closed")] });
+    const outcome = await runSourcing({
+      repo: store,
+      discoverDeps: discoverDeps({ [API]: ghFeed([{ id: 1, title: "Engineer" }]) }, [ACME]),
+    });
+    expect(expired).toEqual(["closed"]);
+    expect(outcome.expired).toBe(1);
+  });
+
+  it("expires off a full read whichever ATS the posting came from, re-checkable or not", async () => {
+    // Workday postings can't be re-checked by board, but a full read of the company still shows
+    // what's no longer listed (here the company's board read stands in for it).
+    const { store, expired } = fakeStore({ notSeen: [stored("wd", { source: "workday" })] });
+    await runSourcing({
+      repo: store,
+      discoverDeps: discoverDeps({ [API]: ghFeed([{ id: 1, title: "Engineer" }]) }, [ACME]),
+    });
+    expect(expired).toEqual(["wd"]);
+  });
+
+  it("re-checks a Workday posting by URL when its company's read didn't finish", async () => {
+    // Workday has no board re-check, so holding it would keep it open for as long as the board
+    // read keeps failing. Its own URL is checked instead (here a 404: gone).
+    const { store, expired } = fakeStore({ notSeen: [stored("wd", { source: "workday" })] });
+    await runSourcing({ repo: store, discoverDeps: discoverDeps({}, [ACME]) });
+    expect(expired).toEqual(["wd"]);
+  });
+
+  it("keeps a company's postings when its board can't be read this scan", async () => {
+    const { store, expired } = fakeStore({ notSeen: [stored("maybe")] });
+    await runSourcing({ repo: store, discoverDeps: discoverDeps({}, [ACME]) });
+    expect(expired).toEqual([]);
+  });
+
+  it("keeps everything when the directory can't be read, and reports the source", async () => {
+    const { store, expired } = fakeStore({ notSeen: [stored("a"), stored("b")] });
+    const deps = {
+      ...discoverDeps({}, [ACME]),
+      sharedViewReader: {
+        read: async () => {
+          throw new Error("Airtable directory capture failed: timeout");
+        },
+      },
+    };
+    const directoryOpts: unknown[] = [];
+    store.recordDirectory = (_id, _companies, opts) => {
+      directoryOpts.push(opts);
+      return { newCompanies: [], removedCompanies: [] };
+    };
+    const outcome = await runSourcing({ repo: store, discoverDeps: deps });
+    expect(expired).toEqual([]);
+    expect(outcome.failedLeadSources).toEqual(["airtable"]);
+    // Nor does it report every company as removed.
+    expect(directoryOpts).toEqual([{ computeRemoved: false }]);
+  });
+
+  it("re-checks a missing rendered-page posting instead of expiring it off the page", async () => {
+    const OWN = { name: "Own", url: "https://own.example.com/careers" };
+    const gone = stored("gone", {
+      company: "own",
+      url: "https://own.example.com/jobs/9",
+      source: "browser",
+      companyId: makeCompanyId(OWN.url),
+    });
+    const kept = stored("kept", {
+      company: "own",
+      url: "https://own.example.com/jobs/8",
+      source: "browser",
+      companyId: makeCompanyId(OWN.url),
+    });
+    const { store, expired } = fakeStore({ notSeen: [gone, kept] });
+    // The page itself renders nothing; job 8's own page still answers, job 9's is a 404.
+    const routes = { "https://own.example.com/jobs/8": "<html><body>Apply now</body></html>" };
+    await runSourcing({ repo: store, discoverDeps: discoverDeps(routes, [OWN]) });
+    expect(expired).toEqual(["gone"]);
+  });
+
+  it("re-checks a posting of a company no longer in the directory, expiring it only when confirmed", async () => {
+    const other = "https://boards.greenhouse.io/other";
+    const otherApi = "https://boards-api.greenhouse.io/v1/boards/other/jobs?content=true";
+    const openUrl = "https://boards.greenhouse.io/other/jobs/2";
+    const open = stored(makePostingId({ company: "other", title: "Engineer", url: openUrl }), {
+      company: "other",
+      title: "Engineer",
+      url: openUrl,
+      companyId: makeCompanyId(other),
+    });
+    const closed = stored("closed", { company: "other", companyId: makeCompanyId(other) });
+    const { store, expired } = fakeStore({ notSeen: [open, closed] });
+    // Other is no longer in the directory; the re-check reads its board, which still lists "open".
+    const routes = {
+      [API]: ghFeed([]),
+      [otherApi]: JSON.stringify({
+        jobs: [{ id: 2, title: "Engineer", absolute_url: openUrl, content: "desc" }],
+      }),
+    };
+    await runSourcing({ repo: store, discoverDeps: discoverDeps(routes, [ACME]) });
+    expect(expired).toEqual(["closed"]);
+  });
+
+  it("re-checks a pack board's postings one at a time, across employers", async () => {
+    const board = (id: string, company: string) =>
+      stored(id, {
+        company,
+        url: `https://board.example/job/${id}/registered-nurse/`,
+        source: "pack-board:healthcare:example-board",
+        companyId: undefined,
+      });
+    const { store, expired } = fakeStore({
+      notSeen: [board("1", "Mercy Hospital"), board("2", "Baptist Health")],
+    });
+    // Job 1's page still answers; job 2's is a 404: gone.
+    const deps = discoverDeps(
+      { "https://board.example/job/1/registered-nurse/": "<html>Apply</html>" },
+      [],
+    );
+    const inFlight: string[] = [];
+    let overlapped = false;
+    const fetcher: Fetcher = {
+      fetch: async (url) => {
+        if (url.startsWith("https://board.example/")) {
+          if (inFlight.length > 0) overlapped = true;
+          inFlight.push(url);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          inFlight.pop();
+        }
+        return deps.fetcher.fetch(url);
+      },
+    };
+
+    await runSourcing({ repo: store, discoverDeps: { ...deps, fetcher } });
+
+    expect(expired).toEqual(["2"]);
+    expect(overlapped).toBe(false);
+  });
+
+  it("leaves an incremental scan's recently crawled companies alone", async () => {
+    const { store, expired } = fakeStore({ notSeen: [stored("recent")] });
+    store.listFreshCompanyUrls = () => [ACME.url];
+    await runSourcing({
+      repo: store,
+      scope: "incremental",
+      freshnessHours: 24,
+      discoverDeps: discoverDeps({}, [ACME]),
+    });
+    expect(expired).toEqual([]);
   });
 });
 

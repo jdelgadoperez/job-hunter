@@ -851,8 +851,7 @@ export class Repository {
   }
 
   /** Open a new scan run of the given `kind` and return its sequential id (drives the diff +
-   * posting expiry). A `"retry"` scan is a scoped rescan and is excluded from the staleness clock
-   * that `expireStalePostings` reads (see there). */
+   * posting expiry). A `"retry"` scan is a scoped rescan of failed companies. */
   startScan(kind: ScanScope = "full"): number {
     const info = this.db
       .prepare("INSERT INTO scans (started_at, kind) VALUES (datetime('now'), ?)")
@@ -1000,34 +999,6 @@ export class Repository {
   }
 
   /**
-   * Mark postings not seen for `staleAfter` consecutive **full** scans as expired (they vanished
-   * from their board). Postings never stamped by a scan (legacy rows) are left alone. Returns how
-   * many expired.
-   *
-   * Staleness counts only full scans newer than a posting's `last_seen_scan`, so any number of
-   * scoped `"retry"` scans in between never advances the clock (a scoped run refreshes only the
-   * companies it crawls, and must not push untouched postings toward expiry).
-   *
-   * Only *finished* scans count. A scan that crashed or was killed between `startScan` and
-   * `finishScan` (an OOM, an uncaught write-phase error, the worker's hard job-timeout kill) leaves
-   * a `finished_at IS NULL` row; without the guard below it would still advance the staleness clock,
-   * so two crashes in a row could expire postings from companies that were never actually re-crawled.
-   */
-  expireStalePostings(currentScanId: number, staleAfter = 2): number {
-    return this.db
-      .prepare(
-        `UPDATE postings SET expired_at = datetime('now')
-         WHERE expired_at IS NULL AND last_seen_scan IS NOT NULL
-           AND (
-             SELECT COUNT(*) FROM scans
-             WHERE kind = 'full' AND finished_at IS NOT NULL
-               AND id > postings.last_seen_scan AND id <= ?
-           ) >= ?`,
-      )
-      .run(currentScanId, staleAfter).changes;
-  }
-
-  /**
    * Non-expired postings that were NOT seen in the given scan — candidates for a precise liveness
    * re-check (their company may have dropped from the directory, or the role may be gone from a
    * board that was scanned). Returns full `JobPosting`s so the re-check can re-fetch each source.
@@ -1035,7 +1006,8 @@ export class Repository {
   listLivePostingsNotSeen(scanId: number): JobPosting[] {
     const rows = this.db
       .prepare(
-        `SELECT id, company, title, url, source, description, location, posted_at, fetched_at
+        `SELECT id, company, title, url, source, description, location, posted_at, fetched_at,
+                company_id
          FROM postings
          WHERE expired_at IS NULL AND (last_seen_scan IS NULL OR last_seen_scan != ?)`,
       )
@@ -1049,6 +1021,7 @@ export class Repository {
       location: string | null;
       posted_at: string | null;
       fetched_at: string;
+      company_id: string | null;
     }[];
     return rows.map((row) => ({
       id: row.id,
@@ -1060,29 +1033,8 @@ export class Repository {
       ...(row.location ? { location: row.location } : {}),
       ...(row.posted_at ? { postedAt: new Date(row.posted_at) } : {}),
       fetchedAt: new Date(row.fetched_at),
+      ...(row.company_id ? { companyId: row.company_id } : {}),
     }));
-  }
-
-  /**
-   * Count open postings from `source` as seen in `scanId`, so this scan neither re-checks nor
-   * advances the expiry clock on them. Used when a source failed to load this scan (a job-board feed
-   * that was down): its roles weren't seen, but that's no evidence they're gone.
-   *
-   * Only postings actually fetched at or after `fetchedSince` are held. `fetched_at` moves only when
-   * a scan really reads the posting (this method leaves it alone), so once a feed has been down
-   * longer than the caller's grace window its postings fall back to the normal re-check and
-   * consecutive-miss expiry instead of being kept forever.
-   */
-  markSourceSeen(source: string, scanId: number, fetchedSince: Date): number {
-    return this.db
-      .prepare(
-        // julianday() on both sides: fetched_at is an ISO string with "T"/"Z", which a plain string
-        // compare against SQLite's "YYYY-MM-DD HH:MM:SS" would get wrong.
-        `UPDATE postings SET last_seen_scan = ?
-         WHERE source = ? AND expired_at IS NULL AND last_seen_scan IS NOT NULL
-           AND julianday(fetched_at) >= julianday(?)`,
-      )
-      .run(scanId, source, fetchedSince.toISOString()).changes;
   }
 
   /** Mark a single posting expired (idempotent); returns whether it newly expired. */

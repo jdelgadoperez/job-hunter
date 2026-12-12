@@ -1220,3 +1220,124 @@ describe("collectLeads fan-out", () => {
     ).toBe(true);
   });
 });
+
+describe("discover — description text", () => {
+  it("stores a board's escaped-HTML description as plain text", async () => {
+    const api = "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true";
+    const body = JSON.stringify({
+      jobs: [
+        {
+          title: "Engineer",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/1",
+          content: "&lt;p&gt;Build &amp;amp; ship&amp;nbsp;caf&amp;eacute; tools.&lt;/p&gt;",
+        },
+      ],
+    });
+    const fetcher: Fetcher = {
+      async fetch(url: string): Promise<FetchResponse> {
+        return url === api
+          ? { statusCode: 200, finalUrl: url, bodyText: body }
+          : { statusCode: 404, finalUrl: url, bodyText: "" };
+      },
+    };
+    const { postings } = await discover({
+      fetcher,
+      renderer: { render: async () => "<html></html>" },
+      sharedViewReader: new FakeSharedViewReader(
+        airtableData([{ name: "Acme", url: "https://boards.greenhouse.io/acme" }]),
+      ),
+      shareUrl: SHARE_URL,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [new AirtableSource()],
+    });
+    expect(postings.map((p) => p.description)).toEqual(["Build & ship café tools."]);
+  });
+});
+
+describe("discover — complete reads and failed sources", () => {
+  const routeFetcher = (routes: Record<string, string>): Fetcher => ({
+    async fetch(url: string): Promise<FetchResponse> {
+      const body = routes[url];
+      return body === undefined
+        ? { statusCode: 404, finalUrl: url, bodyText: "" }
+        : { statusCode: 200, finalUrl: url, bodyText: body };
+    },
+  });
+  const emptyRenderer: PageRenderer = { render: async () => "<html><body></body></html>" };
+  const deps = (
+    companies: { name: string; url: string }[],
+    routes: Record<string, string>,
+    reader = new FakeSharedViewReader(airtableData(companies)),
+  ) => ({
+    fetcher: routeFetcher(routes),
+    renderer: emptyRenderer,
+    sharedViewReader: reader,
+    shareUrl: SHARE_URL,
+    delayMs: 0,
+    settings: { getSetting: () => undefined },
+    sources: [new AirtableSource()],
+  });
+  const gh = (token: string) =>
+    `https://boards-api.greenhouse.io/v1/boards/${token}/jobs?content=true`;
+
+  it("counts a board that answered in full, even with no jobs, as a complete read", async () => {
+    const result = await discover(
+      deps(
+        [
+          { name: "Full", url: "https://boards.greenhouse.io/full" },
+          { name: "Empty", url: "https://boards.greenhouse.io/empty" },
+          { name: "Down", url: "https://boards.greenhouse.io/down" },
+        ],
+        { [gh("full")]: greenhouseFeed("full"), [gh("empty")]: JSON.stringify({ jobs: [] }) },
+      ),
+    );
+    expect([...result.completeCompanyIds].sort()).toEqual(
+      [
+        makeCompanyId("https://boards.greenhouse.io/full"),
+        makeCompanyId("https://boards.greenhouse.io/empty"),
+      ].sort(),
+    );
+    expect(result.failedLeadSources).toEqual([]);
+  });
+
+  it("doesn't count a rendered careers page that found nothing as a complete read", async () => {
+    const result = await discover(
+      deps([{ name: "Own", url: "https://own.example.com/careers" }], {}),
+    );
+    expect(result.completeCompanyIds.size).toBe(0);
+  });
+
+  it("counts a board reached through a careers-page embed as a complete read", async () => {
+    const result = await discover(
+      deps([{ name: "Embed Co", url: "https://embeds.example/careers" }], {
+        "https://embeds.example/careers": `<script src="https://boards.greenhouse.io/embed/job_board/js?for=embedco"></script>`,
+        [gh("embedco")]: greenhouseFeed("embedco"),
+      }),
+    );
+    expect(result.postings.length).toBeGreaterThan(0);
+    expect([...result.completeCompanyIds]).toEqual([
+      makeCompanyId("https://embeds.example/careers"),
+    ]);
+  });
+
+  it("doesn't count a rendered careers page as a complete read even when it lists jobs", async () => {
+    // A rendered page may show only its first jobs ("load more", paging).
+    const result = await discover({
+      ...deps([{ name: "Own", url: "https://own.example.com/careers" }], {}),
+      renderer: { render: async () => JSONLD_HTML },
+    });
+    expect(result.postings.length).toBeGreaterThan(0);
+    expect(result.completeCompanyIds.size).toBe(0);
+  });
+
+  it("reports a directory that couldn't be read as a failed lead source", async () => {
+    const reader = {
+      read: async () => {
+        throw new Error("timeout");
+      },
+    };
+    const result = await discover(deps([], {}, reader as never));
+    expect(result.failedLeadSources).toEqual(["airtable"]);
+  });
+});

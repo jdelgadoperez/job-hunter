@@ -32,9 +32,8 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
  * to the central store. Writes require the service-role connection (RLS is bypassed by it); the
  * client never uses this class (it reads the public feed via PostgREST).
  *
- * Staleness (`expireStalePostings`) is `kind`-aware, matching SQLite: only `kind = 'full'` scans
- * advance the expiry clock, so scoped `"retry"`/`"incremental"` scans never push an untouched
- * posting toward expiry.
+ * Expiry is decided by `runSourcing` (a posting is expired only when a full board read no longer
+ * lists it, or a liveness re-check confirms it's gone); the store just records it.
  *
  * `bigint` columns (`scans.id`, `last_seen_scan`) come back as strings from the driver, so they are
  * coerced with `Number`. SQL execution is validated by the opt-in `smoke:postgres` script, not unit
@@ -202,32 +201,6 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
       WHERE id = ${postingId} AND expired_at IS NULL
       RETURNING id`;
     return rows.length > 0;
-  }
-
-  /** Count open postings from `source` fetched at or after `fetchedSince` as seen in `scanId` (a
-   *  feed that failed to load this scan). Matches the SQLite Repository. */
-  async markSourceSeen(source: string, scanId: number, fetchedSince: Date): Promise<number> {
-    const rows = await this.sql`
-      UPDATE postings SET last_seen_scan = ${scanId}
-      WHERE source = ${source} AND expired_at IS NULL AND last_seen_scan IS NOT NULL
-        AND fetched_at >= ${fetchedSince}
-      RETURNING id`;
-    return rows.length;
-  }
-
-  async expireStalePostings(scanId: number, staleAfter = 2): Promise<number> {
-    // Only *finished* scans count toward the staleness clock — a crashed/killed scan (finished_at
-    // IS NULL) must not push untouched postings toward expiry. Matches the SQLite Repository.
-    const rows = await this.sql`
-      UPDATE postings SET expired_at = now()
-      WHERE expired_at IS NULL AND last_seen_scan IS NOT NULL
-        AND (
-          SELECT COUNT(*) FROM scans
-          WHERE kind = 'full' AND finished_at IS NOT NULL
-            AND id > postings.last_seen_scan AND id <= ${scanId}
-        ) >= ${staleAfter}
-      RETURNING id`;
-    return rows.length;
   }
 
   /** `DescriptionCache`: cached job descriptions for the given job URLs, in one query. */

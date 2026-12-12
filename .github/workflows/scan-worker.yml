@@ -18,6 +18,9 @@ on:
 # A crawl can run ~30-60 min (Workday is crawled slowly to stay under its rate limit) and grows with
 # the directory; never let two overlap (the store is
 # idempotent, but two concurrent crawls waste runner time and double the load on the ATS boards).
+permissions:
+  contents: read
+
 concurrency:
   group: scan-worker
   cancel-in-progress: false
@@ -28,10 +31,12 @@ jobs:
     # The crawl has no time budget: it runs until every board is read. This is only a hang guard,
     # set to GitHub's maximum for a hosted runner, far above a normal run (under an hour).
     timeout-minutes: 360
+    # Same environment as migrate.yml, so DATABASE_URL can live there, limited to main.
+    environment: production
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm

@@ -1,4 +1,5 @@
 import { GreenhouseConnector } from "@app/discovery/connectors/greenhouse";
+import { makePostingId } from "@app/discovery/posting-id";
 import type { JobPosting } from "@app/domain/types";
 import { FakeFetcher, type Fetcher, type FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
@@ -51,6 +52,26 @@ describe("fetchLivenessSignal", () => {
     const signal = await fetchLivenessSignal(posting, { fetcher });
     expect(signal).toEqual({ kind: "ats-feed", feedAvailable: true, postingPresent: false });
     expect(detectLiveness(signal)).toBe("expired");
+  });
+
+  it("reports a posting missing from a partial read as unknown, not expired", async () => {
+    const posting = await acmePosting();
+    // One job in the feed can't be read; it may be ours, so absence proves nothing.
+    const partialFeed = JSON.stringify({
+      jobs: [
+        {
+          title: "Other Role",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/2",
+          content: "role",
+        },
+        { nope: true },
+      ],
+    });
+    const fetcher = new FakeFetcher({
+      [GH_ENDPOINT]: { statusCode: 200, finalUrl: GH_ENDPOINT, bodyText: partialFeed },
+    });
+    const signal = await fetchLivenessSignal(posting, { fetcher });
+    expect(detectLiveness(signal)).toBe("unknown");
   });
 
   it("reports a transient ATS feed failure as unknown, not expired", async () => {
@@ -134,6 +155,24 @@ describe("fetchLivenessSignalsForBoard", () => {
     expect(detectLiveness(signals.get(gone.id) ?? unreachable())).toBe("expired");
   });
 
+  it("keeps present postings live but missing ones unknown when the board read is partial", async () => {
+    const present = await acmePosting();
+    const missing: JobPosting = { ...present, id: "missing-id" };
+    const partialFeed = JSON.stringify({
+      jobs: [JSON.parse(greenhouseBody()).jobs[0], { nope: true }],
+    });
+    const fetcher = new FakeFetcher({
+      [GH_ENDPOINT]: { statusCode: 200, finalUrl: GH_ENDPOINT, bodyText: partialFeed },
+    });
+
+    const signals = await fetchLivenessSignalsForBoard(present.source, "acme", [present, missing], {
+      fetcher,
+    });
+
+    expect(detectLiveness(signals.get(present.id) ?? unreachable())).toBe("live");
+    expect(detectLiveness(signals.get(missing.id) ?? unreachable())).toBe("unknown");
+  });
+
   it("marks every posting unknown when the shared feed is unavailable", async () => {
     const posting = await acmePosting();
     const other: JobPosting = { ...posting, id: "second-id" };
@@ -149,6 +188,39 @@ describe("fetchLivenessSignalsForBoard", () => {
       expect(signal).toEqual({ kind: "ats-feed", feedAvailable: false, postingPresent: false });
       expect(detectLiveness(signal)).toBe("unknown");
     }
+  });
+
+  it("reads an absent posting as unknown, not expired, when the board read was cut short", async () => {
+    // Rippling's list fails on page 2: the read is partial, so only listed postings are confirmed.
+    const LIST = (page: number) =>
+      `https://ats.rippling.com/api/v2/board/acme/jobs?page=${page}&pageSize=50`;
+    const job = { id: "j1", name: "Engineer", url: "https://ats.rippling.com/acme/jobs/j1" };
+    const fetcher = new FakeFetcher({
+      [LIST(0)]: {
+        statusCode: 200,
+        finalUrl: LIST(0),
+        bodyText: JSON.stringify({ items: [job], totalPages: 2 }),
+      },
+    });
+    const listed: JobPosting = {
+      id: makePostingId({ company: "acme", title: "Engineer", url: job.url }),
+      company: "acme",
+      title: "Engineer",
+      url: job.url,
+      source: "rippling",
+      description: "",
+      fetchedAt: new Date(0),
+    };
+    const missing: JobPosting = { ...listed, id: "missing", url: "https://ats.rippling.com/x" };
+    const signals = await fetchLivenessSignalsForBoard("rippling", "acme", [listed, missing], {
+      fetcher,
+    });
+    const status = (id: string) => {
+      const signal = signals.get(id);
+      return signal ? detectLiveness(signal) : undefined;
+    };
+    expect(status(listed.id)).toBe("live");
+    expect(status("missing")).toBe("unknown");
   });
 
   it("falls back to a per-posting HTTP re-check for sources without a board connector", async () => {
@@ -179,3 +251,26 @@ describe("fetchLivenessSignalsForBoard", () => {
 function unreachable(): never {
   throw new Error("expected a signal for every posting id");
 }
+
+describe("re-check connector lookup", () => {
+  it("treats an inherited object key as a source with no board", async () => {
+    const posting = {
+      id: "p2",
+      company: "acme",
+      title: "Engineer",
+      url: "https://acme.example/jobs/2",
+      source: "constructor",
+      description: "",
+      fetchedAt: new Date(),
+    };
+    const fetcher = new FakeFetcher({
+      "https://acme.example/jobs/2": {
+        statusCode: 200,
+        finalUrl: "https://acme.example/jobs/2",
+        bodyText: "<html>Apply</html>",
+      },
+    });
+    const signal = await fetchLivenessSignal(posting, { fetcher });
+    expect(signal.kind).toBe("http");
+  });
+});

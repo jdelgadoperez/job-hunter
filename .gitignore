@@ -11,3 +11,6 @@ coverage/
 *.db
 *.db-wal
 *.db-shm
+
+# Supabase CLI cache
+supabase/.temp/

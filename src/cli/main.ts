@@ -224,21 +224,16 @@ export async function runScoreCommand(
 
   // Deep-score against the raw provider client. We do NOT reuse `LlmScorer` here because it
   // degrades EVERY failure (including a usage-limit error) into the heuristic fallback, which
-  // would hide the very signal `score-run` needs to abort the run. Instead this scorer degrades
-  // ordinary failures to the heuristic but re-throws usage-limit errors so `runScoreRun` can stop.
+  // would hide the very signal `score-run` needs to abort the run, and save a keyword score as a
+  // Claude one. This scorer throws instead: `runScoreRun` stops on a usage limit and otherwise warns
+  // and leaves the posting for the next run.
   // Accumulate per-call usage from both LLM steps so the summary can report whether the cached
   // system prefix actually engaged (a sub-threshold prefix caches nothing — see docs/prompt-caching.md).
   const usage = new UsageAccumulator();
   const onUsage = (u: Parameters<typeof usage.add>[0]) => usage.add(u);
 
-  const heuristic = HeuristicScorer.fromCatalog(repo);
   const rawClient = provider.createClient({ apiKey, model, onUsage });
-  const abortingScorer = createAbortingScorer({
-    client: rawClient,
-    heuristic,
-    remoteOnly,
-    onWarning: (warning) => warnings.push(warning),
-  });
+  const abortingScorer = createAbortingScorer({ client: rawClient, remoteOnly });
 
   const triager = new LlmTriager(
     new AnthropicTriageClient({ apiKey, model, onUsage }),
