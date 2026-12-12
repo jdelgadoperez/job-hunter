@@ -51,6 +51,15 @@ jobs:
       - name: Review-gate status script
         run: bash .github/scripts/review-gate-status.test.sh
 
+      # Windows PowerShell 5.1 (what INSTALL.md runs) reads a .ps1 without a BOM as ANSI, so a UTF-8
+      # character such as an em dash decodes into a curly quote that ends a string and breaks parsing.
+      - name: PowerShell scripts are ASCII-only
+        run: |
+          if git ls-files -z '*.ps1' | xargs -0 grep -nP '[^\x00-\x7F]'; then
+            echo "::error::Use ASCII only in .ps1 files: Windows PowerShell 5.1 misreads UTF-8 without a BOM."
+            exit 1
+          fi
+
   test:
     name: Tests + coverage (unit + integration)
     runs-on: ubuntu-latest

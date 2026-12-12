@@ -44,6 +44,8 @@ jobs:
       RESUME: ${{ github.workspace }}\src\profile\__fixtures__\resume.pdf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -74,7 +76,7 @@ jobs:
         working-directory: node_modules/better-sqlite3
         run: |
           node ../prebuild-install/bin.js --force
-          if ($LASTEXITCODE -ne 0) { throw "No prebuilt better-sqlite3 for $env:RUNNER_OS $env:RUNNER_ARCH: users without C++ build tools can't install" }
+          if ($LASTEXITCODE -ne 0) { throw "No prebuilt better-sqlite3 for $env:RUNNER_OS ${env:RUNNER_ARCH}: users without C++ build tools can't install" }
 
       - name: Add the job-hunter command
         run: |
