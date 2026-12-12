@@ -11,6 +11,11 @@ import { NoApiKeyError } from "./score-runner";
 import type { ServerDeps } from "./types";
 import { UpdateJobManager } from "./update-job";
 
+/** The `items` of a `/api/matches` page. */
+async function matchItems<T = unknown>(res: Response): Promise<T[]> {
+  return ((await res.json()) as { items: T[] }).items;
+}
+
 /** `Response.json()` is typed `unknown`; this narrows it at the call site without `any`. */
 async function json<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
@@ -237,19 +242,74 @@ describe("GET /api/matches", () => {
     seedMatch("b", 40);
     const app = makeApp();
 
-    expect(await json(await app.request("/api/matches"))).toHaveLength(2);
+    expect(await matchItems(await app.request("/api/matches"))).toHaveLength(2);
 
-    const filtered = await json<{ posting: { id: string } }[]>(
+    const filtered = await matchItems<{ posting: { id: string } }>(
       await app.request("/api/matches?minScore=50"),
     );
     expect(filtered).toHaveLength(1);
     expect(filtered[0]?.posting.id).toBe("a");
   });
 
+  it("pages and sorts the list, and sends no descriptions", async () => {
+    for (const [id, score] of [
+      ["a", 90],
+      ["b", 80],
+      ["c", 70],
+    ] as const) {
+      seedMatch(id, score);
+    }
+    repo.savePosting({
+      id: "c",
+      company: "Acme",
+      title: "Engineer",
+      url: "https://acme.com/c",
+      source: "greenhouse",
+      description: "TypeScript",
+      postedAt: new Date("2026-02-01T00:00:00Z"),
+      country: "US",
+      fetchedAt: new Date("2026-01-01T00:00:00Z"),
+    });
+    const app = makeApp();
+
+    const page = await json<{
+      items: { posting: Record<string, unknown> }[];
+      total: number;
+      countries: string[];
+      unknownLocation: number;
+    }>(await app.request("/api/matches?limit=2"));
+    expect(page.items.map((m) => m.posting.id)).toEqual(["a", "b"]);
+    expect(page.total).toBe(3);
+    expect(page.countries).toEqual(["US"]);
+    expect(page.unknownLocation).toBe(0);
+    expect(page.items.every((m) => !("description" in m.posting))).toBe(true);
+
+    const next = await matchItems<{ posting: { id: string } }>(
+      await app.request("/api/matches?offset=2&limit=2"),
+    );
+    expect(next.map((m) => m.posting.id)).toEqual(["c"]);
+
+    // Newest posted first, undated last; an unknown sort falls back to score.
+    const posted = await matchItems<{ posting: { id: string } }>(
+      await app.request("/api/matches?sort=posted"),
+    );
+    expect(posted.map((m) => m.posting.id)).toEqual(["c", "a", "b"]);
+    const bogus = await matchItems<{ posting: { id: string } }>(
+      await app.request("/api/matches?sort=nope&limit=-1"),
+    );
+    expect(bogus.map((m) => m.posting.id)).toEqual(["a", "b", "c"]);
+
+    // With a country filter, rows whose location couldn't be placed are counted.
+    const us = await json<{ total: number; unknownLocation: number }>(
+      await app.request("/api/matches?country=US"),
+    );
+    expect(us).toMatchObject({ total: 3, unknownLocation: 2 });
+  });
+
   it("falls back to 0 for a non-numeric minScore", async () => {
     seedMatch("a", 10);
     const res = await makeApp().request("/api/matches?minScore=oops");
-    expect(await json(res)).toHaveLength(1);
+    expect(await matchItems(res)).toHaveLength(1);
   });
 
   it("saves/dismisses a match and honors the include filters", async () => {
@@ -263,9 +323,9 @@ describe("GET /api/matches", () => {
       body: JSON.stringify({ action: "dismissed" }),
     });
     expect(put.status).toBe(200);
-    expect(await json(await app.request("/api/matches"))).toHaveLength(0);
+    expect(await matchItems(await app.request("/api/matches"))).toHaveLength(0);
 
-    const withDismissed = await json<{ action: string | null }[]>(
+    const withDismissed = await matchItems<{ action: string | null }>(
       await app.request("/api/matches?includeDismissed=true"),
     );
     expect(withDismissed[0]?.action).toBe("dismissed");
@@ -273,7 +333,7 @@ describe("GET /api/matches", () => {
     // Clear it → back in the default list.
     const del = await app.request("/api/matches/a/action", { method: "DELETE" });
     expect(await json<{ removed: boolean }>(del)).toEqual({ removed: true });
-    expect(await json(await app.request("/api/matches"))).toHaveLength(1);
+    expect(await matchItems(await app.request("/api/matches"))).toHaveLength(1);
   });
 
   it("rejects an invalid action", async () => {
@@ -310,7 +370,7 @@ describe("GET /api/matches", () => {
     repo.saveMatchResult("ons1", { score: 70, matchedSkills: [], missingSkills: [] });
 
     const res = await makeApp().request("/api/matches?remoteOnly=true");
-    const body = await json<{ posting: { id: string; remote: boolean } }[]>(res);
+    const body = await matchItems<{ posting: { id: string; remote: boolean } }>(res);
     expect(body.map((s) => s.posting.id)).toEqual(["rem1"]);
     expect(body[0]?.posting.remote).toBe(true);
   });
@@ -340,17 +400,17 @@ describe("GET /api/matches", () => {
     repo.saveMatchResult("cde1", { score: 70, matchedSkills: [], missingSkills: [] });
 
     const res = await makeApp().request("/api/matches?country=US");
-    const body = await json<{ posting: { id: string } }[]>(res);
+    const body = await matchItems<{ posting: { id: string } }>(res);
     expect(body.map((s) => s.posting.id)).toEqual(["cus1"]);
 
     // Case-insensitive
-    const lower = await json<{ posting: { id: string } }[]>(
+    const lower = await matchItems<{ posting: { id: string } }>(
       await makeApp().request("/api/matches?country=us"),
     );
     expect(lower.map((s) => s.posting.id)).toEqual(["cus1"]);
 
     // Absent param → all
-    const all = await json<unknown[]>(await makeApp().request("/api/matches"));
+    const all = await matchItems<unknown>(await makeApp().request("/api/matches"));
     expect(all).toHaveLength(2);
   });
 
@@ -378,10 +438,12 @@ describe("GET /api/matches", () => {
     repo.saveMatchResult("mx1", { score: 80, matchedSkills: [], missingSkills: [] });
     repo.saveMatchResult("mx2", { score: 70, matchedSkills: [], missingSkills: [] });
 
-    const noParam = await json<unknown[]>(await makeApp().request("/api/matches"));
+    const noParam = await matchItems<unknown>(await makeApp().request("/api/matches"));
     expect(noParam).toHaveLength(2);
 
-    const nonTrue = await json<unknown[]>(await makeApp().request("/api/matches?remoteOnly=yes"));
+    const nonTrue = await matchItems<unknown>(
+      await makeApp().request("/api/matches?remoteOnly=yes"),
+    );
     expect(nonTrue).toHaveLength(2);
   });
 });
@@ -923,12 +985,12 @@ describe("licenses", () => {
     }
     const app = makeApp();
     type Item = { posting: { id: string }; license?: { status: string; description: string } };
-    const all = await json<Item[]>(await app.request("/api/matches"));
+    const all = await matchItems<Item>(await app.request("/api/matches"));
     expect(Object.fromEntries(all.map((m) => [m.posting.id, m.license?.status]))).toEqual({
       ca: "unmet",
       oh: "met",
     });
-    const shown = await json<Item[]>(await app.request("/api/matches?hideUnlicensed=true"));
+    const shown = await matchItems<Item>(await app.request("/api/matches?hideUnlicensed=true"));
     expect(shown.map((m) => m.posting.id)).toEqual(["oh"]);
   });
 });
@@ -1318,9 +1380,9 @@ describe("applied action API", () => {
     });
     expect(res.status).toBe(200);
     // Hidden by default, visible with includeApplied.
-    const def = await json<unknown[]>(await app.request("/api/matches?minScore=0"));
+    const def = await matchItems<unknown>(await app.request("/api/matches?minScore=0"));
     expect(def).toHaveLength(0);
-    const shown = await json<unknown[]>(
+    const shown = await matchItems<unknown>(
       await app.request("/api/matches?minScore=0&includeApplied=true"),
     );
     expect(shown).toHaveLength(1);
@@ -1343,7 +1405,7 @@ describe("applied action API", () => {
     repo.setUserAction("ap", "applied");
     repo.savePosting({ ...samplePosting, id: "no" });
     repo.saveMatchResult("no", { score: 80, matchedSkills: [], missingSkills: [] });
-    const only = await json<{ posting: { id: string } }[]>(
+    const only = await matchItems<{ posting: { id: string } }>(
       await app.request("/api/matches?minScore=0&onlyApplied=true"),
     );
     expect(only.map((s) => s.posting.id)).toEqual(["ap"]);

@@ -11,27 +11,27 @@ import {
   Users,
 } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { ScoredPosting } from "../api";
+import type { MatchSort, ScoredPosting } from "../api";
 import { type CompanyLink, companyDisplayName, companyLinks } from "../company-links";
-import {
-  Button,
-  Empty,
-  ErrorNote,
-  Loading,
-  PageHeader,
-  Pill,
-  SCORE_THRESHOLDS,
-  ScorePill,
-} from "../components/ui";
+import { Button, Empty, ErrorNote, Loading, PageHeader, Pill, ScorePill } from "../components/ui";
 import { formatAbsoluteTime, formatCount, formatRelativeTime } from "../format";
 import {
   INPUT_DEBOUNCE_MS,
   useDebounced,
   useLatestScan,
   useMatchAction,
+  useMatchCount,
   useMatches,
   useProfile,
 } from "../hooks";
+import {
+  DEFAULT_MATCH_VIEW,
+  initialMatchView,
+  type MatchView,
+  matchViewFromUrl,
+  saveMatchView,
+  viewToQuery,
+} from "../match-view";
 
 // Semantic glyphs for each research link. lucide dropped brand marks, so these are generic icons
 // (people/reviews/funding/site) — the aria-label + title carry the actual meaning.
@@ -70,13 +70,15 @@ function CompanyLinksRow({ posting }: { posting: ScoredPosting["posting"] }) {
   );
 }
 
+const SORT_OPTIONS: readonly (readonly [MatchSort, string])[] = [
+  ["score", "Best match"],
+  ["posted", "Newest posted"],
+  ["company", "Company A–Z"],
+];
+
 // Wrapped in memo so an optimistic save/dismiss/apply mutation on one card only re-renders that
 // card, not the whole list — React.memo compares incoming props, and only the touched posting's
 // `action`/`result` identity changes after a mutation.
-// Rendering every match at once can mean 12,000+ cards in a single unvirtualized list (e.g. at
-// minScore=0 on a large DB), which is slow enough to make the page feel hung. Paginate instead.
-const PAGE_SIZE = 50;
-
 const MatchCard = memo(function MatchCard({
   posting,
   result,
@@ -264,30 +266,54 @@ export function Matches() {
   // Default to the "relevant" floor so the list leads with genuinely relevant matches.
   // The slider's position updates live; the query follows once it stops moving, so dragging across
   // ten steps sends one request instead of ten (or twenty, with the Applied count).
-  const [minScoreInput, setMinScoreInput] = useState<number>(SCORE_THRESHOLDS.relevant);
-  const [minScore, setMinScore] = useState<number>(SCORE_THRESHOLDS.relevant);
+  // Every filter starts from the URL (a reload, bookmark or shared link), else the last view used.
+  const [initial] = useState(initialMatchView);
+  const [minScoreInput, setMinScoreInput] = useState<number>(initial.minScore);
+  const [minScore, setMinScore] = useState<number>(initial.minScore);
   const settledMinScore = useDebounced(minScoreInput, INPUT_DEBOUNCE_MS);
   useEffect(() => setMinScore(settledMinScore), [settledMinScore]);
-  const [includeExpired, setIncludeExpired] = useState(false);
-  const [includeDismissed, setIncludeDismissed] = useState(false);
-  const [remoteOnly, setRemoteOnly] = useState(false);
-  const [country, setCountry] = useState<string | undefined>(undefined);
-  const [includeApplied, setIncludeApplied] = useState(false);
-  const [onlyApplied, setOnlyApplied] = useState(false);
-  const [hideUnlicensed, setHideUnlicensed] = useState(false);
+  const [sort, setSort] = useState<MatchSort>(initial.sort);
+  const [includeExpired, setIncludeExpired] = useState(initial.includeExpired);
+  const [includeDismissed, setIncludeDismissed] = useState(initial.includeDismissed);
+  const [remoteOnly, setRemoteOnly] = useState(initial.remoteOnly);
+  const [country, setCountry] = useState<string | undefined>(initial.country);
+  const [includeApplied, setIncludeApplied] = useState(initial.includeApplied);
+  const [onlyApplied, setOnlyApplied] = useState(initial.onlyApplied);
+  const [hideUnlicensed, setHideUnlicensed] = useState(initial.hideUnlicensed);
   // The license filter only makes sense once the user has listed their licenses.
   const hasCredentials = (useProfile().data?.credentials?.length ?? 0) > 0;
   // The controlled input value (updates per keystroke) vs the term that drives the query. The query
   // follows once typing pauses, like the Applications search; Enter or blur applies it at once.
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState<string | undefined>(undefined);
+  const [searchInput, setSearchInput] = useState(initial.search ?? "");
+  const [search, setSearch] = useState<string | undefined>(initial.search);
   const settledSearch = useDebounced(searchInput, INPUT_DEBOUNCE_MS);
   useEffect(() => setSearch(settledSearch.trim() || undefined), [settledSearch]);
   const commitSearch = () => setSearch(searchInput.trim() || undefined);
+  // Set every filter at once: from a link, or back to the defaults ("Clear filters", which mirrors
+  // the initial mount, so minScore goes back to the "relevant" floor, not 0). Both the slider and
+  // the query value change, so the new query goes out once, not twice.
+  function applyView(next: MatchView) {
+    setMinScoreInput(next.minScore);
+    setMinScore(next.minScore);
+    setSort(next.sort);
+    setIncludeExpired(next.includeExpired);
+    setIncludeDismissed(next.includeDismissed);
+    setRemoteOnly(next.remoteOnly);
+    setCountry(next.country);
+    setIncludeApplied(next.includeApplied);
+    setOnlyApplied(next.onlyApplied);
+    setHideUnlicensed(next.hideUnlicensed);
+    setSearchInput(next.search ?? "");
+    setSearch(next.search);
+  }
+  const clearFilters = () => applyView(DEFAULT_MATCH_VIEW);
   // In the Applied view (onlyApplied) the include*/expired flags are meaningless — the server shows
   // exactly the applied set (expired included) — so we send only the filters that still apply. This
-  // keeps the key identical to the Applied-count query (real dedup) and avoids leaking a stale
-  // includeApplied into a later normal query.
+  // avoids leaking a stale includeApplied into a later normal query.
+  //
+  // A filter can select 12,000+ matches (minScore=0 on a large DB), so the server sends them a page
+  // at a time and "Show more" fetches the next page. A changed filter is a new query, which starts
+  // again from the first page.
   const matches = useMatches(
     minScore,
     onlyApplied
@@ -301,13 +327,59 @@ export function Matches() {
           search,
           hideUnlicensed,
         },
+    sort,
   );
+  // The committed view goes into the URL and storage, so a reload or a shared link reopens it.
+  const view: MatchView = useMemo(
+    () => ({
+      minScore,
+      search,
+      sort,
+      remoteOnly,
+      country,
+      includeExpired,
+      includeDismissed,
+      includeApplied,
+      onlyApplied,
+      hideUnlicensed,
+    }),
+    [
+      minScore,
+      search,
+      sort,
+      remoteOnly,
+      country,
+      includeExpired,
+      includeDismissed,
+      includeApplied,
+      onlyApplied,
+      hideUnlicensed,
+    ],
+  );
+  useEffect(() => saveMatchView(view), [view]);
+  // The view stays mounted while other tabs are open, so a hash change has to be followed too: a
+  // pasted or bookmarked `#matches?…` link switches to its filters, and coming back to plain
+  // `#matches` puts the current filters back in the URL.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const applyViewRef = useRef(applyView);
+  applyViewRef.current = applyView;
+  useEffect(() => {
+    const onHashChange = () => {
+      const fromUrl = matchViewFromUrl();
+      if (fromUrl === undefined) saveMatchView(viewRef.current);
+      else if (viewToQuery(fromUrl) !== viewToQuery(viewRef.current)) {
+        applyViewRef.current(fromUrl);
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   // Applied count for the badge. It must agree with what the Applied view actually shows, so it
-  // carries the SAME non-action filters as the main query (minScore, remoteOnly, country) plus
-  // onlyApplied. When the Applied view is already active the main query IS that result (identical
-  // key ⇒ TanStack serves it from cache, no extra fetch).
-  const appliedCountSource = useMatches(minScore, {
+  // carries the SAME non-action filters as the main query (minScore, remoteOnly, country, search,
+  // license) plus onlyApplied. It asks only for the total, so no matches are sent for it.
+  const appliedCountSource = useMatchCount(minScore, {
     remoteOnly,
     country,
     onlyApplied: true,
@@ -315,17 +387,12 @@ export function Matches() {
     hideUnlicensed,
   });
   // No number while that query is failing: "Applied 0" would read as a fact.
-  const appliedCount = appliedCountSource.isError
-    ? null
-    : (appliedCountSource.data?.length ?? null);
+  const appliedCount = appliedCountSource.isError ? null : (appliedCountSource.data ?? null);
 
-  // Country dropdown options are derived from the main query rather than a separate fetch. Selecting
-  // a country narrows the main query (and thus the countries present in it), so we accumulate every
-  // country we've ever seen into a persistent superset — otherwise the dropdown would collapse to
-  // just the selected country and the user couldn't switch directly to another.
   // Whether any filter differs from its default, which is when "Clear filters" has something to do.
   const filtersAreActive =
-    minScore !== SCORE_THRESHOLDS.relevant ||
+    minScore !== DEFAULT_MATCH_VIEW.minScore ||
+    sort !== DEFAULT_MATCH_VIEW.sort ||
     includeExpired ||
     includeDismissed ||
     remoteOnly ||
@@ -335,69 +402,41 @@ export function Matches() {
     country !== undefined ||
     search !== undefined;
 
+  // The first page of every response is what describes the whole filtered set.
+  const firstPage = matches.data?.pages[0];
+
+  // Country dropdown options come from the main query rather than a separate fetch. Selecting a
+  // country narrows the main query (and thus the countries present in it), so we accumulate every
+  // country we've ever seen into a persistent superset — otherwise the dropdown would collapse to
+  // just the selected country and the user couldn't switch directly to another.
   const seenCountries = useRef(new Set<string>());
   const countryOptions = useMemo(() => {
-    for (const m of matches.data ?? []) {
-      if (m.posting.country) seenCountries.current.add(m.posting.country);
-    }
+    // The server lists every country in the whole result, not just the page shown.
+    for (const c of firstPage?.countries ?? []) seenCountries.current.add(c);
+    if (country) seenCountries.current.add(country);
     return [...seenCountries.current].sort();
-    // matches.data identity changes whenever the result set changes, which is exactly when a new
+    // firstPage identity changes whenever the result set changes, which is exactly when a new
     // country could appear; recomputing then keeps the superset current.
-  }, [matches.data]);
+  }, [firstPage, country]);
 
-  // How many pages of PAGE_SIZE cards to render. Resets to 1 whenever the query itself changes
-  // (any filter, including the committed search term) so a new, narrower result set doesn't stay
-  // scrolled past its own end, and a widened one doesn't dump every page back in at once.
-  //
-  // This is "adjusting state during render" (see react.dev/learn/you-might-not-need-an-effect):
-  // comparing the new key against a ref and resetting on mismatch, rather than useEffect, avoids an
-  // extra render after every filter change.
-  const queryKey = JSON.stringify({
-    minScore,
-    includeExpired,
-    includeDismissed,
-    remoteOnly,
-    country,
-    includeApplied,
-    onlyApplied,
-    search,
-    hideUnlicensed,
-  });
-  const [visiblePages, setVisiblePages] = useState(1);
-  const previousQueryKey = useRef(queryKey);
-  if (previousQueryKey.current !== queryKey) {
-    previousQueryKey.current = queryKey;
-    setVisiblePages(1);
-  }
-  const visibleMatches = matches.data?.slice(0, visiblePages * PAGE_SIZE) ?? [];
-  const hasMore = (matches.data?.length ?? 0) > visibleMatches.length;
+  // A posting can move between pages while they load (an action, a finished scan), so keep each one
+  // once.
+  const visibleMatches = useMemo(() => {
+    const seen = new Set<string>();
+    return (matches.data?.pages ?? [])
+      .flatMap((page) => page.items)
+      .filter((m) => !seen.has(m.posting.id) && seen.add(m.posting.id));
+  }, [matches.data]);
+  const total = firstPage?.total ?? 0;
+  const hasMore = matches.hasNextPage;
 
   // When filtering by country, the server also returns postings whose location couldn't be parsed
   // (so they're never silently dropped — see repository.ts's listScoredPostings). Individually those
   // are flagged with the "Unknown location" badge (see showUnknownCountry above), but the aggregate
   // "Showing N matches" figure looked like N confirmed hits without that same caveat. Count them here
   // so the summary line can call that out too.
-  const unknownCountryCount =
-    country !== undefined
-      ? (matches.data?.filter((m) => m.posting.country === undefined).length ?? 0)
-      : 0;
+  const unknownCountryCount = country !== undefined ? (firstPage?.unknownLocation ?? 0) : 0;
 
-  // Resets every filter to its default value in one action. minScore goes back to the "relevant"
-  // floor (not 0) so clearing filters mirrors the initial mount state, not a maximally-broad one.
-  const clearFilters = () => {
-    // Both the slider and the query value, so the cleared query goes out once, not twice.
-    setMinScoreInput(SCORE_THRESHOLDS.relevant);
-    setMinScore(SCORE_THRESHOLDS.relevant);
-    setIncludeExpired(false);
-    setIncludeDismissed(false);
-    setRemoteOnly(false);
-    setCountry(undefined);
-    setIncludeApplied(false);
-    setOnlyApplied(false);
-    setHideUnlicensed(false);
-    setSearchInput("");
-    setSearch(undefined);
-  };
   const latestScan = useLatestScan();
   const neverScanned = latestScan.isSuccess && latestScan.data === null;
 
@@ -406,10 +445,7 @@ export function Matches() {
 
   return (
     <section className="space-y-5">
-      <PageHeader
-        title="Matches"
-        description="Open roles ranked against your resume, best first."
-      />
+      <PageHeader title="Matches" description="Open roles ranked against your resume." />
       <div className="rounded-lg border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
           <div className="relative">
@@ -447,6 +483,20 @@ export function Matches() {
               className="control w-32"
             />
           </div>
+          <label className="flex items-center gap-2 text-sm text-muted">
+            Sort:{" "}
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as MatchSort)}
+              className="select"
+            >
+              {SORT_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           {countryOptions.length > 0 && (
             <label className="flex items-center gap-2 text-sm text-muted">
               Country:{" "}
@@ -539,15 +589,15 @@ export function Matches() {
         </div>
       </div>
 
-      {matches.data && matches.data.length > 0 && !matches.isError ? (
+      {matches.data && total > 0 && !matches.isError ? (
         <p className="num text-sm text-muted">
           Showing{" "}
           <span className="font-semibold text-fg">
             {hasMore
-              ? `${formatCount(visibleMatches.length)} of ${formatCount(matches.data.length)}`
-              : formatCount(matches.data.length)}
+              ? `${formatCount(visibleMatches.length)} of ${formatCount(total)}`
+              : formatCount(total)}
           </span>{" "}
-          {matches.data.length === 1 ? "match" : "matches"}
+          {total === 1 ? "match" : "matches"}
           {filtersAreActive ? " at the current filters" : ""}
           {unknownCountryCount > 0
             ? ` (${formatCount(unknownCountryCount)} with unknown location)`
@@ -577,7 +627,7 @@ export function Matches() {
             Retry
           </Button>
         </div>
-      ) : matches.data.length === 0 ? (
+      ) : total === 0 ? (
         <Empty>
           {neverScanned ? (
             <>
@@ -614,8 +664,12 @@ export function Matches() {
           </ul>
           {hasMore ? (
             <div className="flex justify-center">
-              <Button variant="secondary" onClick={() => setVisiblePages((n) => n + 1)}>
-                Show more ({formatCount(matches.data.length - visibleMatches.length)} remaining)
+              <Button
+                variant="secondary"
+                disabled={matches.isFetchingNextPage}
+                onClick={() => void matches.fetchNextPage()}
+              >
+                Show more ({formatCount(total - visibleMatches.length)} remaining)
               </Button>
             </div>
           ) : null}

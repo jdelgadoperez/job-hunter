@@ -1,4 +1,11 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   type ApplicationFilters,
@@ -7,8 +14,9 @@ import {
   api,
   type Credential,
   type MatchFilters,
+  type MatchPage,
+  type MatchSort,
   type PackMode,
-  type ScoredPosting,
   type SettingsUpdate,
   type UserAction,
 } from "./api";
@@ -26,29 +34,57 @@ export function useDebounced<T>(value: T, ms: number): T {
   return settled;
 }
 
-export function useMatches(minScore: number, filters: MatchFilters = {}) {
-  return useQuery({
+/** Cards per `/api/matches` request; "Show more" fetches the next page this size. */
+export const MATCH_PAGE_SIZE = 50;
+
+/** The filter part of a matches query key, with every default spelled out so equal filter sets
+ *  share a cache entry. */
+function matchesKey(minScore: number, filters: MatchFilters) {
+  return {
+    minScore,
+    includeExpired: filters.includeExpired ?? false,
+    includeDismissed: filters.includeDismissed ?? false,
+    remoteOnly: filters.remoteOnly ?? false,
+    country: filters.country ?? "",
+    includeApplied: filters.includeApplied ?? false,
+    onlyApplied: filters.onlyApplied ?? false,
+    search: filters.search ?? "",
+    hideUnlicensed: filters.hideUnlicensed ?? false,
+  };
+}
+
+/**
+ * The match list, one server page at a time: `fetchNextPage` asks for the next
+ * `MATCH_PAGE_SIZE` cards after those already loaded, so nothing already shown is sent again.
+ */
+export function useMatches(
+  minScore: number,
+  filters: MatchFilters = {},
+  sort: MatchSort = "score",
+) {
+  return useInfiniteQuery({
     // An object key (not a positional array) so adding/reordering a filter can't silently break
-    // cache dedup, and devtools show self-documenting key/value pairs. TanStack serializes object
-    // keys structurally, so two equivalent filter sets still hit the same cache entry.
-    queryKey: [
-      "matches",
-      {
-        minScore,
-        includeExpired: filters.includeExpired ?? false,
-        includeDismissed: filters.includeDismissed ?? false,
-        remoteOnly: filters.remoteOnly ?? false,
-        country: filters.country ?? "",
-        includeApplied: filters.includeApplied ?? false,
-        onlyApplied: filters.onlyApplied ?? false,
-        search: filters.search ?? "",
-        hideUnlicensed: filters.hideUnlicensed ?? false,
-      },
-    ],
-    queryFn: () => api.getMatches(minScore, filters),
+    // cache dedup, and devtools show self-documenting key/value pairs.
+    queryKey: ["matches", { ...matchesKey(minScore, filters), sort }],
+    queryFn: ({ pageParam }) =>
+      api.getMatches(minScore, filters, { sort, offset: pageParam, limit: MATCH_PAGE_SIZE }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, page) => n + page.items.length, 0);
+      return last.items.length > 0 && loaded < last.total ? loaded : undefined;
+    },
     // A filter change keeps showing the current list until the new one arrives, instead of
     // blanking it to "Loading…" on every change.
     placeholderData: keepPreviousData,
+  });
+}
+
+/** How many matches the filters select, without fetching any of them. */
+export function useMatchCount(minScore: number, filters: MatchFilters = {}) {
+  return useQuery({
+    queryKey: ["matches", { ...matchesKey(minScore, filters), countOnly: true }],
+    queryFn: () => api.getMatches(minScore, filters, { limit: 0 }),
+    select: (page) => page.total,
   });
 }
 
@@ -65,12 +101,21 @@ export function useMatchAction() {
     // state flips instantly. Snapshot the prior cache for rollback on error.
     onMutate: async (vars: MatchActionVars) => {
       await qc.cancelQueries({ queryKey: ["matches"] });
-      const snapshot = qc.getQueriesData<ScoredPosting[]>({ queryKey: ["matches"] });
+      // List queries hold pages of matches; count queries hold one page with no items.
+      const snapshot = qc.getQueriesData<MatchPage | InfiniteData<MatchPage>>({
+        queryKey: ["matches"],
+      });
+      const patch = (page: MatchPage): MatchPage => ({
+        ...page,
+        items: page.items.map((m) =>
+          m.posting.id === vars.id ? { ...m, action: vars.action } : m,
+        ),
+      });
       for (const [key, data] of snapshot) {
         if (!data) continue;
         qc.setQueryData(
           key,
-          data.map((m) => (m.posting.id === vars.id ? { ...m, action: vars.action } : m)),
+          "pages" in data ? { ...data, pages: data.pages.map(patch) } : patch(data),
         );
       }
       return { snapshot };
