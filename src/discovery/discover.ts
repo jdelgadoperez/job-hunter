@@ -1,4 +1,5 @@
 import { hostnameOf, normalizeCareersUrl } from "@app/domain/normalize";
+import { descriptionText } from "@app/domain/plain-text";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting, Warning } from "@app/domain/types";
 import type { SettingsReader } from "@app/matching/resolve-settings";
@@ -487,8 +488,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     });
   }
 
+  // Boards send descriptions as plain text, HTML, or HTML escaped once; store plain text either
+  // way, so scoring and the dashboard see the words, not the markup.
+  const postings = [...byId.values()].map((posting) => ({
+    ...posting,
+    description: descriptionText(posting.description),
+  }));
   return {
-    postings: [...byId.values()],
+    postings,
     warnings,
     companies: leads,
     skipped,

@@ -11,7 +11,7 @@ import {
   Target,
   X,
 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { useVersion } from "./hooks";
 import { useTheme } from "./theme";
@@ -123,19 +123,72 @@ export function App() {
   // Phone-width navigation: a full-screen sheet opened from the top bar. Rendered only while open,
   // so the sidebar's buttons are the only nav buttons in the DOM the rest of the time.
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuSheet = useRef<HTMLDivElement>(null);
+  // Where focus goes when the menu closes: back to the menu button, or to the new view after a
+  // tab was picked from it.
+  const focusAfterMenu = useRef<"button" | "main">("button");
   const choose = (t: Tab) => {
     selectTab(t);
+    focusAfterMenu.current = "main";
     setMenuOpen(false);
   };
 
+  // The browser tab names the view, so history entries and tab strips are distinguishable.
+  useEffect(() => {
+    document.title = `${tab} · job-hunter`;
+  }, [tab]);
+
+  // While the phone menu is open it behaves like a dialog: focus moves into it, Escape closes it,
+  // and focus returns to the menu button afterwards. The page behind it is `inert` (below), so Tab
+  // can't wander into content the sheet covers.
+  useEffect(() => {
+    if (!menuOpen) return;
+    focusAfterMenu.current = "button";
+    menuSheet.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    // The sheet and its button only exist below the lg breakpoint: widening the window past it
+    // closes the menu, or the inert page behind it would stay unusable with no way to close it.
+    const wide = window.matchMedia?.("(min-width: 1024px)");
+    const onWide = () => {
+      if (!wide?.matches) return;
+      focusAfterMenu.current = "main"; // the menu button is hidden at this width
+      setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    wide?.addEventListener("change", onWide);
+    const button = menuButton.current;
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      wide?.removeEventListener("change", onWide);
+      if (focusAfterMenu.current === "main") document.getElementById("main")?.focus();
+      else button?.focus();
+    };
+  }, [menuOpen]);
+
   return (
     <div className="min-h-screen bg-canvas text-fg">
-      <UpdateBanner version={version.data} />
+      {/* A button, not a #main link: the hash holds the active tab, so following a link would
+          navigate away from it. */}
+      <button
+        type="button"
+        inert={menuOpen}
+        onClick={() => document.getElementById("main")?.focus()}
+        className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm font-medium text-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-3 focus:ring-ring/30"
+      >
+        Skip to content
+      </button>
+      <div inert={menuOpen}>
+        <UpdateBanner version={version.data} />
+      </div>
 
       {/* Phone top bar: the product, the current view, and the menu button. */}
       <div className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-border bg-canvas px-4 lg:hidden">
         <Wordmark />
         <button
+          ref={menuButton}
           type="button"
           onClick={() => setMenuOpen((open) => !open)}
           aria-expanded={menuOpen}
@@ -146,7 +199,13 @@ export function App() {
         </button>
       </div>
       {menuOpen ? (
-        <div className="fixed inset-x-0 top-12 bottom-0 z-20 overflow-y-auto bg-canvas px-4 py-4 lg:hidden">
+        <div
+          ref={menuSheet}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          className="fixed inset-x-0 top-12 bottom-0 z-20 overflow-y-auto bg-canvas px-4 py-4 lg:hidden"
+        >
           <nav aria-label="Primary" className="space-y-0.5">
             {TABS.map((t) => (
               <NavItem key={t} tab={t} active={tab === t} onSelect={choose} />
@@ -158,7 +217,7 @@ export function App() {
         </div>
       ) : null}
 
-      <div className="lg:flex">
+      <div className="lg:flex" inert={menuOpen}>
         {/* Sidebar on the page ground, divided from the canvas by one hairline. */}
         <aside className="sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-border px-3 py-5 lg:flex">
           <div className="px-2.5">
@@ -184,7 +243,11 @@ export function App() {
 
         {/* Keep every tab mounted and toggle visibility, so local view state (Matches filters, draft
             form text) survives tab switches instead of being discarded on unmount. */}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-9">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-4 py-6 outline-none sm:px-8 lg:py-9"
+        >
           <div className="mx-auto max-w-[1120px]">
             <div hidden={tab !== "Home"}>
               <Home active={tab === "Home"} />

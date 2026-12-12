@@ -1,9 +1,9 @@
 import { fetchFeed } from "@app/discovery/connectors/fetch-feed";
+import { plainText } from "@app/domain/plain-text";
 import type { JobPosting, Warning } from "@app/domain/types";
 import type { Fetcher } from "@app/net/fetcher";
 import { z } from "zod";
 import { makePostingId } from "../posting-id";
-import { plainText } from "./job-board-feed";
 import type { PostingFeed, PostingFeedResult } from "./posting-feed";
 
 const API = "https://jobicy.com/api/jobs";
