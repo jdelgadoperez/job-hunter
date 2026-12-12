@@ -45,7 +45,8 @@ const LicenseCheckSchema = z.object({
 export type LicenseCheck = z.infer<typeof LicenseCheckSchema>;
 
 const ScoredPostingSchema = z.object({
-  posting: JobPostingSchema,
+  // The list leaves descriptions out: cards don't show them, and they're most of the payload.
+  posting: JobPostingSchema.omit({ description: true }),
   result: MatchResultSchema,
   action: UserActionSchema.nullable(),
   expired: z.boolean(),
@@ -53,6 +54,18 @@ const ScoredPostingSchema = z.object({
   license: LicenseCheckSchema.optional(),
 });
 export type ScoredPosting = z.infer<typeof ScoredPostingSchema>;
+
+// Mirrors `MatchPage` in src/server/match-page.ts.
+const MatchPageSchema = z.object({
+  items: z.array(ScoredPostingSchema),
+  total: z.number(),
+  countries: z.array(z.string()),
+  unknownLocation: z.number(),
+});
+export type MatchPage = z.infer<typeof MatchPageSchema>;
+
+/** Mirrors `MATCH_SORTS` in src/storage/repository.ts. */
+export type MatchSort = "score" | "posted" | "company";
 
 export type MatchFilters = {
   includeExpired?: boolean;
@@ -419,8 +432,15 @@ async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit
 }
 
 export const api = {
-  getMatches: (minScore: number, filters: MatchFilters = {}) => {
+  getMatches: (
+    minScore: number,
+    filters: MatchFilters = {},
+    page: { sort?: MatchSort; offset?: number; limit?: number } = {},
+  ) => {
     const params = new URLSearchParams({ minScore: String(minScore) });
+    if (page.sort && page.sort !== "score") params.set("sort", page.sort);
+    if (page.offset) params.set("offset", String(page.offset));
+    if (page.limit !== undefined) params.set("limit", String(page.limit));
     if (filters.includeExpired) params.set("includeExpired", "true");
     if (filters.includeDismissed) params.set("includeDismissed", "true");
     if (filters.remoteOnly) params.set("remoteOnly", "true");
@@ -429,7 +449,7 @@ export const api = {
     if (filters.onlyApplied) params.set("onlyApplied", "true");
     if (filters.search) params.set("search", filters.search);
     if (filters.hideUnlicensed) params.set("hideUnlicensed", "true");
-    return request(`/api/matches?${params}`, z.array(ScoredPostingSchema));
+    return request(`/api/matches?${params}`, MatchPageSchema);
   },
   setMatchAction: (id: string, action: UserAction) =>
     request(`/api/matches/${encodeURIComponent(id)}/action`, OkSchema, {

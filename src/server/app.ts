@@ -45,8 +45,10 @@ import {
 import { errorMessage } from "@app/net/error-message";
 import { detectHomeCountry } from "@app/profile/detect-home-country";
 import { readResumeBuffer } from "@app/profile/read-resume";
+import { MATCH_SORTS } from "@app/storage/repository";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { DEFAULT_MATCH_PAGE, MAX_MATCH_PAGE, pageMatches, queryInt } from "./match-page";
 import { NoApiKeyError } from "./score-runner";
 import type { ScoreRunOptions, ServerDeps } from "./types";
 
@@ -197,7 +199,10 @@ export function createApp(deps: ServerDeps): Hono {
     const minScore = Number.isFinite(parsed) ? parsed : 0;
     const country = c.req.query("country") || undefined;
     const search = c.req.query("search") || undefined;
+    const sortParam = c.req.query("sort");
+    const sort = MATCH_SORTS.find((s) => s === sortParam) ?? "score";
     const matches = repo.listScoredPostings(minScore, {
+      sort,
       includeExpired: c.req.query("includeExpired") === "true",
       includeDismissed: c.req.query("includeDismissed") === "true",
       remoteOnly: c.req.query("remoteOnly") === "true",
@@ -208,8 +213,17 @@ export function createApp(deps: ServerDeps): Hono {
     });
     // Each match carries the license its posting asks for (if any) and whether the user holds it.
     const credentials = repo.getLatestProfile()?.credentials ?? [];
+    const checked = withLicenseChecks(
+      matches,
+      credentials,
+      c.req.query("hideUnlicensed") === "true",
+    );
     return c.json(
-      withLicenseChecks(matches, credentials, c.req.query("hideUnlicensed") === "true"),
+      pageMatches(checked, {
+        offset: queryInt(c.req.query("offset"), 0, Number.MAX_SAFE_INTEGER),
+        limit: queryInt(c.req.query("limit"), DEFAULT_MATCH_PAGE, MAX_MATCH_PAGE),
+        ...(country ? { country } : {}),
+      }),
     );
   });
 

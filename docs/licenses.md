@@ -69,8 +69,8 @@ Texas isn't flagged on a "CPA licensed in Texas" role. Their skills already keep
 
 ## Where it shows
 
-`GET /api/matches` adds `license: { requirement, status, description }` to each match whose
-posting states a requirement, and `?hideUnlicensed=true` drops `unmet` ones. The dashboard tags
+`GET /api/matches` adds `license: { requirement, status, description }` to each match in `items`
+whose posting states a requirement, and `?hideUnlicensed=true` drops `unmet` ones. The dashboard tags
 unmet matches "Needs a license in …" and shows a "Hide roles I'm not licensed for" toggle once the
 user has listed a license. Nothing is ever hidden by default, and the step 1 score is unchanged:
 eligibility is shown, not folded into the score.
