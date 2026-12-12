@@ -43,6 +43,18 @@ describe("detectLiveness", () => {
     expect(detectLiveness(http({ statusCode: 410 }))).toBe("expired");
   });
 
+  it("treats a job page whose JobPosting closed (validThrough passed) as expired", () => {
+    const page = (validThrough: string) =>
+      `<script type="application/ld+json">${JSON.stringify({
+        "@type": "JobPosting",
+        title: "Engineer",
+        validThrough,
+      })}</script>`;
+    const now = new Date("2026-12-10T00:00:00Z");
+    expect(detectLiveness(http({ bodyText: page("2026-11-30") }), now)).toBe("expired");
+    expect(detectLiveness(http({ bodyText: page("2027-01-31") }), now)).toBe("live");
+  });
+
   it("treats expired-marker copy as expired", () => {
     expect(detectLiveness(http({ bodyText: "This position has been filled. Thank you." }))).toBe(
       "expired",

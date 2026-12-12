@@ -72,6 +72,7 @@ describe("companyLinks", () => {
       url: "https://www.acme.com/careers/eng-123",
     };
     expect(byKey(browserPosting).website).toBe("https://acme.com");
+    expect(byKey({ ...browserPosting, source: "sitemap" }).website).toBe("https://acme.com");
   });
 
   it("falls back to a scoped search for the website when the posting is ATS-sourced", () => {

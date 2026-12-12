@@ -11,7 +11,8 @@ import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
 import { detectPhenomSite } from "./connectors/phenom";
 import { phenomConnector } from "./connectors/registry";
-import type { ConnectorResult } from "./connectors/types";
+import { SitemapJobsConnector, type SitemapJobsResult } from "./connectors/sitemap-jobs";
+import type { ConnectorContext, ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
@@ -42,6 +43,8 @@ export type DiscoverDeps = {
   descriptionCache?: DescriptionCache;
   /** Normalized careers URLs to exclude from the retry pass (still attempted on the main pass). */
   skipRetryFor?: Set<string>;
+  /** The sitemap + JobPosting reader for careers pages nothing else claims (injected for tests). */
+  sitemapJobs?: SitemapJobsConnector;
   /** Normalized careers URLs to skip among DIRECTORY leads (an incremental scan's fresh companies).
    *  Tracked companies are never skipped. */
   skipCareersUrls?: Set<string>;
@@ -85,6 +88,13 @@ export function laneKey(careersUrl: string): string {
   const source = resolveAts(careersUrl)?.connector.source;
   if (source) return source;
   return isUnscrapableHost(careersUrl) ? "unscrapable" : "browser";
+}
+
+/** The warning for a careers page where no reader found a posting. */
+export function noPostingsNote(why: string | undefined): string {
+  const base =
+    "no postings found: no supported job board, sitemap job pages or JobPosting data on the careers page";
+  return why ? `${base} (${why})` : base;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -171,6 +181,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   deps.onProgress?.({ kind: "leads", total: leads.length });
 
   const browser = new BrowserConnector();
+  const sitemapJobs = deps.sitemapJobs ?? new SitemapJobsConnector();
   const byId = new Map<string, JobPosting>();
   let started = 0;
 
@@ -249,12 +260,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     return shared;
   };
 
+  const connectorContext = (lead: CompanyLead): ConnectorContext => ({
+    companyName: lead.company,
+    ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
+  });
+
   const crawlBoard = (resolved: ResolvedAts, lead: CompanyLead): Promise<ConnectorResult> => {
     if (resolved.connector === phenomConnector) return crawlPhenomSite(resolved.boardToken, lead);
-    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, {
-      companyName: lead.company,
-      ...(deps.descriptionCache ? { descriptionCache: deps.descriptionCache } : {}),
-    });
+    return resolved.connector.fetchPostings(resolved.boardToken, fetcher, connectorContext(lead));
   };
 
   const fetchLead = async (lead: CompanyLead): Promise<ConnectorResult> => {
@@ -268,14 +281,28 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     // A careers page on the employer's own domain gets one plain GET before the much heavier
     // render: it may be a Phenom site, redirect onto a board we read, or embed exactly one.
     const page = await fetchCareersPage(lead.careersUrl, fetcher);
+    // What the sitemap reader found or why it stopped, kept for when the render finds nothing too.
+    let sitemap: SitemapJobsResult | undefined;
     if (page) {
       const phenomBase = detectPhenomSite(page.html, page.finalUrl);
       if (phenomBase) return crawlPhenomSite(phenomBase, lead);
       const board = resolvePageBoard(page.finalUrl, page.html);
       if (board) return crawlPageBoard(board, lead);
+      // No connector claims the page: read the site's sitemap and job pages' JobPosting data.
+      sitemap = await sitemapJobs
+        .fetchPostings(page, fetcher, connectorContext(lead))
+        .catch((error): SitemapJobsResult => ({ ok: false, warning: errorMessage(error) }));
+      if (sitemap.ok && sitemap.postings.length > 0) return sitemap;
+      // robots.txt or a block closes the site to us: rendering it instead would work around that.
+      if (!sitemap.ok && "closed" in sitemap) {
+        return { ok: true, postings: [], partial: noPostingsNote(sitemap.warning) };
+      }
     }
     const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
-    return { ok: true, postings };
+    if (postings.length > 0) return { ok: true, postings };
+    // Nothing anywhere: say so rather than fail silently (not as a failure, so it isn't retried).
+    const why = !sitemap ? undefined : sitemap.ok ? sitemap.partial : sitemap.warning;
+    return { ok: true, postings, partial: noPostingsNote(why) };
   };
 
   // A board found through a careers page. It runs under its own platform's concurrency cap, so
