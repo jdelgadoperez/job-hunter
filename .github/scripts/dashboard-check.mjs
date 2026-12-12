@@ -1,6 +1,6 @@
 // Load the running dashboard in the Chromium that setup installed and fail on any page or console
-// error. Used by the Windows install workflow after the background service starts.
-// Usage: node .github/scripts/windows-dashboard-check.mjs [url]
+// error. Used by the install workflow once the dashboard is running.
+// Usage: node .github/scripts/dashboard-check.mjs [url]
 import { chromium } from "playwright";
 
 const url = process.argv[2] ?? "http://localhost:48373/";

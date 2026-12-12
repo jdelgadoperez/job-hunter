@@ -1,13 +1,16 @@
-name: Windows install
+name: Install
 
-# Installs job-hunter on a clean Windows runner exactly the way INSTALL.md tells a Windows user to
-# (Windows PowerShell 5.1, `-ExecutionPolicy Bypass`), then uses the app: the `job-hunter` command
-# shim from another folder, the background service, the API and the dashboard in a real browser.
-# It runs on x64 and on ARM64 (Snapdragon laptops, or Windows in a VM on Apple Silicon).
+# Installs job-hunter on clean runners exactly the way INSTALL.md tells users to, then uses the app:
+# the `job-hunter` command from another folder, the background service (macOS and Windows), the API
+# and the dashboard in a real browser, and the uninstall scripts.
 #
-# What it can't cover: the runners are Windows Server, not Windows 11; Node comes from setup-node,
-# so the installer's winget path is skipped; and there's no SmartScreen, "downloaded from the
-# internet" blocking or real logon. A one-time check in a Windows 11 VM covers those.
+# - Windows x64 and ARM64: install.ps1 in Windows PowerShell 5.1, with `-ExecutionPolicy Bypass`.
+# - macOS Apple Silicon and Intel, and Linux: ./install.sh. The service is a launchd agent, so on
+#   Linux the dashboard runs with `job-hunter serve` instead.
+#
+# What it can't cover: the Windows runners are Windows Server, not Windows 11; Node comes from
+# setup-node, so the installers' winget/fnm/nvm paths are skipped; and there's no SmartScreen,
+# Gatekeeper, "downloaded from the internet" blocking or real login. A VM covers those.
 
 on:
   push:
@@ -24,11 +27,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: install-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  install:
+  windows:
     name: Install + use (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -128,7 +131,7 @@ jobs:
 
       - name: Load the dashboard in a browser
         run: |
-          node .github/scripts/windows-dashboard-check.mjs
+          node .github/scripts/dashboard-check.mjs
           if ($LASTEXITCODE -ne 0) { throw "The dashboard failed to load cleanly" }
 
       # ./update.ps1 restarts the service this way, so a restart must replace the running dashboard.
@@ -183,3 +186,144 @@ jobs:
         run: |
           $log = Join-Path $env:APPDATA "job-hunter\logs\dashboard.log"
           if (Test-Path $log) { Get-Content $log -Tail 100 } else { Write-Host "No dashboard log at $log" }
+
+  unix:
+    name: Install + use (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple Silicon, Intel Mac, Linux.
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    # A live scan has no time limit of its own; it only stops at the runner's 6-hour job maximum.
+    timeout-minutes: ${{ inputs.live-scan && 360 || 45 }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RESUME: ${{ github.workspace }}/src/profile/__fixtures__/resume.pdf
+      DASHBOARD: http://localhost:48373
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # The documented command. No terminal on stdin, so it takes the non-interactive path and skips
+      # the two optional prompts; the next steps run those scripts on their own.
+      - name: Install (as INSTALL.md documents)
+        run: ./install.sh < /dev/null
+
+      - name: Check what the installer left behind
+        run: |
+          node --input-type=commonjs -e "require('better-sqlite3')"
+          node -e "require('playwright').chromium.launch().then((b) => b.close())" ||
+            { echo "::error::Chromium doesn't launch; setup only warns about this"; exit 1; }
+          test -f web/dist/index.html || { echo "::error::The dashboard wasn't built"; exit 1; }
+          test -f "$HOME/.job-hunter/jobhunter.db" || { echo "::error::No database at ~/.job-hunter"; exit 1; }
+          echo "better-sqlite3 loads, Chromium launches, the dashboard is built, and the database exists"
+
+      # INSTALL.md promises no compiler is needed. The runners have one, so a missing prebuilt would
+      # silently compile and pass; ask for the prebuilt directly.
+      - name: Check better-sqlite3 has a prebuilt binary for this platform
+        working-directory: node_modules/better-sqlite3
+        run: |
+          node ../prebuild-install/bin.js --force ||
+            { echo "::error::No prebuilt better-sqlite3 for $RUNNER_OS $RUNNER_ARCH"; exit 1; }
+
+      - name: Add the job-hunter command
+        run: ./command-install.sh
+
+      # Like a user who added ~/.local/bin to their PATH, as command-install.sh says to: run from a
+      # folder outside the repo with a relative resume path that has a space in it.
+      - name: Use the job-hunter command from another folder
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          work="$RUNNER_TEMP/somewhere else"
+          mkdir -p "$work"
+          cp "$RESUME" "$work/my resume.pdf"
+          cd "$work"
+          job-hunter --help
+          job-hunter profile "./my resume.pdf"
+          job-hunter list
+
+      - name: Install and start the background service (macOS)
+        if: runner.os == 'macOS'
+        run: ./service-install.sh
+
+      # Linux has no service: say so cleanly, then run the dashboard the documented way instead.
+      - name: Start the dashboard with job-hunter serve (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if ./service-install.sh; then echo "::error::service-install.sh should refuse on Linux"; exit 1; fi
+          test ! -e "$HOME/Library" || { echo "::error::service-install.sh left files behind on Linux"; exit 1; }
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p "$HOME/.job-hunter/logs"
+          nohup job-hunter serve --no-open > "$HOME/.job-hunter/logs/dashboard.log" 2>&1 &
+
+      - name: Wait for the dashboard and check the API
+        run: |
+          for _ in $(seq 1 60); do
+            curl -fsS "$DASHBOARD/api/health" > /dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS "$DASHBOARD/api/health" > /dev/null || {
+            [ "$RUNNER_OS" = macOS ] && ./service-status.sh
+            echo "::error::The dashboard never answered on $DASHBOARD"; exit 1; }
+          [ "$RUNNER_OS" = macOS ] && ./service-status.sh
+          profile="$(curl -fsS "$DASHBOARD/api/profile")"
+          [ "$profile" != "null" ] || { echo "::error::/api/profile is empty"; exit 1; }
+          curl -fsS "$DASHBOARD/api/matches" > /dev/null
+          curl -fsS "$DASHBOARD/api/settings" > /dev/null
+          curl -fsS "$DASHBOARD/" | grep -q '<div id="root"' || { echo "::error::/ didn't serve the dashboard"; exit 1; }
+          echo "Dashboard and API answer on $DASHBOARD"
+
+      - name: Load the dashboard in a browser
+        run: node .github/scripts/dashboard-check.mjs
+
+      # ./update.sh restarts the service this way, so a restart must replace the running dashboard.
+      - name: Restart the service (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          before="$(lsof -t -iTCP:48373 -sTCP:LISTEN | head -1 || true)"
+          [ -n "$before" ] || { echo "::error::Nothing is listening on 48373 before the restart"; exit 1; }
+          ./service-restart.sh
+          after=""
+          for _ in $(seq 1 60); do
+            after="$(lsof -t -iTCP:48373 -sTCP:LISTEN | head -1 || true)"
+            [ -n "$after" ] && [ "$after" != "$before" ] && break
+            sleep 2
+          done
+          [ -n "$after" ] && [ "$after" != "$before" ] ||
+            { echo "::error::The dashboard wasn't replaced (before: $before, after: $after)"; exit 1; }
+          curl -fsS "$DASHBOARD/api/health" > /dev/null
+          echo "Restarted: process $before replaced by $after"
+
+      - name: Run one live scan
+        if: inputs.live-scan
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          job-hunter scan
+          job-hunter list
+
+      - name: Stop and remove the service (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./service-stop.sh
+          sleep 5
+          if lsof -t -iTCP:48373 -sTCP:LISTEN; then echo "::error::Still listening on 48373 after service-stop.sh"; exit 1; fi
+          ./service-uninstall.sh
+          test ! -e "$HOME/Library/LaunchAgents/com.job-hunter.dashboard.plist" ||
+            { echo "::error::The launchd plist is still there after service-uninstall.sh"; exit 1; }
+
+      - name: Remove the job-hunter command
+        run: |
+          ./command-uninstall.sh
+          test ! -e "$HOME/.local/bin/job-hunter" ||
+            { echo "::error::The command link is still there after command-uninstall.sh"; exit 1; }
+
+      - name: Dashboard log
+        if: always()
+        run: tail -n 100 "$HOME/.job-hunter/logs/dashboard.log" 2>/dev/null || echo "No dashboard log"
