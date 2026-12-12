@@ -54,7 +54,7 @@ describe("SmartRecruitersConnector", () => {
     expect(first?.description).toContain(detail.jobAd.sections.jobDescription.text.trim());
     expect(first?.description).toContain(detail.jobAd.sections.qualifications.text.trim());
     expect(first?.id).toBe(
-      makePostingId({ company: SLUG, title: firstItem.name, url: detail.postingUrl }),
+      makePostingId({ source: "smartrecruiters", title: firstItem.name, url: detail.postingUrl }),
     );
 
     // The second posting's detail 404s, so it falls back to title + location and a synthesized url.

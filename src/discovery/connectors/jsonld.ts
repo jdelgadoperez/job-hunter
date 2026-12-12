@@ -127,7 +127,7 @@ export function extractJsonLdPostings(
     const remote = readJobLocationType(node);
     const postedAt = toDate(asString(node.datePosted));
     postings.push({
-      id: makePostingId({ company, title, url }),
+      id: makePostingId({ source: "browser", title, url }),
       company,
       title,
       url,

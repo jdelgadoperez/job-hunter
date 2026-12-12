@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
+import { makePostingId } from "../posting-id";
 import { HttpPostingFeed } from "./posting-feed";
 
 const FIXTURE = readFileSync(join(__dirname, "__fixtures__", "feed-postings.json"), "utf8");
@@ -32,12 +33,16 @@ const opts = (fetcher: Fetcher) => ({
 });
 
 describe("HttpPostingFeed", () => {
-  it("maps PostgREST rows to JobPostings, preserving id and fields", async () => {
-    const rows = JSON.parse(FIXTURE) as {
-      id: string;
-      location: string | null;
-      posted_at: string | null;
-    }[];
+  it("maps PostgREST rows to JobPostings, recomputing the id and keeping the fields", async () => {
+    const rows = (
+      JSON.parse(FIXTURE) as {
+        source: string;
+        title: string;
+        url: string;
+        location: string | null;
+        posted_at: string | null;
+      }[]
+    ).map((r) => ({ ...r, id: makePostingId(r) }));
     const { fetcher } = recordingFetcher(ok(FIXTURE));
 
     const { postings, warnings } = await new HttpPostingFeed(opts(fetcher)).fetch();
