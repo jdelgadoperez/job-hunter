@@ -59,6 +59,21 @@ async function main(): Promise<void> {
     // this run instead of crashing on a missing column; an up-to-date one is a no-op.
     const summary = migrationSummary(await applyPendingMigrations(sql));
     if (summary) console.log(summary);
+    // Move postings onto the current posting ids before the crawl writes any under them. A failure
+    // degrades to a warning: the crawl still runs, and the next run retries.
+    try {
+      const rekeyed = await store.rekeyPostings();
+      if (rekeyed.renamed + rekeyed.duplicates > 0) {
+        console.log(
+          `[scanner] posting ids: moved ${rekeyed.renamed}, ` +
+            `expired ${rekeyed.duplicates} duplicate(s).`,
+        );
+      }
+    } catch (error) {
+      console.warn(
+        `[scanner] ! [rekey] could not move postings onto current ids: ${errorMessage(error)}`,
+      );
+    }
     const fetcher = new HttpFetcher();
     const usaJobs = usaJobsCredentials();
     const outcome = await runScannerOnce({

@@ -39,7 +39,7 @@ export class SmartRecruitersConnector implements AtsConnector {
         limit(async () => {
           const { description, url } = await this.fetchDetail(slug, job, fetcher);
           return {
-            id: makePostingId({ company: slug, title: job.title, url }),
+            id: makePostingId({ source: this.source, title: job.title, url }),
             company: slug,
             title: job.title,
             url,

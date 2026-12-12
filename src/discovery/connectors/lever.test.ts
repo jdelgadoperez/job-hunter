@@ -31,7 +31,7 @@ describe("LeverConnector", () => {
     expect(first?.location).toBe("Remote");
     expect(first?.description).toContain("Go");
     expect(first?.id).toBe(
-      makePostingId({ company: "acme", title: first?.title ?? "", url: first?.url ?? "" }),
+      makePostingId({ source: "lever", title: first?.title ?? "", url: first?.url ?? "" }),
     );
     expect(first?.fetchedAt).toBeInstanceOf(Date);
   });

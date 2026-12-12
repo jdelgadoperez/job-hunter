@@ -70,7 +70,7 @@ describe("WorkdayConnector", () => {
     // Description now comes from the detail endpoint, not just title/location.
     expect(first?.description).toContain("TypeScript");
     expect(first?.id).toBe(
-      makePostingId({ company: "genesys", title: first?.title ?? "", url: first?.url ?? "" }),
+      makePostingId({ source: "workday", title: first?.title ?? "", url: first?.url ?? "" }),
     );
     // Job 2's detail 404s, so it falls back to a title-based description.
     expect(second?.description).toBe("Product Manager");

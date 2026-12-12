@@ -94,9 +94,23 @@ to diff against).
 
 ## How postings are matched across scans
 
-A posting's identity is a stable hash of `company + title + url` (lowercased). The same job discovered
-on scan 1 and scan 50 gets the **same ID**, which is what lets the tool recognize a posting it has
-seen before instead of treating it as new.
+A posting's identity is a stable hash of its job URL (`makePostingId` in
+`src/discovery/posting-id.ts`). The same job discovered on scan 1 and scan 50 gets the **same ID**,
+which is what lets the tool recognize a posting it has seen before instead of treating it as new.
+
+The URL is put in a canonical form first: https, lower case, no `www.`, no fragment or trailing
+slash, no tracking parameters (`utm_*`, `gh_src`, …), and Greenhouse's board hosts treated as one.
+Workday and SmartRecruiters URLs carry the job's title, so they're cut down to the job's own id.
+The title and company aren't part of the id, so a job whose title is edited, or that one source
+spells the company differently, stays one posting with its score and saved/applied state. The one
+exception is sources whose URL can be shared by several jobs: a rendered careers page (`browser`)
+and RSS/Atom board feeds also hash the title (trimmed, case and spacing evened out).
+
+When the id scheme changes, opening the database moves stored postings onto the new ids once
+(`postingIdVersion` setting); the hosted scanner does the same at the start of each run. If two
+stored rows turn out to be the same job, the newer (or live) one is kept under the new id and
+takes over the other's Claude score, saved/applied state and application where it has none. The
+other row stays under its old id, marked expired. No posting is deleted.
 
 On save:
 

@@ -28,7 +28,7 @@ describe("extractJsonLdPostings", () => {
     expect(posting?.location).toBe("Remote");
     expect(posting?.source).toBe("browser");
     expect(posting?.id).toBe(
-      makePostingId({ company: "Acme", title: posting?.title ?? "", url: posting?.url ?? "" }),
+      makePostingId({ source: "browser", title: posting?.title ?? "", url: posting?.url ?? "" }),
     );
   });
 

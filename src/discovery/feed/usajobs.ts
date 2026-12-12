@@ -102,7 +102,7 @@ export class UsaJobsFeed implements PostingFeed {
       job.UserArea?.Details?.RemoteIndicator === true ||
       (location !== undefined && isRemote(location));
     return {
-      id: makePostingId({ company, title: job.PositionTitle, url: job.PositionURI }),
+      id: makePostingId({ source: this.source, title: job.PositionTitle, url: job.PositionURI }),
       company,
       title: job.PositionTitle,
       url: job.PositionURI,

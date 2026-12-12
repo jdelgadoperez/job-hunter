@@ -203,7 +203,7 @@ describe("fetchLivenessSignalsForBoard", () => {
       },
     });
     const listed: JobPosting = {
-      id: makePostingId({ company: "acme", title: "Engineer", url: job.url }),
+      id: makePostingId({ source: "greenhouse", title: "Engineer", url: job.url }),
       company: "acme",
       title: "Engineer",
       url: job.url,

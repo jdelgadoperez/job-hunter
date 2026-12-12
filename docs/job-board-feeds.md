@@ -32,8 +32,8 @@ fetches the feed URL the user gave it and nothing else on that site.
   of the full URL (`boardFeedSource`), so each feed's postings can be told apart without storing
   the URL, which may carry a private token. `remote` is set only from a stated location or
   "remote" in the title; a missing location never counts as remote. Ids come from `makePostingId`
-  over the item's own company (else the feed URL), title and link, never the feed's display name,
-  so renaming a feed keeps every posting's row, actions and scores.
+  over the item's link and title (a feed may point several items at one page), never the feed's
+  display name, so renaming a feed keeps every posting's row, actions and scores.
 - **Scans:** `runSourcing` merges board-feed postings with the hosted feed and lead sources,
   de-duplicated by posting id. Board feeds run on full local scans only. They are skipped for
   "retry failed companies" and are never passed to the hosted worker, so a user's feeds are never

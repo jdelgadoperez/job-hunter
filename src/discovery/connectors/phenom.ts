@@ -301,7 +301,7 @@ export class PhenomConnector implements AtsConnector {
       const postedAt = parsePostedDate(job.postedDate);
       return {
         // The id hashes the host, not the display name, so renaming a company keeps its postings.
-        id: makePostingId({ company: host, title: job.title, url: job.url }),
+        id: makePostingId({ source: this.source, title: job.title, url: job.url }),
         company,
         title: job.title,
         url: job.url,
