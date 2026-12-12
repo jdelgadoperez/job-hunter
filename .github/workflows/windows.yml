@@ -64,7 +64,17 @@ jobs:
           if (-not (Test-Path web\dist\index.html)) { throw "The dashboard wasn't built (web\dist\index.html missing)" }
           $db = Join-Path $env:APPDATA "job-hunter\jobhunter.db"
           if (-not (Test-Path $db)) { throw "No database at $db" }
-          Write-Host "better-sqlite3 loads, the dashboard is built, and the database is at $db"
+          node -e "require('playwright').chromium.launch().then((b) => b.close())"
+          if ($LASTEXITCODE -ne 0) { throw "Chromium doesn't launch; setup only warns about this" }
+          Write-Host "better-sqlite3 loads, Chromium launches, the dashboard is built, and the database is at $db"
+
+      # INSTALL.md promises a prebuilt SQLite binary so users need no C++ tools. The runners have those
+      # tools, so a missing prebuilt would silently compile here and pass; ask for the prebuilt directly.
+      - name: Check better-sqlite3 has a prebuilt binary for this platform
+        working-directory: node_modules/better-sqlite3
+        run: |
+          node ../prebuild-install/bin.js --force
+          if ($LASTEXITCODE -ne 0) { throw "No prebuilt better-sqlite3 for $env:RUNNER_OS $env:RUNNER_ARCH: users without C++ build tools can't install" }
 
       - name: Add the job-hunter command
         run: |
@@ -84,7 +94,7 @@ jobs:
             job-hunter @args
             if ($LASTEXITCODE -ne 0) { throw "job-hunter $args exited with $LASTEXITCODE" }
           }
-          Invoke-JobHunter --version
+          Invoke-JobHunter --help
           Invoke-JobHunter profile ".\my resume.pdf"
           Invoke-JobHunter list
 
@@ -102,6 +112,7 @@ jobs:
           }
           if (-not $up) {
             powershell -ExecutionPolicy Bypass -File .\service-status.ps1
+            Get-ScheduledTaskInfo -TaskName JobHunterDashboard | Format-List LastRunTime, LastTaskResult
             throw "The dashboard never answered on $base"
           }
           powershell -ExecutionPolicy Bypass -File .\service-status.ps1

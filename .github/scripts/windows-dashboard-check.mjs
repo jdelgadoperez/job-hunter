@@ -19,7 +19,7 @@ try {
     }
   });
 
-  await page.goto(url, { waitUntil: "networkidle" });
+  await page.goto(url, { waitUntil: "load" });
   // The app shell renders the primary navigation once React has mounted and the API answered.
   const nav = page.locator('nav[aria-label="Primary"]').first();
   await nav.waitFor({ state: "attached", timeout: 15_000 });

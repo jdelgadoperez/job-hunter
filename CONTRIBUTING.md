@@ -53,6 +53,10 @@ reports them as the one required status. The coverage gate lives in `vitest.conf
 functions 90 / lines 93) and is measured over unit + integration together — keep new code green
 rather than lowering the floor.
 
+A separate **Windows install** workflow runs `install.ps1` on Windows x64 and ARM64 runners the way
+[INSTALL.md](INSTALL.md) documents, then uses the app: the `job-hunter` command, the background
+service, the API and the dashboard. Run it by hand with "live scan" ticked to add one full scan.
+
 ## Conventions
 
 - **TypeScript-strict, ESM.** No `!` non-null assertions; avoid type assertions outside
