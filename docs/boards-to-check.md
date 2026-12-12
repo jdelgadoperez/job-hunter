@@ -8,11 +8,12 @@ Some of the best boards for a field can't be read by job-hunter:
   platform behind a Cloudflare bot challenge that blocks every automated request, even
   `robots.txt` and the sitemap (see #218). Getting past it would mean evading their protection, so
   job-hunter doesn't try.
-- **Some boards forbid automated access in their terms**, even where a feed exists. The
-  higher-education boards on the Madgex platform (The Chronicle of Higher Education, Inside Higher
-  Ed) publish per-search RSS, but their terms ban bots and automated gathering and allow personal
-  use only; others (THE Unijobs) block their feeds in `robots.txt` (see #266). The education pack
-  links to them instead.
+- **Some boards forbid automated access, or offer nothing to read** (see #266). The
+  higher-education boards on the Madgex platform publish per-search RSS, but The Chronicle of
+  Higher Education's terms ban robots and automated gathering and allow personal use only, Inside
+  Higher Ed's terms ban bots and allow non-commercial use only, and THE Unijobs blocks its feed in
+  `robots.txt`. jobs.ac.uk isn't a Madgex site and offers no `/jobsrss/` feed. The education pack
+  links to all four instead.
 
 Instead of reading these boards, job-hunter **links** to them. It builds a search URL for each
 board with the user's filters filled in, and the user's own browser opens it. **job-hunter never
@@ -33,8 +34,8 @@ sends a request to these boards**, not even to check a link.
 From the user's profile and settings: the keyword (first role keyword unless overridden), the
 remote-only setting, and the home country. Each board only gets the filters it supports, and the
 link lists them (`keyword`, `remote`, `location`, `last week`), so an unsupported filter never
-breaks a link. Boards limited to one country (Indeed's US site, USAJobs) only show for users in
-that country, or with no country set.
+breaks a link. Boards limited to one country (Indeed's US site, USAJobs, jobs.ac.uk) only show for
+users in that country, or with no country set.
 
 ## The list
 
@@ -47,4 +48,4 @@ last week).
 
 To add a board, run a search on it in a browser with each filter you want, copy the URL, and map
 its parameters into an entry. Test the generated link in a browser before submitting. Field-pack
-boards should serve the whole field, not one region or employer.
+boards should serve the whole field, not one employer; a national board sets `countries`.

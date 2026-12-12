@@ -73,11 +73,13 @@ challenge. They can't be read; [boards-to-check.md](boards-to-check.md) links to
 Update (#266): Madgex boards (a common platform for higher-education and science boards) serve
 per-search RSS at `/jobsrss/?keywords=…`, 20 items a page, titled `Employer: Job title`, with the
 location only in the description. Checked 2026-12-12: The Chronicle of Higher Education and Inside
-Higher Ed allow the feed in `robots.txt`, but their terms ban robots and automated gathering and
-allow personal, non-commercial use only. Science Careers' terms sit behind a bot challenge and
-couldn't be read. Nature Careers, THE Unijobs and New Scientist disallow `/jobsrss/` in
-`robots.txt`. So no Madgex board ships as a pack feed; the education pack links to the
-higher-education ones under [boards-to-check.md](boards-to-check.md) instead.
+Higher Ed allow the feed in `robots.txt`, but their terms ban robots and automated access: The
+Chronicle allows personal use only, Inside Higher Ed non-commercial use only. Science Careers'
+terms sit behind a bot challenge and couldn't be read. Nature Careers and THE Unijobs disallow
+`/jobsrss/` in `robots.txt`. Guardian Jobs and New Scientist Jobs have closed. jobs.ac.uk and
+APHA's CareerMart aren't Madgex sites and have no `/jobsrss/` feed. So no Madgex board ships as a
+pack feed; the education pack links to the higher-education boards under
+[boards-to-check.md](boards-to-check.md) instead.
 
 Possible follow-ups, not built: a board-specific connector where a platform has a stable JSON API,
 and reading schema.org `JobPosting` JSON-LD from board pages that offer no feed (this would need
