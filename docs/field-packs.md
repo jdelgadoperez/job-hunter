@@ -130,9 +130,10 @@ job page ([sitemap-jobs.md](sitemap-jobs.md)). They're listed in
   sitemaps), spaced at least a second apart. The rest come on later scans; pages already read come
   from the description cache until their `lastmod` changes.
 - **Expiry:** a role the scan no longer finds is re-checked at its own job page and expires only
-  when that page says it's gone (404/410, or past its `validThrough`). A board's re-checks run one at
-  a time, a second apart, so the board never gets a burst. Pages left for later scans aren't a
-  warning. A warning (a sitemap that can't be read, or no role keywords to search with) holds that
+  when that page says it's gone (404/410, a closed-posting notice, or past its `validThrough`).
+  Dropping out of the sitemap alone isn't proof. A board's re-checks run one at a time, a second
+  apart, at most 50 per scan (oldest first), and stop for that scan at a 403 or 429. Pages left for
+  later scans aren't a warning. A warning (a sitemap that can't be read, or no role keywords to search with) holds that
   board's postings for up to a week, as for any feed that fails.
 - **Local scans only:** boards are read for the user's areas on local and hybrid scans. The hosted
   scanner never reads them, so their listings aren't republished in the shared feed.

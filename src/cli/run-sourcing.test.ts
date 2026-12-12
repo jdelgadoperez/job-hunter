@@ -717,6 +717,30 @@ describe("runSourcing — expiry", () => {
     expect(overlapped).toBe(false);
   });
 
+  it("stops re-checking a pack board for this scan when it answers 429", async () => {
+    const board = (id: string) =>
+      stored(id, {
+        url: `https://board.example/job/${id}/`,
+        source: "pack-board:healthcare:example-board",
+        companyId: undefined,
+      });
+    const { store, expired } = fakeStore({ notSeen: [board("1"), board("2")] });
+    const deps = discoverDeps({}, []);
+    const requested: string[] = [];
+    const fetcher: Fetcher = {
+      fetch: async (url) => {
+        if (!url.startsWith("https://board.example/")) return deps.fetcher.fetch(url);
+        requested.push(url);
+        return { statusCode: 429, finalUrl: url, bodyText: "" };
+      },
+    };
+
+    await runSourcing({ repo: store, discoverDeps: { ...deps, fetcher } });
+
+    expect(requested).toEqual(["https://board.example/job/1/"]);
+    expect(expired).toEqual([]);
+  });
+
   it("leaves an incremental scan's recently crawled companies alone", async () => {
     const { store, expired } = fakeStore({ notSeen: [stored("recent")] });
     store.listFreshCompanyUrls = () => [ACME.url];
