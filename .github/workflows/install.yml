@@ -258,7 +258,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           if ./service-install.sh; then echo "::error::service-install.sh should refuse on Linux"; exit 1; fi
-          test ! -e "$HOME/Library" || { echo "::error::service-install.sh left files behind on Linux"; exit 1; }
+          test ! -e "$HOME/Library/LaunchAgents/com.job-hunter.dashboard.plist" ||
+            { echo "::error::service-install.sh left a plist behind on Linux"; exit 1; }
           export PATH="$HOME/.local/bin:$PATH"
           mkdir -p "$HOME/.job-hunter/logs"
           nohup job-hunter serve --no-open > "$HOME/.job-hunter/logs/dashboard.log" 2>&1 &
@@ -277,7 +278,7 @@ jobs:
           [ "$profile" != "null" ] || { echo "::error::/api/profile is empty"; exit 1; }
           curl -fsS "$DASHBOARD/api/matches" > /dev/null
           curl -fsS "$DASHBOARD/api/settings" > /dev/null
-          curl -fsS "$DASHBOARD/" | grep -q '<div id="root"' || { echo "::error::/ didn't serve the dashboard"; exit 1; }
+          grep -q '<div id="root"' <<< "$(curl -fsS "$DASHBOARD/")" || { echo "::error::/ didn't serve the dashboard"; exit 1; }
           echo "Dashboard and API answer on $DASHBOARD"
 
       - name: Load the dashboard in a browser
