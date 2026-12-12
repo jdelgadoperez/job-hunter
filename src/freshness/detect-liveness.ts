@@ -1,3 +1,4 @@
+import { isJobPostingClosed } from "@app/discovery/connectors/jsonld";
 import type { LiveStatus } from "@app/domain/types";
 import expiredMarkers from "./data/expired-markers.json";
 
@@ -10,7 +11,7 @@ export type LivenessSignal =
 // fixture it was confirmed against (see detect-liveness.test.ts).
 const EXPIRED_MARKERS = expiredMarkers.markers.map((entry) => entry.marker);
 
-export function detectLiveness(signal: LivenessSignal): LiveStatus {
+export function detectLiveness(signal: LivenessSignal, now: Date = new Date()): LiveStatus {
   if (signal.kind === "ats-feed") {
     // A feed we couldn't fetch is inconclusive, not proof the posting was removed.
     if (!signal.feedAvailable) {
@@ -29,7 +30,8 @@ export function detectLiveness(signal: LivenessSignal): LiveStatus {
   }
 
   if (signal.statusCode >= 200 && signal.statusCode < 300) {
-    return "live";
+    // A job page whose own JobPosting data says it closed (validThrough has passed).
+    return isJobPostingClosed(signal.bodyText, now) ? "expired" : "live";
   }
 
   return "unknown";

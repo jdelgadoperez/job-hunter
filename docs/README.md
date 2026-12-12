@@ -28,6 +28,8 @@ How the app behaves today.
   boards job-hunter can't read (LinkedIn, Indeed, association career centers).
 - [phenom.md](phenom.md): reading Phenom career sites (employer-domain sites with no jobs API) from
   the JSON their pages embed.
+- [sitemap-jobs.md](sitemap-jobs.md): reading other careers sites through their sitemap and the
+  schema.org `JobPosting` data on each job page, politely (robots.txt first, spaced, capped).
 
 ## Hosted backend (optional, experimental)
 

@@ -11,7 +11,13 @@ import type { Fetcher } from "@app/net/fetcher";
 import type { SharedViewReader } from "./airtable";
 
 /** What a lead source returns: its leads plus any non-fatal warnings (it never throws). */
-export type LeadSourceResult = { leads: CompanyLead[]; warnings: Warning[] };
+export type LeadSourceResult = {
+  leads: CompanyLead[];
+  warnings: Warning[];
+  /** The source could not be read this run (as opposed to listing no companies). A scan must not
+   *  read its missing companies as gone. */
+  failed?: boolean;
+};
 
 /** Everything a lead source may need. Sources use only what they require (Remotive ignores most). */
 export type LeadSourceDeps = {

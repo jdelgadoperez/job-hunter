@@ -49,3 +49,22 @@ export const connectorBySource: Record<string, AtsConnector> = Object.fromEntrie
     workableConnector,
   ].map((connector) => [connector.source, connector]),
 );
+
+/** The `source` of every ATS connector, re-checkable or not: a posting with one of these came from
+ *  reading a company's own board, so a complete read of that board can show it's no longer listed. */
+export const boardSources: ReadonlySet<string> = new Set(
+  [
+    greenhouseConnector,
+    leverConnector,
+    ashbyConnector,
+    workdayConnector,
+    ripplingConnector,
+    recruiteeConnector,
+    smartRecruitersConnector,
+    bambooHrConnector,
+    ukgConnector,
+    breezyConnector,
+    workableConnector,
+    phenomConnector,
+  ].map((connector) => connector.source),
+);

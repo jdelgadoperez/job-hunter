@@ -153,7 +153,7 @@ CREATE INDEX IF NOT EXISTS idx_description_cache_fetched_at ON description_cache
 // migration — declaring them in SCHEMA would fail on those DBs since SCHEMA runs before migrate().
 //   expired_at:     the `WHERE expired_at IS NULL` predicate in nearly every posting query.
 //   score:          the `WHERE score >= ? ORDER BY score DESC` of listScoredPostings.
-//   last_seen_scan: `listLivePostingsNotSeen` / `expireStalePostings`, which scan by last-seen scan.
+//   last_seen_scan: `listLivePostingsNotSeen`, which scans by last-seen scan.
 //   last_seen_at:   `listFreshCompanyUrls`, which range-scans by last-seen timestamp on every
 //                   incremental scan.
 export const INDEXES = `

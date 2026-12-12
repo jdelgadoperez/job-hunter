@@ -2,6 +2,7 @@ import type { JobPosting } from "@app/domain/types";
 import type { Fetcher, FetchInit } from "@app/net/fetcher";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { pagedReadEnd } from "./paging";
 import { UkgFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -51,6 +52,9 @@ export class UkgConnector implements AtsConnector {
     const apiUrl = `${board.origin}/${board.tenant}/JobBoard/${board.jobBoardId}/JobBoardView/LoadSearchResults`;
     const fetchedAt = new Date();
     const postings: JobPosting[] = [];
+    // The total the first page reports (see `pagedReadEnd`).
+    let total: number | undefined;
+    const seen = new Set<string>();
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const skip = page * PAGE_SIZE;
@@ -64,11 +68,16 @@ export class UkgConnector implements AtsConnector {
       };
       const result = await fetchFeed(fetcher, apiUrl, UkgFeed, init);
       if (!result.ok) {
-        // A first-page failure is a real warning; a later page failing just truncates the list.
-        return page === 0 ? result : { ok: true, postings };
+        // A first-page failure is a real warning. A later page failing truncates the list, which is
+        // reported as `partial` so the missing jobs aren't read as closed.
+        return page === 0
+          ? result
+          : { ok: true, postings, partial: `page ${page + 1} failed: ${result.warning}` };
       }
 
+      const before = seen.size;
       for (const opportunity of result.data.opportunities) {
+        seen.add(opportunity.Id);
         const url = `${board.origin}/${board.tenant}/JobBoard/${board.jobBoardId}/OpportunityDetail?opportunityId=${opportunity.Id}`;
         const location =
           opportunity.Locations?.[0]?.LocalizedDescription ??
@@ -86,13 +95,19 @@ export class UkgConnector implements AtsConnector {
         });
       }
 
-      const fetched = skip + result.data.opportunities.length;
-      const total = result.data.totalCount;
-      const done =
-        result.data.opportunities.length === 0 || (total !== undefined && fetched >= total);
-      if (done) break;
+      if (page === 0) total = result.data.totalCount;
+      const end = pagedReadEnd({
+        pageLength: result.data.opportunities.length,
+        pageSize: PAGE_SIZE,
+        total,
+        distinct: seen.size,
+        added: seen.size - before,
+      });
+      if (end.kind === "done") return { ok: true, postings };
+      if (end.kind === "partial") return { ok: true, postings, partial: end.reason };
     }
 
-    return { ok: true, postings };
+    // Ran out of pages before the board did: the list is cut short.
+    return { ok: true, postings, partial: `stopped after ${MAX_PAGES} pages` };
   }
 }
