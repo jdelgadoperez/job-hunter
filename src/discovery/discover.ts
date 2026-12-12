@@ -488,8 +488,8 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     });
   }
 
-  // Boards send descriptions as plain text, HTML, or HTML escaped once; store plain text either way,
-  // so scoring and the dashboard see the words, not the markup.
+  // Boards send descriptions as plain text, HTML, or HTML escaped once; store plain text either
+  // way, so scoring and the dashboard see the words, not the markup.
   const postings = [...byId.values()].map((posting) => ({
     ...posting,
     description: descriptionText(posting.description),

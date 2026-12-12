@@ -19,8 +19,8 @@ export class GreenhouseConnector implements AtsConnector {
         url: job.absolute_url,
         description: job.content ?? "",
         location: job.location?.name ?? undefined,
-        // `first_published` is when the job went live; `updated_at` moves on every edit, so it isn't
-        // a posting date.
+        // `first_published` is when the job went live; `updated_at` moves on every edit, so it
+        // isn't a posting date.
         postedAt: toDate(job.first_published),
       }),
     });

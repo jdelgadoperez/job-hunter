@@ -8,8 +8,8 @@ import { z } from "zod";
  */
 
 // Greenhouse — https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true
-// Optional fields are `nullish`, and jobs are validated one by one in the connector, so a job with a
-// `null` field (or a malformed one) doesn't fail the whole board.
+// Optional fields are `nullish`, and jobs are validated one by one in the connector, so a job with
+// a `null` field (or a malformed one) doesn't fail the whole board.
 export const GreenhouseJob = z
   .object({
     title: z.string(),
@@ -24,7 +24,7 @@ export type GreenhouseJob = z.infer<typeof GreenhouseJob>;
 export const GreenhouseFeed = z.object({ jobs: z.array(z.unknown()) }).passthrough();
 export type GreenhouseFeed = z.infer<typeof GreenhouseFeed>;
 
-// Lever — https://api.lever.co/v0/postings/{token}?mode=json (a bare array). Same per-job approach.
+// Lever — https://api.lever.co/v0/postings/{token}?mode=json (a bare array). Same per-job checks.
 export const LeverPosting = z
   .object({
     text: z.string(),

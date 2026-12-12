@@ -53,9 +53,9 @@ What every connector's postings have in common once discovery returns them:
   and JSON-LD `datePosted`. A missing or unparseable date leaves it unset; nothing is guessed.
 - **One bad job doesn't sink a board.** Greenhouse, Lever, Ashby and Recruitee check each job on its
   own. Jobs that can't be read are skipped and the read is marked partial: a scan warning says how
-  many, and the liveness re-check treats a posting the partial read lacks as unknown, not gone.
-  (The consecutive-miss sweep in [re-scan-behavior.md](re-scan-behavior.md) still counts it as
-  missed.) Only a response where no job can be read fails the board.
+  many, and a posting the partial read lacks counts as unknown, not gone, so it isn't expired (see
+  [re-scan-behavior.md](re-scan-behavior.md)). Only a response where no job can be read fails the
+  board.
 
 ---
 
