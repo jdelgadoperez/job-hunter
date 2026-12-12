@@ -5,7 +5,7 @@
 #
 # Built and pushed to GHCR by .github/workflows/scanner-image.yml.
 
-FROM node:24-bookworm-slim
+FROM node:25-bookworm-slim
 
 ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
