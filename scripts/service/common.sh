@@ -55,3 +55,14 @@ require_macos() {
     exit 1
   fi
 }
+
+# `launchctl bootout` returns before launchd has finished unloading the agent. Starting it again
+# too soon fails (a restart exited 37 on macOS CI), so wait until launchd no longer knows it.
+wait_for_unload() {
+  local _
+  for _ in $(seq 1 20); do
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || return 0
+    sleep 0.5
+  done
+  echo "launchd still lists $LABEL after 10s." >&2
+}

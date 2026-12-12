@@ -12,4 +12,5 @@ fi
 # bootout (not a plain signal): with KeepAlive=true the agent would immediately respawn after a
 # SIGTERM. bootout unloads it so it stays stopped until the next login or ./service-start.sh.
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+wait_for_unload
 echo "Stopped."

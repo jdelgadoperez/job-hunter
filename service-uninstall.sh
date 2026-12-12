@@ -12,5 +12,6 @@ if [ ! -f "$PLIST" ]; then
 fi
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+wait_for_unload
 rm -f "$PLIST"
 echo "Background service removed. (The dashboard is no longer running.)"
