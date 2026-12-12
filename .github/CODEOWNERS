@@ -1,0 +1,3 @@
+# Default reviewer for every change. GitHub requests this owner's review on each PR; it only
+# blocks merging if the main ruleset turns on "Require review from Code Owners".
+* @jdelgadoperez
