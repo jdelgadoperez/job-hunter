@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.16.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.15.1...job-hunter-v0.16.0) (2026-12-12)
+
+
+### Features
+
+* **discovery:** read careers sites through their sitemap and JobPosting data ([#260](https://github.com/jdelgadoperez/job-hunter/issues/260)) ([b33a0a3](https://github.com/jdelgadoperez/job-hunter/commit/b33a0a3e2f729ad18e1a5245637c2fe12af95c65))
+
+
+### Bug Fixes
+
+* **freshness:** expire postings only on evidence; never save a failed deep score ([#261](https://github.com/jdelgadoperez/job-hunter/issues/261)) ([1f39bea](https://github.com/jdelgadoperez/job-hunter/commit/1f39bea0894bb6291963cfa9441fe368e55fd694))
+* **ingestion:** plain-text descriptions, posted dates, per-job feed parsing ([#264](https://github.com/jdelgadoperez/job-hunter/issues/264)) ([5fdeee5](https://github.com/jdelgadoperez/job-hunter/commit/5fdeee5d96860ce78db52959badbf62da84ec63c))
+* **web:** dashboard quick wins from the audit ([#265](https://github.com/jdelgadoperez/job-hunter/issues/265)) ([bb751c1](https://github.com/jdelgadoperez/job-hunter/commit/bb751c140dfee6b77fc2347f2c64888fa03aa48a))
+
+
+### Dependencies
+
+* **deps:** bump node from 24-bookworm-slim to 25-bookworm-slim ([#268](https://github.com/jdelgadoperez/job-hunter/issues/268)) ([2177010](https://github.com/jdelgadoperez/job-hunter/commit/2177010a10dee0a2bf35f7bc70a69c2e8831bc0e))
+
 ## [0.15.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.15.0...job-hunter-v0.15.1) (2026-12-11)
 
 
