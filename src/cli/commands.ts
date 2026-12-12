@@ -7,6 +7,7 @@ import {
   removeBoardFeed,
 } from "@app/discovery/feed/board-feed-settings";
 import { isBoardFeedSource, JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/job-board-feed";
+import { isPackBoardSource } from "@app/discovery/feed/pack-boards";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
@@ -16,8 +17,8 @@ import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-pac
 import { normalizeCareersUrl } from "@app/domain/normalize";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting, Scorer, SkillProfile, Warning } from "@app/domain/types";
-import { detectLiveness } from "@app/freshness/detect-liveness";
-import { fetchLivenessSignalsForBoard } from "@app/freshness/fetch-liveness";
+import { detectLiveness, type LivenessSignal } from "@app/freshness/detect-liveness";
+import { fetchLivenessSignal, fetchLivenessSignalsForBoard } from "@app/freshness/fetch-liveness";
 import { fieldPackAreas } from "@app/matching/field-pack-settings";
 import { parseCountry } from "@app/matching/location-filter";
 import { resolveHomeCountry } from "@app/matching/resolve-settings";
@@ -634,6 +635,10 @@ const RECHECK_CONCURRENCY = 4;
 /** Re-check cap for board types the crawl also runs in a tight lane: Workday rate-limits by client
  *  IP, and postings with no connector are re-checked one URL at a time. */
 const RECHECK_TIGHT_CONCURRENCY = 2;
+/** Spacing between two re-check requests to one pack board, and how many it gets per scan. */
+const PACK_BOARD_RECHECK_SPACING_MS = 1_000;
+const PACK_BOARD_RECHECKS_PER_SCAN = 50;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Whether a posting came from crawling a company's own board (an ATS connector or its rendered
  *  careers page), as opposed to a multi-company feed. Only these can be judged by a company read. */
@@ -722,17 +727,51 @@ async function recheckLiveness(
   onProgress?.({ kind: "recheck", total: candidates.length });
 
   // Group by board (source + company) so each ATS feed is fetched once, not once per stale posting.
+  // A pack board's postings are re-checked apart: one board, many employers.
   const groups = new Map<string, { source: string; company: string; postings: JobPosting[] }>();
+  const packBoards = new Map<string, JobPosting[]>();
   for (const posting of candidates) {
+    if (isPackBoardSource(posting.source)) {
+      const board = packBoards.get(posting.source);
+      if (board) board.push(posting);
+      else packBoards.set(posting.source, [posting]);
+      continue;
+    }
     const key = `${posting.source}\u0000${posting.company}`;
     const group = groups.get(key);
     if (group) group.postings.push(posting);
     else groups.set(key, { source: posting.source, company: posting.company, postings: [posting] });
   }
 
+  const expireIfGone = async (posting: JobPosting, signal: LivenessSignal | undefined) =>
+    signal !== undefined &&
+    detectLiveness(signal) === "expired" &&
+    (await repo.markPostingExpired(posting.id));
+
+  // A pack board's job pages are re-checked one at a time, a second apart, and at most
+  // PACK_BOARD_RECHECKS_PER_SCAN of them (oldest first; the rest stay open for later scans). A 403
+  // or 429 ends that board's re-checks for this scan.
+  const boardCounts = Promise.all(
+    [...packBoards.values()].map(async (postings) => {
+      const due = [...postings]
+        .sort((a, b) => a.fetchedAt.getTime() - b.fetchedAt.getTime())
+        .slice(0, PACK_BOARD_RECHECKS_PER_SCAN);
+      let expired = 0;
+      for (const [index, posting] of due.entries()) {
+        if (index > 0) await sleep(PACK_BOARD_RECHECK_SPACING_MS);
+        const signal = await fetchLivenessSignal(posting, { fetcher });
+        if (signal.kind === "http" && (signal.statusCode === 403 || signal.statusCode === 429)) {
+          break;
+        }
+        if (await expireIfGone(posting, signal)) expired += 1;
+      }
+      return expired;
+    }),
+  );
+
   const limit = pLimit(RECHECK_CONCURRENCY);
   const tightLimit = pLimit(RECHECK_TIGHT_CONCURRENCY);
-  const expiredCounts = await Promise.all(
+  const groupCounts = Promise.all(
     [...groups.values()].map((group) => {
       const tight = group.source === "workday" || !Object.hasOwn(connectorBySource, group.source);
       return (tight ? tightLimit : limit)(async () => {
@@ -744,15 +783,15 @@ async function recheckLiveness(
         );
         let expired = 0;
         for (const posting of group.postings) {
-          const signal = signals.get(posting.id);
-          if (!signal || detectLiveness(signal) !== "expired") continue;
-          if (await repo.markPostingExpired(posting.id)) expired += 1;
+          if (await expireIfGone(posting, signals.get(posting.id))) expired += 1;
         }
         return expired;
       });
     }),
   );
-  return expiredCounts.reduce((total, count) => total + count, 0);
+  // Awaited together, so a failure in either reaches the caller instead of going unhandled.
+  const [boardExpired, groupExpired] = await Promise.all([boardCounts, groupCounts]);
+  return [...boardExpired, ...groupExpired].reduce((total, count) => total + count, 0);
 }
 
 function usd(amount: number): string {
