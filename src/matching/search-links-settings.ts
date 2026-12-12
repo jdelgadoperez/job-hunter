@@ -1,9 +1,8 @@
 import { buildSearchLinks, type SearchLink, searchLinksOpened } from "@app/discovery/search-links";
-import { packStatuses, parsePackModes } from "@app/domain/field-packs";
 import type { SkillProfile } from "@app/domain/types";
+import { profilePackAreas } from "./field-pack-settings";
 import { resolveRemoteOnly } from "./resolve-remote";
 import { resolveHomeCountry, type SettingsReader } from "./resolve-settings";
-import { FIELD_PACKS_SETTING } from "./settings-keys";
 
 export type SearchLinksView = {
   /** The profile's role keywords, offered as the search keyword. */
@@ -28,15 +27,7 @@ export function searchLinksView(
   const remote = resolveRemoteOnly(settings, overrides.remote);
   // Pack boards show in the user's pack areas, not every active pack: core packs are active for
   // everyone, and a nurse has no use for a higher-education board.
-  const packAreas = new Set(
-    packStatuses({
-      skills: settings.listSkills(),
-      profileSkills: profile?.skills ?? [],
-      modes: parsePackModes(settings.getSetting(FIELD_PACKS_SETTING)),
-    })
-      .filter((status) => status.area)
-      .map((status) => status.id),
-  );
+  const packAreas = profilePackAreas(settings, profile);
   const country = resolveHomeCountry(settings);
   const opened = searchLinksOpened(settings);
   const links = buildSearchLinks({

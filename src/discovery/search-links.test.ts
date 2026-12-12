@@ -70,7 +70,7 @@ describe("buildSearchLinks", () => {
     expect(us?.applied).toEqual(["keyword", "remote"]);
   });
 
-  it("shows pack boards only for active packs, and country boards only where they serve", () => {
+  it("shows pack boards only in the user's pack areas, and country boards only where they serve", () => {
     const vet = buildSearchLinks(
       { keyword: "", remote: false, country: "Canada", packAreas: new Set(["veterinary"]) },
       list,

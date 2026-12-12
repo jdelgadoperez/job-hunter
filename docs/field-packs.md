@@ -104,6 +104,9 @@ Where they run:
 - **Hybrid scan:** Jobicy comes from the shared feed, filtered to the user's areas; USAJobs is also
   read locally when the user set a key.
 
+The same areas pick which field-pack boards show under Boards to check
+([boards-to-check.md](boards-to-check.md)).
+
 A feed that fails to load, even partway through its pages, keeps its own earlier postings alive for
 that scan instead of expiring them, as long as they were last fetched within the outage grace
 window (7 days, see [re-scan-behavior.md](re-scan-behavior.md)). A role listed under two packs is kept once, under the first
