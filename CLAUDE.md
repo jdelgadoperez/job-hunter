@@ -22,6 +22,7 @@ npm run test:coverage  # with the CI coverage gate (see thresholds below)
 npm run test:web       # web dashboard tests (jsdom + React Testing Library, web/vitest.config.ts)
 npm run typecheck      # tsc --noEmit (server + CLI)
 npm run typecheck:web  # tsc for the web dashboard (web/tsconfig.json)
+npm run typecheck:scripts # tsc over scripts/ and the config files (tsconfig.scripts.json)
 npm run lint           # Biome check (lint + format)
 npm run lint:fix       # Biome auto-fix
 npm run build:web      # build the dashboard to web/dist
@@ -36,9 +37,10 @@ npx vitest run src/discovery/discover.test.ts          # one file
 npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 ```
 
-CI (`.github/workflows/ci.yml`) runs three jobs in parallel: lint + typecheck + typecheck:web + the
-review-gate script's shell test;
-test:coverage (unit + integration in one run, with the gate); and test:web + build:web. A `check`
+CI (`.github/workflows/ci.yml`) runs four jobs in parallel: lint + typecheck + typecheck:web +
+typecheck:scripts + the review-gate script's shell test; test:coverage (unit + integration in one run,
+with the gate); test:web + build:web; and the Supabase migrations applied by the worker's runner to a
+local `supabase db start` database (all on the first run, none on the second). A `check`
 job gathers them into the single status the `main` ruleset requires. The ruleset also requires
 three `review-gate/*` statuses (code review, staff-eng pre-flight, security review) on the head of a
 `claude/*` PR, posted by `.claude/hooks/record-review.sh` (directly, or through a PR comment that

@@ -10,6 +10,7 @@ permissions:
 jobs:
   conventional-title:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # This repo squash-merges, so the PR title becomes the Conventional Commit on main that
       # release-please parses. Lint it here so a malformed title can't slip a release-invisible
