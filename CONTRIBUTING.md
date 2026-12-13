@@ -53,6 +53,11 @@ reports them as the one required status. The coverage gate lives in `vitest.conf
 functions 90 / lines 93) and is measured over unit + integration together — keep new code green
 rather than lowering the floor.
 
+A separate **Install** workflow runs the installer [INSTALL.md](INSTALL.md) documents on clean
+Windows (x64, ARM64), macOS (Apple Silicon, Intel) and Linux runners, then uses the app: the
+`job-hunter` command, the background service, the API and the dashboard. Run it by hand with "live
+scan" ticked to add one full scan.
+
 ## Conventions
 
 - **TypeScript-strict, ESM.** No `!` non-null assertions; avoid type assertions outside

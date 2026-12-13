@@ -47,6 +47,9 @@ three `review-gate/*` statuses (code review, staff-eng pre-flight, security revi
 `.github/workflows/review-gate-comment.yml` turns into statuses); `.github/workflows/review-gate.yml` marks
 them "not required" on other PRs and carries them across pushes that leave the PR's diff unchanged
 (see `.claude/rules/review-gate.md`).
+`.github/workflows/install.yml` runs the documented installer on Windows (x64, ARM64), macOS (Apple
+Silicon, Intel) and Linux runners and uses the app (command, background service, API, dashboard in
+Chromium); it isn't part of `check`.
 Match `.nvmrc` (Node 24; 22+ required).
 
 ### Opt-in, network/browser-bound smoke scripts (excluded from CI and coverage)

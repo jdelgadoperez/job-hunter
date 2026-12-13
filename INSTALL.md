@@ -176,7 +176,7 @@ way.
 
 To have the dashboard start automatically at every login — no terminal needed —
 install it as a per-user background service (no admin required). The same command
-works on macOS and Windows:
+works on macOS and Windows (on Linux, run `job-hunter serve` instead):
 
 ```bash
 job-hunter service install

@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck source=scripts/service/common.sh
 . "scripts/service/common.sh"
+require_macos
 if [ ! -f "$PLIST" ]; then
   echo "Not installed. Run ./service-install.sh first." >&2
   exit 1
