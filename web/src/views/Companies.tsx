@@ -1,23 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
-import type { CompanyOverview } from "../api";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import type { CompanyOverview, NeedsAttentionEntry } from "../api";
 import {
   Button,
   Card,
   CardHeader,
+  ConfirmButton,
   Empty,
   ErrorNote,
   Loading,
   PageHeader,
   Pill,
 } from "../components/ui";
-import { BROWSER_INSTALL_COMMAND, summarizeFailure } from "../failure-message";
+import { BROWSER_INSTALL_COMMAND, explainFailure, summarizeFailure } from "../failure-message";
 import { formatAbsoluteTime, formatCount, formatRelativeTime } from "../format";
 import {
   useAddCompany,
   useAllCompanies,
-  useCompanies,
   useNeedsAttention,
   useRemoveCompany,
   useRetryFailedScan,
@@ -30,10 +30,6 @@ type CompanyEntry = { careersUrl: string; name?: string };
 
 /** The label a company is shown under — and what we sort by. */
 const label = (c: CompanyEntry) => c.name ?? c.careersUrl;
-
-/** Sort companies by display label, case-insensitively (locale-aware). */
-const byLabel = (a: CompanyEntry, b: CompanyEntry) =>
-  label(a).localeCompare(label(b), undefined, { sensitivity: "base" });
 
 /** A careers URL without its scheme, for compact display under a company's name. */
 const shortUrl = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, "");
@@ -71,32 +67,20 @@ const FILTER_TEST: Record<Filter, (c: CompanyOverview) => boolean> = {
 /** Rows rendered per page of the All companies table — the directory runs to thousands. */
 const PAGE_SIZE = 100;
 
-/** Rows shown in a side list before it folds behind "Show all". */
-const SIDE_LIST_CAP = 6;
+/** Failing companies at or over this many failures in a row stop being auto-retried within a scan
+ *  (the server's needs-attention threshold); the Rescan button retries exactly those. */
+const NEEDS_ATTENTION_SCANS = 5;
 
-/** Untracking a company is permanent, so a single click only arms a confirm; the actual
- *  removal only fires on the follow-up "Confirm" click. "Cancel" (or re-render, since
- *  `confirming` is local state) backs out without side effects. */
-function RemoveButton({ onRemove, pending }: { onRemove: () => void; pending: boolean }) {
-  const [confirming, setConfirming] = useState(false);
-
-  if (!confirming) {
-    return (
-      <Button variant="ghost" onClick={() => setConfirming(true)} disabled={pending}>
-        Remove
-      </Button>
-    );
-  }
-
+/** A count in the page header that jumps the table to the matching filter. */
+function FilterLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <span className="flex flex-none items-center gap-1">
-      <Button variant="ghost" onClick={onRemove} disabled={pending} className="text-danger">
-        Confirm
-      </Button>
-      <Button variant="ghost" onClick={() => setConfirming(false)}>
-        Cancel
-      </Button>
-    </span>
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-sm underline decoration-rule underline-offset-2 hover:text-fg hover:decoration-current focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -104,16 +88,9 @@ function RemoveButton({ onRemove, pending }: { onRemove: () => void; pending: bo
  *  switched to another tab), status polling is suppressed while the view stays mounted and its
  *  cached data stays readable — see the "Keep every tab mounted" comment in App.tsx. */
 export function Companies({ active = true }: { active?: boolean } = {}) {
-  const companies = useCompanies();
   const all = useAllCompanies();
   const needsAttention = useNeedsAttention();
-  const addCompany = useAddCompany();
-  const removeCompany = useRemoveCompany();
-  const retryFailedScan = useRetryFailedScan();
-  const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
-  const [urlError, setUrlError] = useState<string | null>(null);
-  const [showAllNeedsAttention, setShowAllNeedsAttention] = useState(false);
+  const [filter, setFilter] = useState<Filter>("All");
 
   const qc = useQueryClient();
   const scanStatus = useScanStatus({ enabled: active });
@@ -129,10 +106,78 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
     }
   }, [finishedAt, qc]);
 
-  const sortedCompanies = useMemo(
-    () => (companies.data ? [...companies.data].sort(byLabel) : []),
-    [companies.data],
+  const repeatedlyFailing = needsAttention.data?.length ?? 0;
+
+  // The header's one line about the data. Each count sets the table below to that filter, so the
+  // numbers here and the table's counts are always the same numbers.
+  const summary = all.data
+    ? (() => {
+        const total = all.data.length;
+        const tracked = all.data.filter((c) => c.tracked).length;
+        const failing = all.data.filter((c) => c.failure !== null).length;
+        return (
+          <>
+            <FilterLink onClick={() => setFilter("All")}>
+              {formatCount(total)} {total === 1 ? "company" : "companies"} known
+            </FilterLink>
+            {" · "}
+            <FilterLink onClick={() => setFilter("Tracked")}>
+              {formatCount(tracked)} tracked by you
+            </FilterLink>
+            {failing > 0 ? (
+              <>
+                {" · "}
+                <FilterLink onClick={() => setFilter("Failing")}>
+                  {formatCount(failing)} failing
+                </FilterLink>
+                {repeatedlyFailing > 0
+                  ? ` (${formatCount(repeatedlyFailing)} for ${NEEDS_ATTENTION_SCANS}+ scans in a row)`
+                  : null}
+              </>
+            ) : null}
+          </>
+        );
+      })()
+    : "The stillhiring.today directory plus the companies you track.";
+
+  return (
+    <section className="space-y-5">
+      <PageHeader title="Companies" description={summary} />
+
+      <TrackCompany />
+
+      <AllCompanies
+        query={all}
+        needsAttention={needsAttention.data ?? []}
+        filter={filter}
+        onFilter={setFilter}
+      />
+
+      <section aria-labelledby="other-sources" className="space-y-3 pt-2">
+        <div>
+          <h2 id="other-sources" className="text-lg font-semibold text-fg">
+            Other sources
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Boards job-hunter can't read, and job-board feeds you add yourself.
+          </p>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-2">
+          <BoardsToCheck />
+          <JobBoardFeeds />
+        </div>
+      </section>
+    </section>
   );
+}
+
+/** One line to add a company by its careers-page URL. The tracked list itself is the table's
+ *  Tracked filter, so nothing here grows as you add companies. */
+function TrackCompany() {
+  const addCompany = useAddCompany();
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
 
   function add(e: FormEvent) {
     e.preventDefault();
@@ -156,185 +201,41 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
     );
   }
 
-  const hasNeedsAttention = (needsAttention.data?.length ?? 0) > 0;
-  const shownNeedsAttention = showAllNeedsAttention
-    ? (needsAttention.data ?? [])
-    : (needsAttention.data ?? []).slice(0, SIDE_LIST_CAP);
-  // Failures that are really one setup problem (the scan browser isn't installed) get one
-  // actionable notice instead of the same raw Playwright banner repeated per company.
-  const missingBrowserCount = (needsAttention.data ?? []).filter(
-    (c) => summarizeFailure(c.message).missingBrowser,
-  ).length;
-  const hasSidePanels = hasNeedsAttention;
-
-  // The header's one line about the data: how many companies a scan covers, and how many need you.
-  const summary = all.data
-    ? (() => {
-        const total = all.data.length;
-        const tracked = all.data.filter((c) => c.tracked).length;
-        const failing = all.data.filter((c) => c.failure !== null).length;
-        const parts = [
-          `${formatCount(total)} ${total === 1 ? "company" : "companies"} known`,
-          `${formatCount(tracked)} tracked by you`,
-        ];
-        if (failing > 0) parts.push(`${formatCount(failing)} failing`);
-        return parts.join(" · ");
-      })()
-    : "The stillhiring.today directory plus the companies you track.";
-
   return (
-    <section className="space-y-5">
-      <PageHeader title="Companies" description={summary} />
-
-      <div
-        className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${hasSidePanels ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}
-      >
-        <Card>
-          <CardHeader
-            title="Track a company"
-            meta={companies.data ? `${formatCount(companies.data.length)} tracked` : undefined}
+    <Card className="py-4">
+      <form onSubmit={add} className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-[0_1_auto]">
+          <h2 className="text-base font-semibold text-fg">Track a company</h2>
+          <p className="text-sm text-muted">Scanned alongside the public directory.</p>
+        </div>
+        <div className="flex min-w-0 flex-[999_1_28rem] flex-wrap gap-2">
+          <input
+            type="url"
+            aria-label="Careers page URL"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="Careers page URL, e.g. https://boards.greenhouse.io/company"
+            className="input mt-0 min-w-0 flex-[1_1_16rem]"
           />
-          <p className="mt-1 text-sm text-muted">
-            Add a company by its careers-page URL — it's scanned alongside the public directory.
-          </p>
-          <form onSubmit={add} className="mt-4 flex flex-wrap gap-2">
-            <input
-              type="url"
-              aria-label="Careers page URL"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://boards.greenhouse.io/company"
-              className="input mt-0 min-w-0 flex-[1_1_14rem]"
-            />
-            <input
-              aria-label="Company name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Name (optional)"
-              className="input mt-0 w-44"
-            />
-            <Button type="submit" disabled={addCompany.isPending || !url.trim()}>
-              Add
-            </Button>
-          </form>
-          {urlError ? <p className="mt-2 text-sm text-danger">{urlError}</p> : null}
-          {addCompany.isError ? (
-            <div className="mt-2">
-              <ErrorNote error={addCompany.error} />
-            </div>
-          ) : null}
-
-          <div className="mt-4">
-            {companies.isPending ? (
-              <Loading label="Loading companies…" />
-            ) : companies.isError ? (
-              <ErrorNote error={companies.error} />
-            ) : companies.data.length === 0 ? (
-              <Empty>No tracked companies yet.</Empty>
-            ) : (
-              <ul className="-mx-5 divide-y divide-rule border-t border-rule">
-                {sortedCompanies.map((c) => (
-                  <li
-                    key={c.careersUrl}
-                    className="flex min-h-14 items-center justify-between gap-3 px-5 py-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-fg">{c.name ?? c.careersUrl}</p>
-                      <a
-                        href={c.careersUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block truncate text-xs text-faint hover:text-fg hover:underline"
-                      >
-                        {c.careersUrl}
-                      </a>
-                    </div>
-                    <RemoveButton
-                      onRemove={() => removeCompany.mutate(c.careersUrl)}
-                      pending={removeCompany.isPending && removeCompany.variables === c.careersUrl}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </Card>
-
-        {hasSidePanels ? (
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-            {hasNeedsAttention && needsAttention.data ? (
-              <Card>
-                <CardHeader
-                  title={`Needs attention (${formatCount(needsAttention.data.length)})`}
-                  action={
-                    <Button
-                      variant="secondary"
-                      onClick={() => retryFailedScan.mutate()}
-                      disabled={retryFailedScan.isPending}
-                    >
-                      Rescan
-                    </Button>
-                  }
-                />
-                <p className="mt-1 text-sm text-muted">
-                  These companies have failed to fetch on 5+ consecutive scans — they're still
-                  crawled normally, but no longer auto-retried within a run. Rescan to try them
-                  again now.
-                </p>
-                {missingBrowserCount > 0 ? (
-                  <div className="mt-3 rounded-md bg-pill-warning-bg px-3 py-2.5 text-sm text-pill-warning-ink">
-                    <p>
-                      {formatCount(missingBrowserCount)} of these failed because the browser scans
-                      use to read careers pages isn't installed — usually after Playwright updates.
-                      Install it, then Rescan:
-                    </p>
-                    <code className="mt-1.5 block font-mono text-xs [overflow-wrap:anywhere]">
-                      {BROWSER_INSTALL_COMMAND}
-                    </code>
-                  </div>
-                ) : null}
-                <ul className="mt-3 divide-y divide-rule">
-                  {shownNeedsAttention.map((c) => {
-                    const { summary } = summarizeFailure(c.message);
-                    return (
-                      <li key={c.careersUrl} className="min-w-0 py-2 text-sm">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="min-w-0 truncate font-medium text-fg">{c.company}</span>
-                          <span className="num flex-none text-xs text-faint">
-                            ({c.consecutiveFailures} scans)
-                          </span>
-                        </div>
-                        <p className="truncate text-xs text-faint">{shortUrl(c.careersUrl)}</p>
-                        <p className="mt-0.5 text-muted [overflow-wrap:anywhere]" title={c.message}>
-                          {summary}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {needsAttention.data.length > SIDE_LIST_CAP ? (
-                  <Button
-                    variant="ghost"
-                    className="mt-1 -ml-2.5"
-                    onClick={() => setShowAllNeedsAttention((v) => !v)}
-                  >
-                    {showAllNeedsAttention
-                      ? "Show fewer"
-                      : `Show all ${formatCount(needsAttention.data.length)}`}
-                  </Button>
-                ) : null}
-              </Card>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      <BoardsToCheck />
-
-      <JobBoardFeeds />
-
-      <AllCompanies query={all} />
-    </section>
+          <input
+            aria-label="Company name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Name (optional)"
+            className="input mt-0 w-44 flex-[0_1_11rem]"
+          />
+          <Button type="submit" disabled={addCompany.isPending || !url.trim()}>
+            Add
+          </Button>
+        </div>
+      </form>
+      {urlError ? <p className="mt-2 text-sm text-danger">{urlError}</p> : null}
+      {addCompany.isError ? (
+        <div className="mt-2">
+          <ErrorNote error={addCompany.error} />
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
@@ -343,10 +244,28 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
  * reads it, its open roles, when it was last checked and whether it is failing. Searchable and
  * filterable, rendered a page at a time.
  */
-function AllCompanies({ query }: { query: ReturnType<typeof useAllCompanies> }) {
-  const [filter, setFilter] = useState<Filter>("All");
+function AllCompanies({
+  query,
+  needsAttention,
+  filter,
+  onFilter,
+}: {
+  query: ReturnType<typeof useAllCompanies>;
+  /** Companies failing NEEDS_ATTENTION_SCANS+ scans in a row: what Rescan retries. */
+  needsAttention: NeedsAttentionEntry[];
+  filter: Filter;
+  onFilter: (filter: Filter) => void;
+}) {
+  const removeCompany = useRemoveCompany();
+  const retryFailedScan = useRetryFailedScan();
   const [search, setSearch] = useState("");
   const [pages, setPages] = useState(1);
+  // A new filter (from the tabs here or the header's counts) starts again at the first page.
+  const [pagedFilter, setPagedFilter] = useState(filter);
+  if (pagedFilter !== filter) {
+    setPagedFilter(filter);
+    setPages(1);
+  }
 
   const rows = query.data ?? [];
   const needle = search.trim().toLowerCase();
@@ -355,18 +274,31 @@ function AllCompanies({ query }: { query: ReturnType<typeof useAllCompanies> }) 
     for (const f of FILTERS) out[f] = rows.filter(FILTER_TEST[f]).length;
     return out;
   }, [rows]);
-  const filtered = useMemo(
-    () =>
-      rows.filter(
-        (c) =>
-          FILTER_TEST[filter](c) &&
-          (needle === "" ||
-            label(c).toLowerCase().includes(needle) ||
-            c.careersUrl.toLowerCase().includes(needle)),
-      ),
-    [rows, filter, needle],
-  );
+  const filtered = useMemo(() => {
+    const matches = rows.filter(
+      (c) =>
+        FILTER_TEST[filter](c) &&
+        (needle === "" ||
+          label(c).toLowerCase().includes(needle) ||
+          c.careersUrl.toLowerCase().includes(needle)),
+    );
+    // The failing view leads with the longest-failing companies; the others stay alphabetical.
+    // (Array#sort is stable, so ties keep the server's name order.)
+    if (filter === "Failing") {
+      matches.sort(
+        (a, b) => (b.failure?.consecutiveFailures ?? 0) - (a.failure?.consecutiveFailures ?? 0),
+      );
+    }
+    return matches;
+  }, [rows, filter, needle]);
   const visible = filtered.slice(0, pages * PAGE_SIZE);
+  // Your tracked companies can be untracked from their rows; directory companies are never removed.
+  const showActions = filter === "Tracked";
+  // Failures that are really one setup problem (the scan browser isn't installed) get one
+  // actionable notice instead of the same reason repeated per company.
+  const missingBrowserCount = rows.filter(
+    (c) => c.failure && summarizeFailure(c.failure.message).missingBrowser,
+  ).length;
 
   return (
     <Card flush>
@@ -389,10 +321,7 @@ function AllCompanies({ query }: { query: ReturnType<typeof useAllCompanies> }) 
                 key={f}
                 type="button"
                 aria-pressed={filter === f}
-                onClick={() => {
-                  setFilter(f);
-                  setPages(1);
-                }}
+                onClick={() => onFilter(f)}
                 className={`flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 ${
                   filter === f
                     ? "bg-surface font-medium text-fg shadow-[0_0_0_1px_var(--color-border)]"
@@ -428,6 +357,42 @@ function AllCompanies({ query }: { query: ReturnType<typeof useAllCompanies> }) 
         </div>
       </div>
 
+      {missingBrowserCount > 0 ? (
+        <div className="mx-5 mt-4 rounded-md bg-pill-warning-bg px-3 py-2.5 text-sm text-pill-warning-ink">
+          <p>
+            {formatCount(missingBrowserCount)}{" "}
+            {missingBrowserCount === 1 ? "company is" : "companies are"} failing because the browser
+            scans use to read careers pages isn't installed, usually after Playwright updates.
+            Install it, then scan again:
+          </p>
+          <code className="mt-1.5 block font-mono text-xs [overflow-wrap:anywhere]">
+            {BROWSER_INSTALL_COMMAND}
+          </code>
+        </div>
+      ) : null}
+
+      {filter === "Failing" && needsAttention.length > 0 ? (
+        <div className="mx-5 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2.5 text-sm">
+          <p className="min-w-0 flex-[1_1_20rem] text-muted">
+            {formatCount(needsAttention.length)} of these have failed {NEEDS_ATTENTION_SCANS}+ scans
+            in a row, so scans no longer retry them within a run. They're still scanned normally.
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => retryFailedScan.mutate()}
+            disabled={retryFailedScan.isPending}
+          >
+            Rescan {formatCount(needsAttention.length)}
+          </Button>
+        </div>
+      ) : null}
+
+      {removeCompany.isError ? (
+        <div className="mx-5 mt-4">
+          <ErrorNote error={removeCompany.error} />
+        </div>
+      ) : null}
+
       <div className="mt-4">
         {query.isPending ? (
           <Loading label="Loading companies…" />
@@ -441,7 +406,11 @@ function AllCompanies({ query }: { query: ReturnType<typeof useAllCompanies> }) 
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-5 pb-5">
-            <Empty>No companies match this filter.</Empty>
+            <Empty>
+              {filter === "Tracked" && needle === ""
+                ? "You aren't tracking any companies yet. Add one by its careers-page URL above."
+                : "No companies match this filter."}
+            </Empty>
           </div>
         ) : (
           <table className="w-full table-fixed text-sm">
@@ -465,11 +434,31 @@ function AllCompanies({ query }: { query: ReturnType<typeof useAllCompanies> }) 
                 <th scope="col" className="hidden h-9 w-44 px-5 font-normal sm:table-cell">
                   Status
                 </th>
+                {showActions ? (
+                  <th scope="col" className="h-9 w-44 px-5 font-normal">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody className="divide-y divide-rule border-t border-rule">
               {visible.map((c) => (
-                <CompanyRow key={c.careersUrl} company={c} />
+                <CompanyRow
+                  key={c.careersUrl}
+                  company={c}
+                  action={
+                    !showActions ? undefined : c.tracked ? (
+                      <ConfirmButton
+                        label="Remove"
+                        confirmLabel="Confirm"
+                        onConfirm={() => removeCompany.mutate(c.careersUrl)}
+                        pending={
+                          removeCompany.isPending && removeCompany.variables === c.careersUrl
+                        }
+                      />
+                    ) : null
+                  }
+                />
               ))}
             </tbody>
           </table>
@@ -505,7 +494,14 @@ function CompanyStatus({ company }: { company: CompanyOverview }) {
   );
 }
 
-function CompanyRow({ company }: { company: CompanyOverview }) {
+function CompanyRow({
+  company,
+  action,
+}: {
+  company: CompanyOverview;
+  /** Row controls (untracking a tracked company); when set, the row gets an actions cell. */
+  action?: ReactNode;
+}) {
   const checked = formatRelativeTime(company.lastCheckedAt);
   return (
     <tr className="transition-colors hover:bg-raised">
@@ -522,6 +518,14 @@ function CompanyRow({ company }: { company: CompanyOverview }) {
           {company.tracked ? <Pill tone="accent">Tracked</Pill> : null}
         </div>
         <p className="truncate text-xs text-faint">{shortUrl(company.careersUrl)}</p>
+        {company.failure ? (
+          <p
+            className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]"
+            title={company.failure.message}
+          >
+            {explainFailure(company.failure.message, company.method)}
+          </p>
+        ) : null}
         {/* Phone: the columns that fold away move to a second line, never dropped. */}
         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted sm:hidden">
           <span>{methodLabel(company.method)}</span>
@@ -548,6 +552,11 @@ function CompanyRow({ company }: { company: CompanyOverview }) {
       <td className="hidden px-5 py-2.5 sm:table-cell">
         <CompanyStatus company={company} />
       </td>
+      {action !== undefined ? (
+        <td className="px-5 py-2.5">
+          <div className="flex justify-end gap-1">{action}</div>
+        </td>
+      ) : null}
     </tr>
   );
 }
