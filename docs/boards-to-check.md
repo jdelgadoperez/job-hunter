@@ -21,7 +21,7 @@ sends a request to these boards**, not even to check a link.
 
 ## Where it shows
 
-- **Dashboard:** Companies → **Boards to check**. Pick a keyword (your role keywords are offered)
+- **Dashboard:** Companies → **Other sources** → **Boards to check** (below the companies table). Pick a keyword (your role keywords are offered)
   and the remote filter; each board's link says which filters it applied and when you last opened
   it. The same card lists directory companies that only post on those boards.
 - **CLI:** `job-hunter boards [-k <keyword>] [--remote | --no-remote]`. A scan ends with a pointer

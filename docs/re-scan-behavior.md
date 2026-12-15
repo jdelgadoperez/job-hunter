@@ -282,6 +282,10 @@ CLI — the diff totals are the signal.
 - **Matches** hides expired postings by default. A **Show expired** toggle reveals them, rendered
   dimmed with an "expired" badge — so a posting you applied to that later closed is still findable,
   not silently dropped.
+- **Companies** tab's **Failing** filter lists every company whose last read failed, longest
+  failure streak first, with a plain-language reason on each row (the raw error is in the tooltip).
+  Companies that have failed 5+ scans in a row are no longer retried within a run; a **Rescan**
+  button there retries just those (the same as `scan --retry-failed`).
 - During a scan, a live progress indicator reports the current phase (reading the directory, scoring,
   re-checking open roles).
 
