@@ -14,7 +14,7 @@ if (-not (Test-Path $shim)) {
 Remove-Item -Path $shim -Force
 Write-Host "Removed: $shim"
 
-# Drop ~\.local\bin from the user PATH only if it's now empty of anything we manage — leave it if the
+# Drop ~\.local\bin from the user PATH only if it's now empty of anything we manage - leave it if the
 # user has other tools there. We remove the entry only when the directory no longer exists or is empty.
 if (-not (Test-Path $binDir) -or -not (Get-ChildItem -Path $binDir -Force)) {
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")

@@ -102,13 +102,22 @@ if [ -t 0 ]; then
     *) echo "Skipped. You can add it later with ./command-install.sh" ;;
   esac
 
-  echo
-  read -r -p "Keep the dashboard running in the background (start at login)? [y/N] " reply
-  case "$reply" in
-    [yY]*) ./service-install.sh ;;
-    *) echo "Skipped. You can enable it later with ./service-install.sh" ;;
-  esac
+  # The background service is a launchd agent, so only offer it on macOS.
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo
+    read -r -p "Keep the dashboard running in the background (start at login)? [y/N] " reply
+    case "$reply" in
+      [yY]*) ./service-install.sh ;;
+      *) echo "Skipped. You can enable it later with ./service-install.sh" ;;
+    esac
+  else
+    echo "Start the dashboard with: job-hunter serve   (or: npm run serve)"
+  fi
 else
   echo "To add a 'job-hunter' command to your PATH, run ./command-install.sh"
-  echo "To keep the dashboard running in the background, run ./service-install.sh"
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo "To keep the dashboard running in the background, run ./service-install.sh"
+  else
+    echo "Start the dashboard with: job-hunter serve   (or: npm run serve)"
+  fi
 fi

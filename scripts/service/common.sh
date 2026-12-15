@@ -46,3 +46,23 @@ log_file() {
 node_bin() { command -v node; }
 
 serve_entry() { printf '%s' "$(repo_dir)/src/cli/main.ts"; }
+
+# The service is a launchd agent, so these scripts only work on macOS. Elsewhere (Linux), say so
+# before writing anything, instead of leaving a plist behind and failing on a missing launchctl.
+require_macos() {
+  if [ "$(uname -s)" != "Darwin" ]; then
+    echo "The background service needs macOS (launchd) or Windows. On this system, run the dashboard with: job-hunter serve" >&2
+    exit 1
+  fi
+}
+
+# `launchctl bootout` returns before launchd has finished unloading the agent. Starting it again
+# too soon fails (a restart exited 37 on macOS CI), so wait until launchd no longer knows it.
+wait_for_unload() {
+  local _
+  for _ in $(seq 1 20); do
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || return 0
+    sleep 0.5
+  done
+  echo "launchd still lists $LABEL after 10s." >&2
+}
