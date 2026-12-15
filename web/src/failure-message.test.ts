@@ -60,3 +60,9 @@ describe("explainFailure", () => {
     expect(explainFailure(PLAYWRIGHT_MISSING, "browser")).toBe("The scan browser isn't installed.");
   });
 });
+
+describe("explainFailure on a company's own site", () => {
+  it("doesn't call a Phenom 404 a moved board", () => {
+    expect(explainFailure("unexpected status 404", "phenom")).toMatch(/^Careers page not found/);
+  });
+});

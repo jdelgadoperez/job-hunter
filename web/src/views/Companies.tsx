@@ -113,8 +113,8 @@ export function Companies({ active = true }: { active?: boolean } = {}) {
   const summary = all.data
     ? (() => {
         const total = all.data.length;
-        const tracked = all.data.filter((c) => c.tracked).length;
-        const failing = all.data.filter((c) => c.failure !== null).length;
+        const tracked = all.data.filter(FILTER_TEST.Tracked).length;
+        const failing = all.data.filter(FILTER_TEST.Failing).length;
         return (
           <>
             <FilterLink onClick={() => setFilter("All")}>
@@ -261,9 +261,9 @@ function AllCompanies({
   const [search, setSearch] = useState("");
   const [pages, setPages] = useState(1);
   // A new filter (from the tabs here or the header's counts) starts again at the first page.
-  const [pagedFilter, setPagedFilter] = useState(filter);
-  if (pagedFilter !== filter) {
-    setPagedFilter(filter);
+  const [prevFilter, setPrevFilter] = useState(filter);
+  if (prevFilter !== filter) {
+    setPrevFilter(filter);
     setPages(1);
   }
 

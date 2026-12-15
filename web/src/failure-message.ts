@@ -38,22 +38,10 @@ export function summarizeFailure(message: string): FailureSummary {
   return { summary, missingBrowser: false };
 }
 
-/** Scan methods that read a board hosted by a job-board vendor, rather than the company's own site.
- *  A 404 there usually means the company closed that board or moved to another vendor. */
-const HOSTED_BOARD_METHODS = new Set([
-  "ashby",
-  "bamboohr",
-  "breezy",
-  "greenhouse",
-  "lever",
-  "phenom",
-  "recruitee",
-  "rippling",
-  "smartrecruiters",
-  "ukg",
-  "workable",
-  "workday",
-]);
+/** Scan methods that read the company's own site rather than a board hosted by a job-board vendor
+ *  (Phenom renders on the company's domain). A 404 anywhere else usually means the company closed
+ *  that board or moved to another vendor. Listing the exceptions keeps new connectors correct. */
+const OWN_SITE_METHODS = new Set(["browser", "manual", "phenom", "sitemap"]);
 
 /** An HTTP status in a scan failure: "unexpected status 404", "HTTP 503", "status code 429". */
 const HTTP_STATUS = /\b(?:unexpected status|status code|HTTP)\s*:?\s*([1-5]\d{2})\b/i;
@@ -69,7 +57,7 @@ export function explainFailure(message: string, method: string): string {
   if (missingBrowser) return summary;
   const status = Number(HTTP_STATUS.exec(message)?.[1]);
   if (status === 404 || status === 410) {
-    return HOSTED_BOARD_METHODS.has(method)
+    return !OWN_SITE_METHODS.has(method)
       ? `Job board not found (${status}). The company may have moved to another board.`
       : `Careers page not found (${status}). The page may have moved.`;
   }
