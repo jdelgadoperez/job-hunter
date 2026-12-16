@@ -37,3 +37,36 @@ export function summarizeFailure(message: string): FailureSummary {
       : firstLine;
   return { summary, missingBrowser: false };
 }
+
+/** Scan methods that read the company's own site rather than a board hosted by a job-board vendor
+ *  (Phenom renders on the company's domain). A 404 anywhere else usually means the company closed
+ *  that board or moved to another vendor. Listing the exceptions keeps new connectors correct. */
+const OWN_SITE_METHODS = new Set(["browser", "manual", "phenom", "sitemap"]);
+
+/** An HTTP status in a scan failure: "unexpected status 404", "HTTP 503", "status code 429". */
+const HTTP_STATUS = /\b(?:unexpected status|status code|HTTP)\s*:?\s*([1-5]\d{2})\b/i;
+
+/**
+ * A failure as a person would explain it: what the HTTP status means for this kind of board, with
+ * the status kept in brackets. Falls back to `summarizeFailure` when there is no status to explain.
+ *
+ * @param method How the company is scanned (a connector source, "browser", "sitemap" or "manual").
+ */
+export function explainFailure(message: string, method: string): string {
+  const { summary, missingBrowser } = summarizeFailure(message);
+  if (missingBrowser) return summary;
+  const status = Number(HTTP_STATUS.exec(message)?.[1]);
+  if (status === 404 || status === 410) {
+    return !OWN_SITE_METHODS.has(method)
+      ? `Job board not found (${status}). The company may have moved to another board.`
+      : `Careers page not found (${status}). The page may have moved.`;
+  }
+  if (status === 401 || status === 403) {
+    return `The site refused the request (${status}). It may block automated reads.`;
+  }
+  if (status === 429) return "The site is rate-limiting requests (429). This usually clears.";
+  if (status >= 500 && status < 600) {
+    return `The site had a server error (${status}). This usually clears.`;
+  }
+  return summary;
+}

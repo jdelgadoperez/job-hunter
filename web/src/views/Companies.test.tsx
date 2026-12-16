@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -83,47 +83,95 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Companies needs-attention panel", () => {
-  it("does not render the panel when the needs-attention list is empty", async () => {
-    mockFetch({ needsAttention: [] });
+const overview = (over: Record<string, unknown>) => ({
+  careersUrl: "https://boards.greenhouse.io/acme",
+  name: "Acme",
+  tracked: false,
+  lastCheckedAt: "2026-07-01T00:00:00Z",
+  openPostings: 3,
+  failure: null,
+  method: "greenhouse",
+  ...over,
+});
+
+const boom = {
+  careersUrl: "https://boom.com/careers",
+  company: "Boom",
+  message: "render crashed",
+  consecutiveFailures: 5,
+};
+const boomRow = overview({
+  careersUrl: boom.careersUrl,
+  name: "Boom",
+  method: "browser",
+  failure: { message: boom.message, consecutiveFailures: 5 },
+});
+
+describe("Companies failing view", () => {
+  it("says how many are failing, and how many for 5+ scans, in the header", async () => {
+    mockFetch({
+      all: [
+        overview({}),
+        boomRow,
+        overview({
+          careersUrl: "https://flaky.example/careers",
+          name: "Flaky",
+          failure: { message: "HTTP 503", consecutiveFailures: 1 },
+        }),
+      ],
+      needsAttention: [boom],
+    });
     renderCompanies();
-    await waitFor(() => expect(screen.queryByText(/Needs attention/i)).not.toBeInTheDocument());
+
+    expect(await screen.findByRole("button", { name: "2 failing" })).toBeInTheDocument();
+    expect(screen.getByText(/1 for 5\+ scans in a row/)).toBeInTheDocument();
   });
 
-  it("renders each company with its message and failure count", async () => {
+  it("jumps the table to Failing from the header, longest-failing first, with reasons", async () => {
     mockFetch({
-      needsAttention: [
-        {
-          careersUrl: "https://boom.com/careers",
-          company: "Boom",
-          message: "render crashed",
-          consecutiveFailures: 5,
-        },
+      all: [
+        overview({}),
+        overview({
+          careersUrl: "https://flaky.example/careers",
+          name: "Flaky",
+          failure: { message: "unexpected status 503", consecutiveFailures: 1 },
+        }),
+        overview({
+          careersUrl: "https://job-boards.greenhouse.io/gone",
+          name: "Gone",
+          failure: { message: "unexpected status 404", consecutiveFailures: 9 },
+        }),
       ],
     });
     renderCompanies();
 
-    await waitFor(() => expect(screen.getByText(/Needs attention \(1\)/i)).toBeInTheDocument());
-    expect(screen.getByText("Boom")).toBeInTheDocument();
-    expect(screen.getByText(/render crashed/)).toBeInTheDocument();
-    expect(screen.getByText(/5 scans/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "2 failing" }));
+    expect(screen.getByRole("button", { name: /^Failing/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Gone"),
+      expect.stringContaining("Flaky"),
+    ]);
+    expect(rows[0]).toHaveTextContent("Job board not found (404)");
+    expect(rows[1]).toHaveTextContent("server error (503)");
   });
 
-  it("triggers a rescan when the Rescan button is clicked", async () => {
-    mockFetch({
-      needsAttention: [
-        {
-          careersUrl: "https://boom.com/careers",
-          company: "Boom",
-          message: "render crashed",
-          consecutiveFailures: 5,
-        },
-      ],
-    });
+  it("offers no rescan when nothing has failed 5+ scans in a row", async () => {
+    mockFetch({ all: [boomRow], needsAttention: [] });
+    renderCompanies();
+    await userEvent.click(await screen.findByRole("button", { name: /^Failing/ }));
+    expect(screen.queryByRole("button", { name: /^Rescan/ })).not.toBeInTheDocument();
+  });
+
+  it("rescans the 5+ failures from the Failing view", async () => {
+    mockFetch({ all: [boomRow], needsAttention: [boom] });
     renderCompanies();
 
-    const button = await screen.findByRole("button", { name: "Rescan" });
-    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole("button", { name: /^Failing/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rescan 1" }));
 
     await waitFor(() =>
       expect(
@@ -137,20 +185,13 @@ describe("Companies needs-attention panel", () => {
     );
   });
 
-  it("refreshes the needs-attention panel after a scan completes", async () => {
-    const recovered = {
-      careersUrl: "https://boom.com/careers",
-      company: "Boom",
-      message: "render crashed",
-      consecutiveFailures: 5,
-    };
-    let needsAttentionBody: unknown[] = [recovered];
+  it("refreshes the rescan count after a scan completes", async () => {
+    let needsAttentionBody: unknown[] = [boom];
     let scanState = "running";
 
     mockFetchWith((url) => {
       if (url.includes("/api/companies/needs-attention")) return needsAttentionBody;
-      if (url.includes("/api/companies/manual-review")) return [];
-      if (url.includes("/api/companies/all")) return [];
+      if (url.includes("/api/companies/all")) return [boomRow];
       if (url.includes("/api/scan/status")) {
         return {
           state: scanState,
@@ -165,34 +206,40 @@ describe("Companies needs-attention panel", () => {
           recent: [],
         };
       }
-      if (url.includes("/api/companies")) return [];
       return [];
     });
 
     renderCompanies();
+    await userEvent.click(await screen.findByRole("button", { name: /^Failing/ }));
+    expect(await screen.findByRole("button", { name: "Rescan 1" })).toBeInTheDocument();
 
-    await waitFor(() => expect(screen.getByText(/Needs attention \(1\)/i)).toBeInTheDocument());
-
-    // The scan completes in the background (the Rescan button's retry scan); the company recovers
-    // and is cleared from failed_leads server-side. useScanStatus polls every 1s (real timers) until
-    // it observes the "done" transition, which should invalidate the needs-attention query.
+    // The retry scan finishes in the background and the company drops off the server's list.
+    // useScanStatus polls every 1s (real timers) until it sees "done", which invalidates the query.
     needsAttentionBody = [];
     scanState = "done";
 
-    await waitFor(() => expect(screen.queryByText(/Needs attention/i)).not.toBeInTheDocument(), {
-      timeout: 5000,
-    });
+    await waitFor(
+      () => expect(screen.queryByRole("button", { name: /^Rescan/ })).not.toBeInTheDocument(),
+      { timeout: 5000 },
+    );
   });
 });
 
-describe("Companies remove confirm", () => {
-  it("removing a company requires a confirm click", async () => {
-    mockFetch({ companies: [{ careersUrl: "https://acme.co", name: "Acme" }] });
+describe("Companies tracked view", () => {
+  const acme = overview({ careersUrl: "https://acme.co", name: "Acme", tracked: true });
+
+  async function openTracked() {
     renderCompanies();
+    await userEvent.click(await screen.findByRole("button", { name: "1 tracked by you" }));
+    await screen.findByRole("button", { name: /^remove$/i });
+  }
 
-    await screen.findByText("Acme");
+  it("removing a tracked company requires a confirm click", async () => {
+    mockFetch({ all: [acme, overview({})] });
+    await openTracked();
+    expect(screen.getByRole("table")).not.toHaveTextContent("boards.greenhouse.io/acme");
+
     await userEvent.click(screen.getByRole("button", { name: /^remove$/i }));
-
     // First click reveals a confirm; the untrack request has not fired yet.
     expect(
       vi
@@ -203,7 +250,6 @@ describe("Companies remove confirm", () => {
     ).toBe(false);
 
     await userEvent.click(screen.getByRole("button", { name: /confirm/i }));
-
     await waitFor(() =>
       expect(
         vi
@@ -219,10 +265,8 @@ describe("Companies remove confirm", () => {
   });
 
   it("cancel resets the confirm state without removing", async () => {
-    mockFetch({ companies: [{ careersUrl: "https://acme.co", name: "Acme" }] });
-    renderCompanies();
-
-    await screen.findByText("Acme");
+    mockFetch({ all: [acme] });
+    await openTracked();
     await userEvent.click(screen.getByRole("button", { name: /^remove$/i }));
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
@@ -235,20 +279,23 @@ describe("Companies remove confirm", () => {
         ),
     ).toBe(false);
   });
+
+  it("offers no remove on directory companies", async () => {
+    mockFetch({ all: [overview({})] });
+    renderCompanies();
+    await screen.findByRole("table");
+    expect(screen.queryByRole("button", { name: /^remove$/i })).not.toBeInTheDocument();
+  });
+
+  it("points to the add form when nothing is tracked", async () => {
+    mockFetch({ all: [overview({})] });
+    renderCompanies();
+    await userEvent.click(await screen.findByRole("button", { name: "0 tracked by you" }));
+    expect(screen.getByText(/aren't tracking any companies yet/)).toBeInTheDocument();
+  });
 });
 
 describe("All companies", () => {
-  const overview = (over: Record<string, unknown>) => ({
-    careersUrl: "https://boards.greenhouse.io/acme",
-    name: "Acme",
-    tracked: false,
-    lastCheckedAt: "2026-07-01T00:00:00Z",
-    openPostings: 3,
-    failure: null,
-    method: "greenhouse",
-    ...over,
-  });
-
   it("lists every company with how it is scanned, its open roles and status", async () => {
     mockFetch({
       all: [
@@ -311,27 +358,30 @@ describe("All companies", () => {
   });
 });
 
-describe("Needs attention with a missing scan browser", () => {
-  const banner = (n: number) => ({
-    careersUrl: `https://c${n}.example/careers`,
-    company: `Company ${n}`,
-    message:
-      "browserType.launch: Executable doesn't exist at /x/chrome-headless-shell\n╔══╗\n║ Looks like Playwright was just installed or updated. ║\n╚══╝",
-    consecutiveFailures: 7,
-  });
+describe("Companies with a missing scan browser", () => {
+  const banner = (n: number) =>
+    overview({
+      careersUrl: `https://c${n}.example/careers`,
+      name: `Company ${n}`,
+      method: "browser",
+      failure: {
+        message:
+          "browserType.launch: Executable doesn't exist at /x/chrome-headless-shell\n╔══╗\n║ Looks like Playwright was just installed or updated. ║\n╚══╝",
+        consecutiveFailures: 7,
+      },
+    });
 
-  it("shows one install notice instead of Playwright's banner, and caps the list", async () => {
-    mockFetch({ needsAttention: Array.from({ length: 8 }, (_, i) => banner(i)) });
+  it("shows one install notice and never Playwright's banner", async () => {
+    mockFetch({ all: Array.from({ length: 3 }, (_, i) => banner(i)) });
     renderCompanies();
 
-    expect(await screen.findByText(/8 of these failed because the browser/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/3 companies are failing because the browser/),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("npx playwright install chromium chromium-headless-shell"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Looks like Playwright/)).not.toBeInTheDocument();
-    expect(screen.getAllByText("The scan browser isn't installed.")).toHaveLength(6);
-
-    await userEvent.click(screen.getByRole("button", { name: "Show all 8" }));
-    expect(screen.getAllByText("The scan browser isn't installed.")).toHaveLength(8);
+    expect(screen.getAllByText("The scan browser isn't installed.")).toHaveLength(3);
   });
 });

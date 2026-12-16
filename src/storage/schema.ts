@@ -80,7 +80,12 @@ CREATE TABLE IF NOT EXISTS scans (
   companies_seen INTEGER,
   new_companies TEXT,
   removed_companies TEXT,
-  kind TEXT NOT NULL DEFAULT 'full'
+  kind TEXT NOT NULL DEFAULT 'full',
+  -- Postings found per source, as JSON ({"greenhouse": 812, …}), for a full scan whose sources
+  -- could be read; later full scans compare with recent ones to spot a source that quietly broke.
+  source_counts TEXT,
+  -- Why the scan stopped before finishing, when it failed with an error.
+  error TEXT
 );
 
 -- Snapshot of every company seen in the directory (or tracked), so successive scans can diff it.

@@ -11,6 +11,12 @@ import { isPackBoardSource } from "@app/discovery/feed/pack-boards";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
+import {
+  BASELINE_SCANS,
+  baselineCounts,
+  countBySource,
+  yieldDrops,
+} from "@app/discovery/source-yield";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
 import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-packs";
@@ -254,6 +260,9 @@ export type SourcingOutcome = {
   /** Lead sources (or the shared feed) that couldn't be read this run. Their companies weren't
    *  crawled, so nothing of theirs was expired; the hosted worker reports this as a failed run. */
   failedLeadSources: string[];
+  /** Sources that found far fewer postings than in recent full scans (see `yieldDrops` and
+   *  `baselineCounts`); each also has a warning. The hosted worker reports these as a failed run. */
+  yieldDrops: string[];
 };
 
 /**
@@ -272,11 +281,32 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * and the hosted Postgres scanner worker. Never logs; the caller decides how to surface the result.
  */
 export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> {
-  const { repo, feed, onProgress } = deps;
+  const { repo } = deps;
   const scope = deps.scope ?? "full";
   // `await` every store call: a no-op for the synchronous SQLite Repository, but required for an
   // async Postgres-backed store (both satisfy the ScanStore seam).
   const scanId = await repo.startScan(scope);
+  try {
+    return await sourceScan(deps, scanId, scope);
+  } catch (error) {
+    // Say why the scan didn't finish, then let the caller handle the error as before. Recording it
+    // must not hide the original error.
+    try {
+      await repo.failScan(scanId, errorMessage(error));
+    } catch {
+      // The store itself may be what failed.
+    }
+    throw error;
+  }
+}
+
+/** Everything `runSourcing` does after opening the scan. */
+async function sourceScan(
+  deps: SourcingDeps,
+  scanId: number,
+  scope: ScanScope,
+): Promise<SourcingOutcome> {
+  const { repo, feed, onProgress } = deps;
 
   // For an incremental scan, skip directory companies crawled within the freshness window. Built
   // here so the same skip-set flows to whichever sourcing path runs (feed+tracked or full crawl).
@@ -350,9 +380,23 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
     fetcher: deps.discoverDeps.fetcher,
     onProgress,
   });
+  // A source that found far fewer postings than in recent full scans probably broke quietly. Only
+  // full scans are compared: an incremental scan skips a different set of recently crawled
+  // companies each time, and a retry crawls a handful, so their counts swing for no reason. A scan
+  // whose directory or shared feed failed neither compares nor records its counts: it already
+  // reports that failure, and its shrunken counts would hide the next real drop.
+  const sourceCounts = countBySource(postings);
+  const healthy = scope === "full" && !mainSourceFailed;
+  const yieldWarnings = healthy
+    ? yieldDrops(
+        sourceCounts,
+        baselineCounts(await repo.recentSourceCounts("full", BASELINE_SCANS)),
+      )
+    : [];
   await repo.finishScan(scanId, {
     postingsSeen: postings.length,
     companiesSeen: companies.length,
+    ...(healthy ? { sourceCounts } : {}),
     ...diff,
   });
 
@@ -360,7 +404,8 @@ export async function runSourcing(deps: SourcingDeps): Promise<SourcingOutcome> 
     scanId,
     postings,
     companies,
-    warnings,
+    warnings: [...warnings, ...yieldWarnings],
+    yieldDrops: yieldWarnings.map((w) => w.source),
     expired,
     recoveredFromFeed,
     failedLeadSources: sourced.failedLeadSources,

@@ -181,6 +181,42 @@ describe("incremental scans — directory diff", () => {
     repo.close();
   });
 
+  it("keeps each scan's postings per source, read back per kind", () => {
+    const repo = newRepo();
+    const summary = { postingsSeen: 0, companiesSeen: 0, newCompanies: [], removedCompanies: [] };
+    expect(repo.recentSourceCounts("full", 3)).toEqual([]);
+    for (const greenhouse of [40, 30, 20]) {
+      repo.finishScan(repo.startScan("full"), { ...summary, sourceCounts: { greenhouse } });
+    }
+    repo.finishScan(repo.startScan("incremental"), { ...summary, sourceCounts: { greenhouse: 2 } });
+    // Neither a scan that never finished nor one that recorded no counts counts.
+    repo.startScan("full");
+    repo.finishScan(repo.startScan("full"), summary);
+
+    expect(repo.recentSourceCounts("full", 2)).toEqual([{ greenhouse: 20 }, { greenhouse: 30 }]);
+    expect(repo.recentSourceCounts("incremental", 3)).toEqual([{ greenhouse: 2 }]);
+    repo.close();
+  });
+
+  it("records why a scan stopped", () => {
+    const dir = mkdtempSync(join(tmpdir(), "jobhunter-scan-error-"));
+    try {
+      const dbPath = join(dir, "jobhunter.db");
+      const repo = new Repository(dbPath);
+      const id = repo.startScan("full");
+      repo.failScan(id, "database is locked");
+      repo.close();
+      const raw = new Database(dbPath, { readonly: true });
+      expect(raw.prepare("SELECT error, finished_at FROM scans WHERE id = ?").get(id)).toEqual({
+        error: "database is locked",
+        finished_at: null,
+      });
+      raw.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("does not re-report a company removed in an earlier scan", () => {
     const repo = newRepo();
     repo.recordDirectory(repo.startScan(), [{ careersUrl: "https://b.com" }]); // baseline

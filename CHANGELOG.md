@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.16.0...job-hunter-v0.17.0) (2026-12-15)
+
+
+### Features
+
+* **scan:** record postings per source and warn when a source drops ([#276](https://github.com/jdelgadoperez/job-hunter/issues/276)) ([f6b7b02](https://github.com/jdelgadoperez/job-hunter/commit/f6b7b02cc0aa94e89c83f5eb9a1f06d9f8e5402e))
+* **web:** rework the Companies page around the companies table ([#284](https://github.com/jdelgadoperez/job-hunter/issues/284)) ([96b2708](https://github.com/jdelgadoperez/job-hunter/commit/96b2708498933b7408ba1bc536e90e5d9b87e268))
+
 ## [0.16.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.15.1...job-hunter-v0.16.0) (2026-12-12)
 
 
