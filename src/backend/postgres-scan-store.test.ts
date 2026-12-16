@@ -143,3 +143,18 @@ describe("PostgresScanStore.rekeyPostings", () => {
     expect(sql.calls.some((c) => c.strings.join("").includes("expired_at = now()"))).toBe(false);
   });
 });
+
+describe("PostgresScanStore source health", () => {
+  test("reads the recent counts recorded for a kind", async () => {
+    const sql = fakeSql([{ source_counts: { greenhouse: 40 } }, { source_counts: "bad" }]);
+    const store = new PostgresScanStore(sql as never);
+    expect(await store.recentSourceCounts("full", 3)).toEqual([{ greenhouse: 40 }]);
+    expect(sql.calls[0]?.values).toEqual(["full", 3]);
+  });
+
+  test("records why a scan stopped", async () => {
+    const sql = fakeSql([]);
+    await new PostgresScanStore(sql as never).failScan(7, "connection reset");
+    expect(sql.calls[0]?.values).toEqual(["connection reset", 7]);
+  });
+});

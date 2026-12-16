@@ -275,6 +275,13 @@ expired 5 posting(s)`. The `list` command then shows currently-live matches, hig
 expired and dismissed postings are hidden. There is **no per-posting "new this run" label** in the
 CLI — the diff totals are the signal.
 
+A full scan also warns about any source (an ATS such as `greenhouse`, the browser fallback, a feed)
+that found no postings, or under half of its best count over the last 3 full scans. Sources whose
+best count is under 10 aren't judged, and a scan whose directory or shared feed couldn't be read
+neither compares nor records counts. Incremental and retry scans aren't compared, because each crawls a
+different subset of companies. The counts are kept per scan
+(`scans.source_counts`), and a scan that stops on an error records why (`scans.error`).
+
 ### Web dashboard
 
 - **Overview** tab shows the latest scan's directory diff — companies that are *N new* and *N no
@@ -282,6 +289,11 @@ CLI — the diff totals are the signal.
 - **Matches** hides expired postings by default. A **Show expired** toggle reveals them, rendered
   dimmed with an "expired" badge — so a posting you applied to that later closed is still findable,
   not silently dropped.
+- **Companies** tab's **Failing** filter lists every company whose last read failed, longest
+  failure streak first, with a plain-language reason on each row (the raw error is in the tooltip).
+  Companies that have failed 5+ scans in a row are no longer retried within a run (they're still
+  scanned normally); a **Rescan** button there retries just those (the same as
+  `scan --retry-failed`).
 - During a scan, a live progress indicator reports the current phase (reading the directory, scoring,
   re-checking open roles).
 

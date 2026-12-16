@@ -8,7 +8,7 @@ URLs, and each local scan reads them alongside tracked companies.
 
 ## Using it
 
-- **Dashboard:** Companies → **Job-board feeds**. Paste the feed URL, give it an optional name.
+- **Dashboard:** Companies → **Other sources** → **Job-board feeds**. Paste the feed URL, give it an optional name.
 - **CLI:** `job-hunter feeds add <url> [--name <name>]`, `job-hunter feeds list`,
   `job-hunter feeds remove <url>`.
 - **API:** `GET|POST /api/job-board-feeds`, `DELETE /api/job-board-feeds?url=` (see [api.md](api.md)).
