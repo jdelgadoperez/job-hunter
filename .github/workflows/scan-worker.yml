@@ -7,6 +7,11 @@ name: scan-worker
 #
 # Requires the repo Actions secret DATABASE_URL (service-role Postgres connection). Without it the
 # worker exits 1 with a clear message. Personal lead sources (The Muse) never run here.
+#
+# Scheduled runs can be switched off without editing this file: set the repository variable
+# SCAN_WORKER_SCHEDULE to `off` (a repository variable, not a `production` environment one: a
+# job-level `if` can't see environment variables). Do that when another host runs the worker on its
+# own schedule; why is in docs/backend/worker-runbook.md (deploy option C). Manual runs still work.
 
 on:
   schedule:
@@ -27,6 +32,8 @@ concurrency:
 
 jobs:
   scan:
+    # Skipped (not failed) on a schedule when SCAN_WORKER_SCHEDULE is `off`; see the header.
+    if: github.event_name != 'schedule' || vars.SCAN_WORKER_SCHEDULE != 'off'
     runs-on: ubuntu-latest
     # The crawl has no time budget: it runs until every board is read. This is only a hang guard,
     # set to GitHub's maximum for a hosted runner, far above a normal run (under an hour).
