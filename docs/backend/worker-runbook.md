@@ -71,7 +71,7 @@ so gate it deliberately before shipping one.
 ### A. Scheduled GitHub Action (simplest) — shipped
 
 This is the committed default: [`.github/workflows/scan-worker.yml`](../../.github/workflows/scan-worker.yml)
-runs the worker on a cron (every 6h at :17) and on manual `workflow_dispatch`. It checks out the
+runs the worker on a cron (twice a day at :17) and on manual `workflow_dispatch`. It checks out the
 repo, installs deps + Chromium, and runs `npm run scan:worker`, with a `concurrency` guard so two
 crawls never overlap.
 
@@ -93,7 +93,7 @@ env vars via the platform's secrets.
 
 ### C. Prebuilt image on your own host (e.g. a home server)
 
-Workday refuses most cloud IPs (GitHub runners included), so a host on a residential connection
+Workday throttles most cloud IPs (GitHub runners included), so a host on a residential connection
 reaches boards the Action can't. `scanner-image.yml` builds `Dockerfile.scanner` on every merge to
 `main` and publishes `ghcr.io/jdelgadoperez/job-hunter-scanner:latest` (plus a `sha-<commit>` tag).
 The image holds no secrets; run it once per scheduled slot and let it exit:
@@ -103,9 +103,15 @@ docker pull ghcr.io/jdelgadoperez/job-hunter-scanner:latest
 docker run --rm --init --shm-size=1g -e DATABASE_URL ghcr.io/jdelgadoperez/job-hunter-scanner:latest
 ```
 
-Schedule that with a systemd timer or cron. It can run alongside the Action: scans are idempotent,
-and a posting one crawler misses is kept alive by the other seeing it (expiry needs two finished
-full scans in a row without a sighting). Stagger the two schedules so the crawls don't overlap.
+Schedule that with a systemd timer or cron. Once it runs reliably, switch off the Action's schedule:
+set the **repository** variable `SCAN_WORKER_SCHEDULE` to `off` (Settings → Secrets and variables →
+Actions → Variables → Repository variables; a `production` environment variable isn't visible to the
+check). Scheduled runs are then skipped, and **Actions → scan-worker → Run workflow** still works as
+a fallback. Running both on a schedule is safe for the data (scans are idempotent, and a posting one
+crawler misses is kept alive by the other seeing it), but they share one source-yield baseline: the
+Action's Workday counts come in far under the other host's, so every Action run fails its
+source-drop check (see [Runs that exit 1](#runs-that-exit-1)). GitHub also often starts scheduled
+runs hours late, so the two crawls overlap and slow each other down.
 
 ## Cadence & safety
 
@@ -159,7 +165,9 @@ The worker writes everything it got and then exits 1, so the scheduler's alert f
   - A run whose directory couldn't be read doesn't compare or record counts, since its counts
     would hide the next real drop.
   - Two workers writing to one database (the GitHub Action and a home server, side by side) share
-    the baseline, so a source blocked from only one of them can make runs flip between red and green.
+    the baseline, so a source blocked from only one of them fails that worker's runs every time
+    (Workday, which throttles runner IPs, does this to the Action). Run one worker on a schedule
+    (see deploy option C for switching off the Action's).
 
 A scan that stopped on an error records why in `scans.error`. A scan that's killed (a timeout, a
 signal) has no reason recorded and is left with `finished_at` empty.
