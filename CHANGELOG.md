@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.17.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.17.0...job-hunter-v0.17.1) (2026-12-19)
+
+
+### Dependencies
+
+* **deps-dev:** bump jsdom from 29.1.1 to 31.2.0 ([#281](https://github.com/jdelgadoperez/job-hunter/issues/281)) ([4a6e9b8](https://github.com/jdelgadoperez/job-hunter/commit/4a6e9b8a062bcf88475f568d978c45b2091fb546))
+* **deps:** bump @fontsource-variable/geist from 5.3.0 to 5.3.1 ([#282](https://github.com/jdelgadoperez/job-hunter/issues/282)) ([ad37465](https://github.com/jdelgadoperez/job-hunter/commit/ad374654a7c4e3b00834a165dc92d2954d1f4772))
+* **deps:** bump googleapis/release-please-action ([#280](https://github.com/jdelgadoperez/job-hunter/issues/280)) ([66bc2e4](https://github.com/jdelgadoperez/job-hunter/commit/66bc2e41f4c6d5866c8e76cf94332f6872a0bb72))
+* **deps:** bump node from 25-bookworm-slim to 26-bookworm-slim ([#283](https://github.com/jdelgadoperez/job-hunter/issues/283)) ([0d6c724](https://github.com/jdelgadoperez/job-hunter/commit/0d6c7246dd1b6f961a7dca38ecf516dcb15726b3))
+
 ## [0.17.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.16.0...job-hunter-v0.17.0) (2026-12-15)
 
 
