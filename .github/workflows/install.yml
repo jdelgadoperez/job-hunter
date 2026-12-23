@@ -56,8 +56,8 @@ jobs:
 
       # The documented command, in Windows PowerShell 5.1 (`powershell`, not `pwsh`). Answer "n" to
       # the two optional prompts in case the runner counts as interactive; the next steps run those
-      # scripts on their own. The installer doesn't fail on a failed npm step, so the step after this
-      # checks what it should have left behind.
+      # scripts on their own. Apart from a missing SQLite binary, the installer doesn't fail on a failed
+      # npm step, so the step after this checks what it should have left behind.
       - name: Install (as INSTALL.md documents)
         run: |
           "n`nn`n" | powershell -ExecutionPolicy Bypass -File .\install.ps1

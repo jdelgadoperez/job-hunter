@@ -207,16 +207,16 @@ overview.
   Windows x64, so nothing is compiled. Cancel it and re-run `./install.ps1`. The C++ build tools are
   only a fallback for the rare case where that prebuilt binary can't be downloaded (see the next
   entry).
-- **"better-sqlite3 can't open a database: Could not locate the bindings file"** — npm finished
-  without the native SQLite binary, for example because npm 12 skipped its install script. Run
-  `npm rebuild better-sqlite3`, then the installer or updater again. Running `npm install` again
-  doesn't fix it, because npm sees the package as already installed.
 - **`npm install` failed to build `better-sqlite3` / couldn't fetch its prebuilt binary** — the
   prebuilt download (from GitHub Releases) was likely blocked, e.g. by a corporate proxy. Retry on a
   normal network or run `npm rebuild better-sqlite3`. Only if that keeps failing do you need C++
   build tools — and then just the standalone
   [VS Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022)
   with the "Desktop development with C++" workload, not the full Visual Studio.
+- **"better-sqlite3 can't open a database: Could not locate the bindings file"** — npm finished
+  without the native SQLite binary, for example because npm 12 skipped its install script. Run
+  `npm rebuild better-sqlite3`, then the installer or updater again. Running `npm install` again
+  doesn't fix it, because npm sees the package as already installed.
 - **The CLI crashed with an error** — it prints a link to file a bug report. You can also open one
   directly at [github.com/jdelgadoperez/job-hunter/issues/new](https://github.com/jdelgadoperez/job-hunter/issues/new);
   the bug-report template asks for `job-hunter --version`, your OS, and your Node version.
