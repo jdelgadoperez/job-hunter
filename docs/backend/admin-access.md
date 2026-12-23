@@ -26,7 +26,7 @@ directory sources. They go through the same ATS resolution, SSRF guard and unscr
 any other lead, and their postings land in the public feed. An optional `website` column holds the
 company's own site, which the admin app uses for the logo (display only; the worker never reads it).
 Set `status = 'paused'` to stop crawling one without deleting it. A new row is picked up on the next
-worker run (daily, or **Actions → scan-worker → Run workflow**).
+worker run (scheduled, or by hand from **Actions → scan-worker → Run workflow**).
 
 ## Setup (once, in the Supabase dashboard)
 

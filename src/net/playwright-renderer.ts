@@ -104,8 +104,9 @@ export async function routeNavigation<R extends InterceptedResponse>(
 
 /**
  * Production `PageRenderer` backed by Playwright/Chromium. This is an integration-bound edge
- * (a real browser + live network), so it has no unit tests — it's exercised only by the opt-in
- * smoke scripts, exactly like `HttpFetcher`. Requires `npx playwright install chromium chromium-headless-shell`.
+ * (a real browser + live network), so rendering is exercised only by the opt-in smoke scripts; the
+ * launch and dispose handling is unit-tested against a fake Playwright.
+ * Requires `npx playwright install chromium chromium-headless-shell`.
  *
  * One Chromium process is launched lazily on the first render and reused for every subsequent
  * render in the scan (a fresh `page` per call keeps requests isolated). `dispose()` closes it once
@@ -129,9 +130,10 @@ export class PlaywrightRenderer implements PageRenderer {
     return await withTimeout(work, this.timeoutMs, `Render ${url}`);
   }
 
-  /** Close the shared browser. Safe to call when none was ever launched. Called once after a scan. */
+  /** Close the shared browser. Safe to call when none was ever launched, or when the launch
+   *  failed (the render that needed it already reported that). Called once after a scan. */
   async dispose(): Promise<void> {
-    const browser = this.browser ?? (this.launching ? await this.launching : null);
+    const browser = this.browser ?? (await this.launching?.catch(() => null));
     this.browser = null;
     this.launching = null;
     if (browser) await browser.close();
@@ -140,13 +142,21 @@ export class PlaywrightRenderer implements PageRenderer {
   private async getBrowser(): Promise<Browser> {
     if (this.browser) return this.browser;
     // Coalesce concurrent first-render calls onto a single launch.
-    if (!this.launching) {
-      this.launching = import("playwright").then(({ chromium }) =>
-        chromium.launch({ timeout: this.timeoutMs }),
-      );
-    }
+    this.launching ??= this.launch();
     this.browser = await this.launching;
     return this.browser;
+  }
+
+  private async launch(): Promise<Browser> {
+    try {
+      const { chromium } = await import("playwright");
+      return await chromium.launch({ timeout: this.timeoutMs });
+    } catch (error) {
+      // Forget the failed launch so the next render tries again: Chromium can be slow to start on a
+      // machine that is waking up or busy, and that mustn't fail the rest of the scan's renders.
+      this.launching = null;
+      throw error;
+    }
   }
 
   private async load(browser: Browser, url: string): Promise<string> {

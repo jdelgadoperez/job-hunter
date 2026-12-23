@@ -5,7 +5,7 @@
 > [`docs/superpowers/plans/2026-06-27-hosted-scan-backend.md`](superpowers/plans/2026-06-27-hosted-scan-backend.md):
 > the `runSourcing`/`ScanStore` split, the Supabase schema + RLS (live), `PostgresScanStore`, the
 > `PostingFeed` client, hybrid remote mode, and the scanner worker are all on `main`. What remains is
-> **operational** (the worker is scheduled via `.github/workflows/scan-worker.yml`; what's left is
+> **operational** (the worker runs from `.github/workflows/scan-worker.yml` on demand, or on a schedule on your own host; what's left is
 > setting the `DATABASE_URL` secret + a first live run) and **Phase 3** (hosted multi-user). The original analysis
 > below is kept for context — it maps the idea onto the code, weighs Supabase vs. Vercel, calls out
 > the one real gotcha (Playwright doesn't fit serverless), and lays out the phased path.
@@ -184,7 +184,7 @@ preserve:
   started.
 
 Phases 0.5–2 (the entire speed + redundancy win) are shipped; what remains is **operational** (the
-worker is scheduled via `.github/workflows/scan-worker.yml`; setting the `DATABASE_URL` secret and a
+worker runs from `.github/workflows/scan-worker.yml` on demand, or on a schedule on your own host; setting the `DATABASE_URL` secret and a
 first live run is all that's left to populate the feed) and Phase 3, a separate product decision.
 
 ## Tradeoffs & risks
