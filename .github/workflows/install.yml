@@ -9,6 +9,10 @@ name: Install
 #   Linux the dashboard runs with `job-hunter serve` instead.
 # - Linux again with npm 12, which skips install scripts that package.json doesn't approve.
 #
+# GitHub is often short of free macOS runners and cancels a job that waits too long for one ("The job
+# was not acquired by Runner"). So the macOS legs run only once a day on main, on PRs that touch what
+# they cover, and by hand. Windows and Linux run every time.
+#
 # What it can't cover: the Windows runners are Windows Server, not Windows 11; Node comes from
 # setup-node, so the installers' winget/fnm/nvm paths are skipped; and there's no SmartScreen,
 # Gatekeeper, "downloaded from the internet" blocking or real login. A VM covers those.
@@ -17,6 +21,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "23 9 * * *"
   workflow_dispatch:
     inputs:
       live-scan:
@@ -28,10 +34,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: install-${{ github.ref }}
+  group: install-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  plan:
+    name: Pick runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      unix: ${{ steps.pick.outputs.unix }}
+    steps:
+      # Depth 2: a PR checks out its merge commit, whose first parent is the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          macos=true
+          case "$EVENT" in
+            push) macos=false ;;
+            pull_request)
+              changed="$(git diff --name-only HEAD^1 HEAD)"
+              # A release PR only bumps the version in package.json and the lockfile.
+              if [[ "$HEAD_REF" == release-please--* ]] || ! grep -qE \
+                '^((install|update|command-|service-)[^/]*\.sh|package(-lock)?\.json|\.nvmrc|bin/.*|scripts/(setup\.ts|check-sqlite\.mjs|service/.*)|src/cli/service\.ts|src/runtime/.*|\.github/workflows/install\.yml|\.github/scripts/dashboard-check\.mjs)$' \
+                <<< "$changed"; then
+                macos=false
+              fi ;;
+          esac
+          echo "macOS legs: $macos"
+          if [ "$macos" = true ]; then
+            echo 'unix=["macos-latest", "macos-15-intel", "ubuntu-latest"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'unix=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
     name: Install + use (${{ matrix.os }})
     strategy:
@@ -189,12 +231,13 @@ jobs:
           if (Test-Path $log) { Get-Content $log -Tail 100 } else { Write-Host "No dashboard log at $log" }
 
   unix:
+    needs: plan
     name: Install + use (${{ matrix.os }}${{ matrix.npm != 'bundled' && format(', npm {0}', matrix.npm) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        # Apple Silicon, Intel Mac, Linux.
-        os: [macos-latest, macos-15-intel, ubuntu-latest]
+        # Linux, plus Apple Silicon and Intel Macs when `plan` asks for them.
+        os: ${{ fromJSON(needs.plan.outputs.unix) }}
         # Node bundles npm 11 at most. npm 12, which users can install themselves, only runs the
         # install scripts that package.json's allowScripts approves.
         npm: [bundled]
