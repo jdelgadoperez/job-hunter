@@ -193,7 +193,7 @@ describe("fetchLivenessSignalsForBoard", () => {
   it("reads an absent posting as unknown, not expired, when the board read was cut short", async () => {
     // Rippling's list fails on page 2: the read is partial, so only listed postings are confirmed.
     const LIST = (page: number) =>
-      `https://ats.rippling.com/api/v2/board/acme/jobs?page=${page}&pageSize=50`;
+      `https://api.rippling.com/platform/api/ats/v2/board/acme/jobs?page=${page}&pageSize=1000&groupJobsByLocation=true`;
     const job = { id: "j1", name: "Engineer", url: "https://ats.rippling.com/acme/jobs/j1" };
     const fetcher = new FakeFetcher({
       [LIST(0)]: {

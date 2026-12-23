@@ -6,7 +6,9 @@ import { makePostingId } from "../posting-id";
 import { RipplingConnector } from "./rippling";
 
 const SLUG = "just-appraised-jobs";
-const LIST = `https://ats.rippling.com/api/v2/board/${SLUG}/jobs?page=0&pageSize=50`;
+const listUrl = (page: number) =>
+  `https://api.rippling.com/platform/api/ats/v2/board/${SLUG}/jobs?page=${page}&pageSize=1000&groupJobsByLocation=true`;
+const LIST = listUrl(0);
 
 async function fixture(name: string): Promise<string> {
   const path = fileURLToPath(new URL(`./__fixtures__/${name}`, import.meta.url));
@@ -29,7 +31,8 @@ describe("RipplingConnector", () => {
     const firstItem = items[0];
     const secondItem = items[1];
     if (!firstItem || !secondItem) throw new Error("fixture must have at least two items");
-    const detailUrl = (id: string) => `https://ats.rippling.com/api/v2/board/${SLUG}/jobs/${id}`;
+    const detailUrl = (id: string) =>
+      `https://api.rippling.com/platform/api/ats/v1/board/${SLUG}/jobs/${id}`;
 
     const fetcher = new FakeFetcher({
       [LIST]: { statusCode: 200, finalUrl: LIST, bodyText: listBody },
@@ -63,8 +66,6 @@ describe("RipplingConnector", () => {
   });
 
   it("pages through multiple list pages and handles a job with no locations", async () => {
-    const page = (n: number) =>
-      `https://ats.rippling.com/api/v2/board/${SLUG}/jobs?page=${n}&pageSize=50`;
     const job = (id: string, name: string, locations: { name: string }[]) => ({
       id,
       name,
@@ -80,8 +81,8 @@ describe("RipplingConnector", () => {
     const page1 = JSON.stringify({ items: [job("b", "Designer", [])], totalPages: 2 });
 
     const fetcher = new FakeFetcher({
-      [page(0)]: { statusCode: 200, finalUrl: page(0), bodyText: page0 },
-      [page(1)]: { statusCode: 200, finalUrl: page(1), bodyText: page1 },
+      [listUrl(0)]: { statusCode: 200, finalUrl: listUrl(0), bodyText: page0 },
+      [listUrl(1)]: { statusCode: 200, finalUrl: listUrl(1), bodyText: page1 },
       // No detail routes registered → both 404 → both fall back.
     });
 
@@ -98,8 +99,6 @@ describe("RipplingConnector", () => {
   });
 
   it("reads a list as partial when a job repeats across pages or it ends early", async () => {
-    const page = (n: number) =>
-      `https://ats.rippling.com/api/v2/board/${SLUG}/jobs?page=${n}&pageSize=50`;
     const job = (id: string) => ({
       id,
       name: id,
@@ -113,8 +112,8 @@ describe("RipplingConnector", () => {
 
     // "a" shows up on both pages, so some other job was never listed.
     const shifted = new FakeFetcher({
-      [page(0)]: respond({ items: [job("a")], totalPages: 2 }),
-      [page(1)]: respond({ items: [job("a")], totalPages: 2 }),
+      [listUrl(0)]: respond({ items: [job("a")], totalPages: 2 }),
+      [listUrl(1)]: respond({ items: [job("a")], totalPages: 2 }),
     });
     const repeated = await new RipplingConnector().fetchPostings(SLUG, shifted);
     if (!repeated.ok) throw new Error(repeated.warning);
@@ -122,24 +121,72 @@ describe("RipplingConnector", () => {
     expect(repeated.partial).toBe("1 job(s) repeated across pages");
 
     // A full last page: a job posted mid-read spilled onto the next page, which is read too.
-    const full = Array.from({ length: 50 }, (_, i) => job(`j${i}`));
+    const full = Array.from({ length: 1000 }, (_, i) => job(`j${i}`));
     const grown = new FakeFetcher({
-      [page(0)]: respond({ items: full, totalPages: 1 }),
-      [page(1)]: respond({ items: [job("late")], totalPages: 2 }),
+      [listUrl(0)]: respond({ items: full, totalPages: 1 }),
+      [listUrl(1)]: respond({ items: [job("late")], totalPages: 2 }),
     });
     const spilled = await new RipplingConnector().fetchPostings(SLUG, grown);
     if (!spilled.ok) throw new Error(spilled.warning);
-    expect(spilled.postings).toHaveLength(51);
+    expect(spilled.postings).toHaveLength(1001);
     expect(spilled.partial).toBeUndefined();
 
     // An empty page before the last page the first one reported.
     const short = new FakeFetcher({
-      [page(0)]: respond({ items: [job("a")], totalPages: 3 }),
-      [page(1)]: respond({ items: [], totalPages: 0 }),
+      [listUrl(0)]: respond({ items: [job("a")], totalPages: 3 }),
+      [listUrl(1)]: respond({ items: [], totalPages: 0 }),
     });
     const ended = await new RipplingConnector().fetchPostings(SLUG, short);
     if (!ended.ok) throw new Error(ended.warning);
     expect(ended.partial).toBe("ended at page 2 of 3");
+  });
+
+  it("keeps every place of a job open in several, as one posting", async () => {
+    const fetcher = new FakeFetcher({
+      [LIST]: {
+        statusCode: 200,
+        finalUrl: LIST,
+        bodyText: JSON.stringify({
+          items: [
+            {
+              id: "v1",
+              name: "Veterinarian",
+              url: `https://ats.rippling.com/${SLUG}/jobs/v1`,
+              locations: [
+                { name: "Tampa, FL", workplaceType: "ON_SITE" },
+                { name: "Atlanta, GA", workplaceType: "ON_SITE" },
+              ],
+            },
+          ],
+          totalPages: 1,
+        }),
+      },
+    });
+    const result = await new RipplingConnector().fetchPostings(SLUG, fetcher);
+    if (!result.ok) throw new Error(result.warning);
+    expect(result.postings).toHaveLength(1);
+    expect(result.postings[0]?.location).toBe("Tampa, FL; Atlanta, GA");
+    expect(result.partial).toBeUndefined();
+  });
+
+  it("reports a board longer than the page cap as partial", async () => {
+    const full = (n: number) => ({
+      statusCode: 200,
+      finalUrl: listUrl(n),
+      bodyText: JSON.stringify({
+        items: Array.from({ length: 1000 }, (_, i) => ({
+          id: `${n}-${i}`,
+          name: "Role",
+          url: `https://ats.rippling.com/${SLUG}/jobs/${n}-${i}`,
+        })),
+        totalPages: 3,
+      }),
+    });
+    const fetcher = new FakeFetcher({ [listUrl(0)]: full(0), [listUrl(1)]: full(1) });
+    const result = await new RipplingConnector().fetchPostings(SLUG, fetcher);
+    if (!result.ok) throw new Error(result.warning);
+    expect(result.postings).toHaveLength(2000);
+    expect(result.partial).toBe("stopped after 2 pages");
   });
 
   it("fails (not empty) for a malformed list feed", async () => {
