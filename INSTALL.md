@@ -198,6 +198,10 @@ overview.
 - **A scan stalls on "Reading the company directory…"** — the browser likely isn't launching.
   Re-run `npx playwright install chromium chromium-headless-shell` (and `npx playwright install-deps chromium` on Linux).
   Watch the `job-hunter serve` terminal for `[scan] …` lines to see exactly where it's stuck.
+- **A company's warning says `browserType.launch: Timeout … exceeded`** — Chromium was too slow to
+  start, usually because the computer was waking up or busy. The scan carries on and tries the
+  browser again for the next company. If every such company shows it, re-run the install commands
+  above.
 - **"No profile yet"** — run `npm run cli -- profile <resume>` (or re-run `npm run setup`).
 - **Where your data lives** — a single SQLite file: `~/.job-hunter/jobhunter.db` (macOS/Linux) or
   `%APPDATA%\job-hunter\jobhunter.db` (Windows). Override with `JOB_HUNTER_HOME`.

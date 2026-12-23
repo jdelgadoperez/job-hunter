@@ -35,9 +35,9 @@ export default defineConfig({
         "src/**/*.test.ts",
         // Type-only modules have no executable lines.
         "src/**/types.ts",
-        // Integration-bound edges (real browser + live network). These have no unit
-        // tests by design — they're exercised only by the opt-in `npm run smoke:*`
-        // scripts, like `HttpFetcher`. Instrumenting them would skew the gate.
+        // Integration-bound edges (real browser + live network), exercised by the opt-in
+        // `npm run smoke:*` scripts. Instrumenting them would skew the gate, even where parts
+        // that need no browser (the renderer's launch and request handling) are unit-tested.
         "src/net/playwright-renderer.ts",
         "src/discovery/sources/airtable-playwright.ts",
         // Live Postgres (service-role) store for the hosted worker — smoke-only via
