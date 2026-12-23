@@ -116,7 +116,7 @@ export function classifyUpdateFailure(step: UpdateStep | null, log: readonly str
   }
   if (step === "install") {
     if (/better-sqlite3 can't open a database/i.test(text)) {
-      return "The update installed, but its SQLite module is missing. Run `npm rebuild better-sqlite3` in your job-hunter folder, then run the update again.";
+      return "The update installed, but its SQLite module doesn't load. Run `npm rebuild better-sqlite3` in your job-hunter folder, then run the update again.";
     }
     if (/ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|network/i.test(text)) {
       return "npm couldn't download the new dependencies. Check your internet connection and try again.";

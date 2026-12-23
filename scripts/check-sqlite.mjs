@@ -9,7 +9,9 @@ try {
   const { default: Database } = await import("better-sqlite3");
   new Database(":memory:").close();
 } catch (error) {
-  const reason = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  // Node puts the cause of a version mismatch on the second line. The rest is a long path list.
+  const message = error instanceof Error ? error.message : String(error);
+  const reason = message.split("\n").slice(0, 2).join(" ");
   console.log(`better-sqlite3 can't open a database: ${reason}`);
   process.exitCode = 1;
 }

@@ -216,7 +216,8 @@ overview.
 - **"better-sqlite3 can't open a database: Could not locate the bindings file"** — npm finished
   without the native SQLite binary, for example because npm 12 skipped its install script. Run
   `npm rebuild better-sqlite3`, then the installer or updater again. Running `npm install` again
-  doesn't fix it, because npm sees the package as already installed.
+  doesn't fix it, because npm sees the package as already installed. The same command fixes a
+  "compiled against a different Node.js version" error after you upgrade Node.
 - **The CLI crashed with an error** — it prints a link to file a bug report. You can also open one
   directly at [github.com/jdelgadoperez/job-hunter/issues/new](https://github.com/jdelgadoperez/job-hunter/issues/new);
   the bug-report template asks for `job-hunter --version`, your OS, and your Node version.

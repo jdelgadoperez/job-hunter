@@ -67,7 +67,7 @@ npm install
 # (or to install several GB of Visual Studio build tools they almost never need).
 node scripts/check-sqlite.mjs
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning "job-hunter can't run without the better-sqlite3 native module. Its prebuilt binary is missing: npm may have skipped its install script, or the download was blocked (e.g. a proxy blocking GitHub Releases)."
+    Write-Warning "job-hunter can't run without the better-sqlite3 native module. npm may have skipped its install script, the download may have been blocked (e.g. a proxy blocking GitHub Releases), or Node was upgraded since the last install."
     Write-Warning "Run: npm rebuild better-sqlite3   then run ./install.ps1 again. If a download was blocked, retry on a normal network."
     Write-Warning "Only if that keeps failing do you need C++ build tools (the standalone VS Build Tools with 'Desktop development with C++'), not the full Visual Studio."
     exit 1
