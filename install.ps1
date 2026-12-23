@@ -62,14 +62,15 @@ Write-Host "Installing dependencies..."
 npm install
 
 # better-sqlite3 is job-hunter's only native dependency and ships a prebuilt binary for Windows x64,
-# so this normally needs no C++ compiler. Verify the native module actually loaded; if its prebuilt
-# binary couldn't be fetched, point the user at the real remedy instead of leaving them to guess (or
-# to install several GB of Visual Studio build tools they almost never need).
-node --input-type=commonjs -e "require('better-sqlite3')" 2>$null
+# so this normally needs no C++ compiler. npm can finish without that binary, and then nothing can
+# open the database, so stop and point the user at the real remedy instead of leaving them to guess
+# (or to install several GB of Visual Studio build tools they almost never need).
+node scripts/check-sqlite.mjs
 if ($LASTEXITCODE -ne 0) {
-    Write-Warning "The better-sqlite3 native module didn't load - its prebuilt binary likely couldn't be downloaded (e.g. a proxy blocking GitHub Releases)."
-    Write-Warning "Retry on a normal network, or run: npm rebuild better-sqlite3"
+    Write-Warning "job-hunter can't run without the better-sqlite3 native module. Its prebuilt binary is missing: npm may have skipped its install script, or the download was blocked (e.g. a proxy blocking GitHub Releases)."
+    Write-Warning "Run: npm rebuild better-sqlite3   then run ./install.ps1 again. If a download was blocked, retry on a normal network."
     Write-Warning "Only if that keeps failing do you need C++ build tools (the standalone VS Build Tools with 'Desktop development with C++'), not the full Visual Studio."
+    exit 1
 }
 
 Write-Host "Running setup..."

@@ -15,6 +15,10 @@ npm run cli -- --help   # try the CLI
 npm run dev:web         # dashboard with hot reload
 ```
 
+npm 12 only runs a dependency's install script if `allowScripts` in `package.json` approves it. If
+you add a dependency that needs one, add its name there after checking what the script does. Use the
+name without a version, so Dependabot bumps don't silently drop the approval.
+
 See [`INSTALL.md`](INSTALL.md) for the full install and first-run walkthrough.
 
 ## Before you open a pull request

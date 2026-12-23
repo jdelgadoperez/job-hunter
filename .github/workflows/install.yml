@@ -7,6 +7,7 @@ name: Install
 # - Windows x64 and ARM64: install.ps1 in Windows PowerShell 5.1, with `-ExecutionPolicy Bypass`.
 # - macOS Apple Silicon and Intel, and Linux: ./install.sh. The service is a launchd agent, so on
 #   Linux the dashboard runs with `job-hunter serve` instead.
+# - Linux again with npm 12, which skips install scripts that package.json doesn't approve.
 #
 # What it can't cover: the Windows runners are Windows Server, not Windows 11; Node comes from
 # setup-node, so the installers' winget/fnm/nvm paths are skipped; and there's no SmartScreen,
@@ -64,7 +65,7 @@ jobs:
 
       - name: Check what the installer left behind
         run: |
-          node --input-type=commonjs -e "require('better-sqlite3')"
+          node scripts/check-sqlite.mjs
           if ($LASTEXITCODE -ne 0) { throw "better-sqlite3 didn't load (no prebuilt binary for this platform?)" }
           if (-not (Test-Path web\dist\index.html)) { throw "The dashboard wasn't built (web\dist\index.html missing)" }
           $db = Join-Path $env:APPDATA "job-hunter\jobhunter.db"
@@ -188,12 +189,18 @@ jobs:
           if (Test-Path $log) { Get-Content $log -Tail 100 } else { Write-Host "No dashboard log at $log" }
 
   unix:
-    name: Install + use (${{ matrix.os }})
+    name: Install + use (${{ matrix.os }}${{ matrix.npm != 'bundled' && format(', npm {0}', matrix.npm) || '' }})
     strategy:
       fail-fast: false
       matrix:
         # Apple Silicon, Intel Mac, Linux.
         os: [macos-latest, macos-15-intel, ubuntu-latest]
+        # Node bundles npm 11 at most. npm 12, which users can install themselves, only runs the
+        # install scripts that package.json's allowScripts approves.
+        npm: [bundled]
+        include:
+          - os: ubuntu-latest
+            npm: "12"
     runs-on: ${{ matrix.os }}
     # A live scan has no time limit of its own; it only stops at the runner's 6-hour job maximum.
     timeout-minutes: ${{ inputs.live-scan && 360 || 45 }}
@@ -211,6 +218,14 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Switch npm version
+        if: matrix.npm != 'bundled'
+        env:
+          NPM_VERSION: ${{ matrix.npm }}
+        run: |
+          npm install -g "npm@$NPM_VERSION"
+          [[ "$(npm -v)" == "$NPM_VERSION".* ]] || { echo "::error::Expected npm $NPM_VERSION, got $(npm -v)"; exit 1; }
+
       # The documented command. No terminal on stdin, so it takes the non-interactive path and skips
       # the two optional prompts; the next steps run those scripts on their own.
       - name: Install (as INSTALL.md documents)
@@ -218,7 +233,7 @@ jobs:
 
       - name: Check what the installer left behind
         run: |
-          node --input-type=commonjs -e "require('better-sqlite3')"
+          node scripts/check-sqlite.mjs
           node -e "require('playwright').chromium.launch().then((b) => b.close())" ||
             { echo "::error::Chromium doesn't launch; setup only warns about this"; exit 1; }
           test -f web/dist/index.html || { echo "::error::The dashboard wasn't built"; exit 1; }

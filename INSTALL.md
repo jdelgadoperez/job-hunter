@@ -207,6 +207,10 @@ overview.
   Windows x64, so nothing is compiled. Cancel it and re-run `./install.ps1`. The C++ build tools are
   only a fallback for the rare case where that prebuilt binary can't be downloaded (see the next
   entry).
+- **"better-sqlite3 can't open a database: Could not locate the bindings file"** — npm finished
+  without the native SQLite binary, for example because npm 12 skipped its install script. Run
+  `npm rebuild better-sqlite3`, then the installer or updater again. Running `npm install` again
+  doesn't fix it, because npm sees the package as already installed.
 - **`npm install` failed to build `better-sqlite3` / couldn't fetch its prebuilt binary** — the
   prebuilt download (from GitHub Releases) was likely blocked, e.g. by a corporate proxy. Retry on a
   normal network or run `npm rebuild better-sqlite3`. Only if that keeps failing do you need C++
