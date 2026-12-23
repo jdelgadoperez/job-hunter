@@ -10,6 +10,10 @@
   "engines": {
     "node": ">=22"
   },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": true
+  },
   "scripts": {
     "test": "vitest run",
     "test:unit": "vitest run --project unit",

@@ -36,6 +36,14 @@ Write-Host "Refreshing dependencies..."
 npm install
 Assert-LastExit "npm install"
 
+# npm can finish without the native SQLite binary, and then nothing can open the database.
+node scripts/check-sqlite.mjs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "job-hunter can't run without it. Run 'npm rebuild better-sqlite3' in this folder, then ./update.ps1 again."
+    Write-Host "If it still fails, see Troubleshooting in INSTALL.md."
+    exit 1
+}
+
 Write-Host "Re-running setup..."
 npm run setup -- --yes
 Assert-LastExit "Setup"

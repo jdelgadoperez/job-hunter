@@ -89,6 +89,13 @@ fi
 echo "Installing dependencies…"
 npm install
 
+# npm can finish without the native SQLite binary, and then nothing can open the database.
+if ! node scripts/check-sqlite.mjs; then
+  echo "job-hunter can't run without it. Run 'npm rebuild better-sqlite3' in this folder, then ./install.sh again." >&2
+  echo "If it still fails, see Troubleshooting in INSTALL.md." >&2
+  exit 1
+fi
+
 echo "Running setup…"
 npm run setup
 

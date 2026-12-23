@@ -115,6 +115,9 @@ export function classifyUpdateFailure(step: UpdateStep | null, log: readonly str
     return "Couldn't download the update from the git remote. Check your internet connection (and that git can reach the remote without asking for a password), then try again.";
   }
   if (step === "install") {
+    if (/better-sqlite3 can't open a database/i.test(text)) {
+      return "The update installed, but its SQLite module doesn't load. Run `npm rebuild better-sqlite3` in your job-hunter folder, then run the update again.";
+    }
     if (/ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|ECONNREFUSED|network/i.test(text)) {
       return "npm couldn't download the new dependencies. Check your internet connection and try again.";
     }
