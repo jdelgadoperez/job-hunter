@@ -1,23 +1,18 @@
 name: scan-worker
 
 # Runs the shared sourcing crawl centrally and writes deduplicated postings to Postgres, which
-# local clients read as a feed (hybrid remote mode). The worker runs once and exits, so this cron
-# is what makes the hosted feed populate on its own. It does NO scoring and touches only public data.
+# local clients read as a feed (hybrid remote mode). The worker runs once and exits. It does NO
+# scoring and touches only public data.
 # See docs/backend/worker-runbook.md.
 #
 # Requires the repo Actions secret DATABASE_URL (service-role Postgres connection). Without it the
 # worker exits 1 with a clear message. Personal lead sources (The Muse) never run here.
 #
-# Scheduled runs can be switched off without editing this file: set the repository variable
-# SCAN_WORKER_SCHEDULE to `off` (a repository variable, not a `production` environment one: a
-# job-level `if` can't see environment variables). Do that when another host runs the worker on its
-# own schedule; why is in docs/backend/worker-runbook.md (deploy option C). Manual runs still work.
+# Ships on demand only (Actions > scan-worker > Run workflow). For scheduled crawls, run the
+# worker image on a residential host (deploy option C), or add a `schedule:` trigger here; why it
+# ships without one is in docs/backend/worker-runbook.md (deploy option A).
 
 on:
-  schedule:
-    # Twice a day at 00:17 and 12:17 UTC (off the :00 stampede); a run takes ~35 min, so runs never
-    # overlap, and the concurrency group queues one if they would. GitHub cron is always UTC.
-    - cron: "17 0,12 * * *"
   workflow_dispatch: {}
 
 # A crawl can run ~30-60 min (Workday is crawled slowly to stay under its rate limit) and grows with
@@ -32,8 +27,6 @@ concurrency:
 
 jobs:
   scan:
-    # Skipped (not failed) on a schedule when SCAN_WORKER_SCHEDULE is `off`; see the header.
-    if: github.event_name != 'schedule' || vars.SCAN_WORKER_SCHEDULE != 'off'
     runs-on: ubuntu-latest
     # The crawl has no time budget: it runs until every board is read. This is only a hang guard,
     # set to GitHub's maximum for a hosted runner, far above a normal run (under an hour).

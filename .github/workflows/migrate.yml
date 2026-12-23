@@ -4,7 +4,7 @@ name: migrate
 # Supabase database from CI. supabase/migrations/ is the single source of truth, and the scanner
 # **worker already self-heals** (it applies any pending migration on startup —
 # src/backend/apply-migrations.ts), so this workflow is not required. It exists to apply
-# IMMEDIATELY on merge (or on demand) instead of waiting for the next scheduled scan. See docs/backend/worker-runbook.md.
+# IMMEDIATELY on merge (or on demand) instead of waiting for the next scan. See docs/backend/worker-runbook.md.
 #
 # It runs only on main (and by hand), never on pull requests: a PR branch's code must not run with the
 # production DATABASE_URL. CI's `migrations` job applies every migration to a local Supabase Postgres

@@ -42,9 +42,9 @@ ordered SQL files that are the **single source of truth**.
   exist` crashes. An up-to-date database is a no-op. Migrations are additive-idempotent, so
   re-applying is always safe; a migration that fails aborts the run (its transaction rolls back)
   rather than crawling into a half-migrated schema.
-- **Rebuild recovery is automatic.** If the database is ever reset/rebuilt, the next scheduled scan
-  re-applies the migrations and the feed recovers on its own. To recover immediately instead of
-  waiting for the cron, trigger a run by hand (**Actions → scan-worker → Run workflow**) or use the
+- **Rebuild recovery is automatic.** If the database is ever reset/rebuilt, the next scan re-applies
+  the migrations and the feed recovers on its own (with no scheduled worker, that's the next manual
+  run). To recover immediately instead of waiting for the next scheduled scan, trigger a run by hand (**Actions → scan-worker → Run workflow**) or use the
   optional `migrate` workflow below.
 - **`migrate` workflow (optional).** [`.github/workflows/migrate.yml`](../../.github/workflows/migrate.yml)
   applies migrations without a crawl: an immediate apply on merge to `main`, and **Actions → migrate →
@@ -68,20 +68,24 @@ so gate it deliberately before shipping one.
 
 ## Deploy options
 
-### A. Scheduled GitHub Action (simplest) — shipped
+### A. GitHub Action (simplest) — shipped, on demand
 
-This is the committed default: [`.github/workflows/scan-worker.yml`](../../.github/workflows/scan-worker.yml)
-runs the worker on a cron (twice a day at :17) and on manual `workflow_dispatch`. It checks out the
-repo, installs deps + Chromium, and runs `npm run scan:worker`, with a `concurrency` guard so two
-crawls never overlap.
+[`.github/workflows/scan-worker.yml`](../../.github/workflows/scan-worker.yml) runs the worker on
+manual `workflow_dispatch` (**Actions → scan-worker → Run workflow**). It checks out the repo,
+installs deps + Chromium, and runs `npm run scan:worker`, with a `concurrency` guard so two crawls
+never overlap. It ships without a schedule because Workday throttles GitHub runner IPs (see option
+C). To run it on a schedule anyway, add a `schedule:` trigger with a cron off the top of the hour
+(for example `17 0,12 * * *`, twice a day; GitHub cron is UTC and often starts late), and don't
+schedule it alongside another worker (see
+[Runs that exit 1](#runs-that-exit-1)).
 
-**To turn it on, add the repo Actions secrets** (Settings → Secrets and variables → Actions):
+**To use it, add the repo Actions secrets** (Settings → Secrets and variables → Actions):
 
 | Secret | Required | Value |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Service-role Postgres connection string (Supabase → Project Settings → Database). |
 
-Until `DATABASE_URL` is set the scheduled run exits 1 with a clear message (it does nothing
+Until `DATABASE_URL` is set a run exits 1 with a clear message (it does nothing
 destructive). Trigger a first run by hand from the Actions tab (`Run workflow`) once the secret is in
 place; validate the store first with `npm run smoke:postgres` (see below). No always-on infra.
 
@@ -103,19 +107,15 @@ docker pull ghcr.io/jdelgadoperez/job-hunter-scanner:latest
 docker run --rm --init --shm-size=1g -e DATABASE_URL ghcr.io/jdelgadoperez/job-hunter-scanner:latest
 ```
 
-Schedule that with a systemd timer or cron. Once it runs reliably, switch off the Action's schedule:
-set the **repository** variable `SCAN_WORKER_SCHEDULE` to `off` (Settings → Secrets and variables →
-Actions → Variables → Repository variables; a `production` environment variable isn't visible to the
-check). Scheduled runs are then skipped, and **Actions → scan-worker → Run workflow** still works as
-a fallback. Running both on a schedule is safe for the data (scans are idempotent, and a posting one
-crawler misses is kept alive by the other seeing it), but they share one source-yield baseline: the
-Action's Workday counts come in far under the other host's, so every Action run fails its
-source-drop check (see [Runs that exit 1](#runs-that-exit-1)). GitHub also often starts scheduled
-runs hours late, so the two crawls overlap and slow each other down.
+Schedule that with a systemd timer or cron, and keep the Action for on-demand runs. A manual Action
+run alongside it is safe for the data (scans are idempotent, and a posting one crawler misses is kept
+alive by the other seeing it), but it will usually fail its source-drop check: the two share one
+source-yield baseline, and the Action's Workday counts come in far under the other host's (see
+[Runs that exit 1](#runs-that-exit-1)).
 
 ## Cadence & safety
 
-- **Interval:** the committed workflow runs **twice a day** (00:17 and 12:17 UTC); tune to how fresh the feed
+- **Interval:** twice a day is a good default for a scheduled worker; tune to how fresh the feed
   must be vs. load on the ATS boards. One central crawler is far gentler than N independent clients.
 - **Run length:** a full crawl takes ~30-60 min and grows with the directory. Workday is the long
   pole: it rate-limits by client IP across all tenants, so its lane crawls 2 boards at a time and
@@ -166,8 +166,8 @@ The worker writes everything it got and then exits 1, so the scheduler's alert f
     would hide the next real drop.
   - Two workers writing to one database (the GitHub Action and a home server, side by side) share
     the baseline, so a source blocked from only one of them fails that worker's runs every time
-    (Workday, which throttles runner IPs, does this to the Action). Run one worker on a schedule
-    (see deploy option C for switching off the Action's).
+    (Workday, which throttles runner IPs, does this to the Action). Run only one worker on a
+    schedule.
 
 A scan that stopped on an error records why in `scans.error`. A scan that's killed (a timeout, a
 signal) has no reason recorded and is left with `finished_at` empty.
