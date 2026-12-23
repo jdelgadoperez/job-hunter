@@ -390,6 +390,37 @@ describe("scan command signal handling", () => {
     exitSpy.mockRestore();
   });
 
+  it("still exits 130 on SIGINT when closing the browser fails (#275)", async () => {
+    seedProfileForScan();
+    let releaseDiscovery: () => void = () => {};
+    h.discoverGate = new Promise((resolve) => {
+      releaseDiscovery = resolve;
+    });
+    const signals = fakeSignals();
+    const disposeSpy = vi
+      .spyOn(PlaywrightRenderer.prototype, "dispose")
+      .mockRejectedValue(new Error("browserType.launch: Timeout 30000ms exceeded."));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    const repo = openDb();
+
+    const scanPromise = runScanCommand(
+      repo,
+      () => {},
+      { retryFailed: false, all: false },
+      quietDiagnostics(),
+      signals,
+    );
+    signals.emit("SIGINT");
+    releaseDiscovery();
+    await scanPromise;
+
+    expect(exitSpy).toHaveBeenCalledWith(130);
+
+    repo.close();
+    disposeSpy.mockRestore();
+    exitSpy.mockRestore();
+  });
+
   it("removes the signal handler after a normal scan (no leak)", async () => {
     seedProfileForScan();
     h.postings = [posting("1")];

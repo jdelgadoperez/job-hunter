@@ -9,6 +9,7 @@ import { AirtableSource } from "@app/discovery/sources/airtable-source";
 import type { JobPosting, MatchResult, Scorer, SkillProfile } from "@app/domain/types";
 import { HeuristicScorer } from "@app/matching/heuristic-scorer";
 import type { Fetcher, FetchResponse } from "@app/net/fetcher";
+import { PlaywrightRenderer } from "@app/net/playwright-renderer";
 import { FakeResumeAiClient } from "@app/profile/resume-ai";
 import { Repository } from "@app/storage/repository";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +24,9 @@ import {
   trackList,
   trackRemove,
 } from "./commands";
+
+const { launch } = vi.hoisted(() => ({ launch: vi.fn() }));
+vi.mock("playwright", () => ({ chromium: { launch } }));
 
 function newRepo(): Repository {
   return new Repository(":memory:");
@@ -434,6 +438,58 @@ describe("runScan + listMatches", () => {
     });
     // Nothing got persisted for the failed posting, since saveMatchResult never ran.
     expect(repo.listScoredPostings(0)).toHaveLength(0);
+    repo.close();
+  });
+
+  it("finishes with a warning when Chromium times out launching (#275)", async () => {
+    launch.mockRejectedValue(new Error("browserType.launch: Timeout 30000ms exceeded."));
+    const repo = newRepo();
+    // An IP literal, so the renderer's SSRF guard needs no DNS lookup.
+    const careersUrl = "http://93.184.215.14/careers";
+    const board = JSON.stringify({
+      jobs: [
+        {
+          title: "TypeScript Engineer",
+          absolute_url: "https://boards.greenhouse.io/acme/jobs/1",
+          content: "TypeScript",
+          location: { name: "Remote" },
+        },
+      ],
+    });
+
+    const { warnings } = await runScan(
+      {
+        repo,
+        profile,
+        scorer: new HeuristicScorer(["typescript"]),
+        discoverDeps: {
+          fetcher: new RouteFetcher({
+            "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true": board,
+          }),
+          renderer: new PlaywrightRenderer(),
+          sharedViewReader: new FakeSharedViewReader(
+            airtableData([
+              { name: "NeedsBrowser", url: careersUrl },
+              { name: "Acme", url: "https://boards.greenhouse.io/acme" },
+            ]),
+          ),
+          shareUrl: "https://airtable.com/appX/shrX/tblX",
+          delayMs: 0,
+          settings: { getSetting: () => undefined },
+          sources: [new AirtableSource()],
+        },
+      },
+      () => {},
+    );
+
+    expect(repo.listScoredPostings(0).map((p) => p.posting.company)).toEqual(["acme"]);
+    expect(warnings).toEqual([
+      {
+        source: "NeedsBrowser",
+        message: expect.stringContaining("browserType.launch: Timeout 30000ms exceeded."),
+        careersUrl,
+      },
+    ]);
     repo.close();
   });
 

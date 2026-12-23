@@ -123,7 +123,8 @@ export async function runScanCommand(
   // (128 + SIGINT). This is the one place `process.exit` is justified: the in-flight scan `await`
   // would otherwise hang the process instead of terminating on the signal.
   const disposeShutdown = onShutdown(async () => {
-    await renderer.dispose();
+    // Nothing awaits this handler, so a failed close must not reject or skip the exit.
+    await renderer.dispose().catch(() => {});
     process.exit(130);
   }, signals);
 
