@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.17.2](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.17.1...job-hunter-v0.17.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** patch vulnerable vite, mammoth and semver ([#296](https://github.com/jdelgadoperez/job-hunter/issues/296)) ([105cb81](https://github.com/jdelgadoperez/job-hunter/commit/105cb81efccae3f96fbd7ce29cfc3d885ff0997b))
+* **install:** make fresh installs work on npm 12 ([#294](https://github.com/jdelgadoperez/job-hunter/issues/294)) ([47c6afd](https://github.com/jdelgadoperez/job-hunter/commit/47c6afdb9059a884d6b7344e105d3c8dc66b78fd))
+* **rippling:** read boards from Rippling's public API host ([#298](https://github.com/jdelgadoperez/job-hunter/issues/298)) ([197919f](https://github.com/jdelgadoperez/job-hunter/commit/197919f327bb460d8ca612dcf6f3fc8b986e4ce0))
+* **scan:** survive a Chromium launch timeout ([#295](https://github.com/jdelgadoperez/job-hunter/issues/295)) ([fce1849](https://github.com/jdelgadoperez/job-hunter/commit/fce184981cab8f08b7ec87e21d5a3f23292f218c)), refs [#275](https://github.com/jdelgadoperez/job-hunter/issues/275)
+
+
+### Dependencies
+
+* **deps-dev:** bump @testing-library/user-event from 14.6.1 to 14.6.15 ([#291](https://github.com/jdelgadoperez/job-hunter/issues/291)) ([2349dbf](https://github.com/jdelgadoperez/job-hunter/commit/2349dbfafca62cb36466a113c89857930e8a2340))
+* **deps:** bump @anthropic-ai/sdk from 0.112.3 to 1.23.0 ([#289](https://github.com/jdelgadoperez/job-hunter/issues/289)) ([dd6a9b1](https://github.com/jdelgadoperez/job-hunter/commit/dd6a9b184ee2a5e0c9a325b8e1e0d908e4d118f7))
+* **deps:** bump googleapis/release-please-action ([#290](https://github.com/jdelgadoperez/job-hunter/issues/290)) ([a20e28e](https://github.com/jdelgadoperez/job-hunter/commit/a20e28e99697793556c62513cd0336a7aa923345))
+
 ## [0.17.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.17.0...job-hunter-v0.17.1) (2026-12-19)
 
 
