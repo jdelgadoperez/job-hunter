@@ -87,7 +87,8 @@ export const WorkdayJobDetail = z
   .passthrough();
 export type WorkdayJobDetail = z.infer<typeof WorkdayJobDetail>;
 
-// Rippling list — GET https://ats.rippling.com/api/v2/board/{slug}/jobs?page=&pageSize=
+// Rippling list — GET https://api.rippling.com/platform/api/ats/v2/board/{slug}/jobs?page=&pageSize=
+// With `groupJobsByLocation=true` each job is one item listing all its places.
 // Like Workday, the list omits the description; `totalPages` drives pagination and each item
 // carries its own human-facing `url` and one-or-more `locations`.
 const RipplingJob = z
@@ -109,7 +110,7 @@ export const RipplingFeed = z
   .passthrough();
 export type RipplingFeed = z.infer<typeof RipplingFeed>;
 
-// Rippling job detail — GET https://ats.rippling.com/api/v2/board/{slug}/jobs/{id}
+// Rippling job detail — GET https://api.rippling.com/platform/api/ats/v1/board/{slug}/jobs/{id}
 // The full (HTML) description lives under `description.role`.
 export const RipplingJobDetail = z
   .object({

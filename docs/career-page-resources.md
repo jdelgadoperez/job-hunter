@@ -71,6 +71,7 @@ slug) but no directory listing it.
 | Greenhouse | `https://boards-api.greenhouse.io/v1/boards/{token}/jobs` | yes |
 | Lever | `https://api.lever.co/v0/postings/{company}?mode=json` | yes |
 | Ashby | `https://api.ashbyhq.com/posting-api/job-board/{token}` | yes |
+| Rippling | `https://api.rippling.com/platform/api/ats/v2/board/{slug}/jobs?groupJobsByLocation=true` (descriptions: `/v1/board/{slug}/jobs/{id}`; `ats.rippling.com/api` is behind a bot challenge) | yes |
 | SmartRecruiters | `https://api.smartrecruiters.com/v1/companies/{company}/postings` | yes |
 | Recruitee | `https://{company}.recruitee.com/api/offers/` | yes |
 | BambooHR | `https://{company}.bamboohr.com/careers/list` | yes |
