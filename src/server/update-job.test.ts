@@ -108,6 +108,15 @@ describe("classifyUpdateFailure", () => {
     );
   });
 
+  it("explains a missing SQLite binary, even after npm's own network warnings", () => {
+    expect(
+      classifyUpdateFailure("install", [
+        "npm warn network retrying",
+        "better-sqlite3 can't open a database: Could not locate the bindings file. Tried:",
+      ]),
+    ).toContain("npm rebuild better-sqlite3");
+  });
+
   it("names setup and generic failures", () => {
     expect(classifyUpdateFailure("setup", ["boom"])).toContain("Setup failed");
     expect(classifyUpdateFailure("pull", ["boom"])).toContain("Downloading the new code failed");

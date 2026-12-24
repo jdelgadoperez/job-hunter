@@ -198,6 +198,10 @@ overview.
 - **A scan stalls on "Reading the company directory…"** — the browser likely isn't launching.
   Re-run `npx playwright install chromium chromium-headless-shell` (and `npx playwright install-deps chromium` on Linux).
   Watch the `job-hunter serve` terminal for `[scan] …` lines to see exactly where it's stuck.
+- **A company's warning says `browserType.launch: Timeout … exceeded`** — Chromium was too slow to
+  start, usually because the computer was waking up or busy. The scan carries on and tries the
+  browser again for the next company. If every such company shows it, re-run the install commands
+  above.
 - **"No profile yet"** — run `npm run cli -- profile <resume>` (or re-run `npm run setup`).
 - **Where your data lives** — a single SQLite file: `~/.job-hunter/jobhunter.db` (macOS/Linux) or
   `%APPDATA%\job-hunter\jobhunter.db` (Windows). Override with `JOB_HUNTER_HOME`.
@@ -213,6 +217,11 @@ overview.
   build tools — and then just the standalone
   [VS Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022)
   with the "Desktop development with C++" workload, not the full Visual Studio.
+- **"better-sqlite3 can't open a database: Could not locate the bindings file"** — npm finished
+  without the native SQLite binary, for example because npm 12 skipped its install script. Run
+  `npm rebuild better-sqlite3`, then the installer or updater again. Running `npm install` again
+  doesn't fix it, because npm sees the package as already installed. The same command fixes a
+  "compiled against a different Node.js version" error after you upgrade Node.
 - **The CLI crashed with an error** — it prints a link to file a bug report. You can also open one
   directly at [github.com/jdelgadoperez/job-hunter/issues/new](https://github.com/jdelgadoperez/job-hunter/issues/new);
   the bug-report template asks for `job-hunter --version`, your OS, and your Node version.
