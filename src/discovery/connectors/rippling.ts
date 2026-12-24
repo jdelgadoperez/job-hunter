@@ -6,9 +6,13 @@ import { fetchFeed } from "./fetch-feed";
 import { RipplingFeed, RipplingJobDetail } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
-const API_BASE = "https://ats.rippling.com/api/v2/board";
-const PAGE_SIZE = 50;
-const MAX_PAGES = 10; // bound a single company to ~500 roles
+// Rippling's public API host. The careers site's own copy of this API (ats.rippling.com/api) has sat
+// behind a Cloudflare challenge (403) since 2026-12-18 (#288). The list is v2, a job is v1.
+const API_BASE = "https://api.rippling.com/platform/api/ats";
+// The most the API allows. Its order isn't stable across pages: a 240-job board read 50 at a time
+// repeated 6 jobs and never listed 6 others, while one page listed them all.
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 2; // bound a single company to ~2000 roles
 const DETAIL_CONCURRENCY = 6; // per-company cap on the follow-up description fetches
 
 type RipplingJobRef = {
@@ -41,10 +45,10 @@ function resolveRipplingRemote(
 
 /**
  * Connector for Rippling-hosted boards (`ats.rippling.com/{slug}`). Rippling exposes a public JSON
- * jobs API (no auth) that the careers SPA itself calls, so these resolve fast like the other ATS
- * connectors instead of falling to the browser. The list endpoint omits the description, so each
- * posting's detail page is fetched (bounded concurrency) for the full text; a posting whose detail
- * can't be read falls back to title + location.
+ * jobs API (no auth), so these resolve fast like the other ATS connectors instead of falling to the
+ * browser. The list endpoint omits the description, so each posting's detail page is fetched
+ * (bounded concurrency) for the full text; a posting whose detail can't be read falls back to
+ * title + location.
  *
  * `boardToken` here is the board slug (the first careers-URL path segment), which is also stamped as
  * each posting's `company` so liveness re-checks can re-derive the feed (see `connectorBySource`).
@@ -94,7 +98,9 @@ export class RipplingConnector implements AtsConnector {
     let totalPages: number | undefined;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
-      const url = `${API_BASE}/${slug}/jobs?page=${page}&pageSize=${PAGE_SIZE}`;
+      // Ungrouped, a job open in several places is listed once per place under the same id, which
+      // would read as jobs repeating across pages.
+      const url = `${API_BASE}/v2/board/${slug}/jobs?page=${page}&pageSize=${PAGE_SIZE}&groupJobsByLocation=true`;
       const result = await fetchFeed(fetcher, url, RipplingFeed);
       if (!result.ok) {
         // A first-page failure is a real warning. A later page failing truncates the list, which is
@@ -149,7 +155,7 @@ export class RipplingConnector implements AtsConnector {
     fetcher: Fetcher,
   ): Promise<string> {
     const fallback = job.location ? `${job.title} — ${job.location}` : job.title;
-    const detailUrl = `${API_BASE}/${slug}/jobs/${job.id}`;
+    const detailUrl = `${API_BASE}/v1/board/${slug}/jobs/${job.id}`;
     const result = await fetchFeed(fetcher, detailUrl, RipplingJobDetail);
     if (!result.ok) return fallback;
     const description = result.data.description.role?.trim();
