@@ -60,9 +60,9 @@ rather than lowering the floor.
 A separate **Install** workflow runs the installer [INSTALL.md](INSTALL.md) documents on clean
 Windows (x64, ARM64), macOS (Apple Silicon, Intel) and Linux runners, then uses the app: the
 `job-hunter` command, the background service, the API and the dashboard. Run it by hand with "live
-scan" ticked to add one full scan. The macOS runs are skipped unless your PR touches install files,
-because GitHub often has no free Mac runner. If one shows as cancelled without running a step, that's
-why: it isn't your change, and it doesn't block merging.
+scan" ticked to add one full scan. It runs once a day on main and on PRs that touch install files or
+dependencies, so most PRs don't get it, and it never blocks merging. GitHub often has no free Mac
+runner: if a macOS run shows as cancelled without running a step, that's why, not your change.
 
 ## Conventions
 
