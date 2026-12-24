@@ -49,8 +49,8 @@ them "not required" on other PRs and carries them across pushes that leave the P
 (see `.claude/rules/review-gate.md`).
 `.github/workflows/install.yml` runs the documented installer on Windows (x64, ARM64), macOS (Apple
 Silicon, Intel) and Linux runners (Linux also with npm 12) and uses the app (command, background
-service, API, dashboard in Chromium); it isn't part of `check`. Its macOS legs run daily on main, on
-PRs that touch install files, and by hand, because GitHub cancels jobs when it has no free Mac.
+service, API, dashboard in Chromium); it isn't part of `check`. It runs daily on main, on PRs that
+touch install files (its `paths` list), and by hand, but not on other PRs, release PRs or merges.
 Match `.nvmrc` (Node 24; 22+ required).
 
 ### Opt-in, network/browser-bound smoke scripts (excluded from CI and coverage)

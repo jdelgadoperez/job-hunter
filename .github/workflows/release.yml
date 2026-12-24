@@ -22,7 +22,7 @@ jobs:
       # Reads Conventional Commits since the last release, opens/updates a "Release PR" that bumps
       # package.json + updates CHANGELOG.md, and — when that PR is merged — tags and cuts the GitHub
       # Release. No version numbers are chosen by hand; feat -> minor, fix -> patch.
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           # A fine-grained PAT (contents + pull-requests: write) rather than the default
           # GITHUB_TOKEN, which GitHub forbids from opening PRs. A PAT also lets the resulting
