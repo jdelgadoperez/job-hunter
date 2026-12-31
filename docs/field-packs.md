@@ -74,7 +74,9 @@ it alone. Each pack can list employers that hire for that field in
 To add an employer, add it to its pack's list (kept sorted by company) with a careers URL on a
 supported ATS (Greenhouse, Lever, Ashby, Breezy, Rippling, SmartRecruiters, Workable, Recruitee,
 BambooHR, Workday, UKG, or a Phenom site listed in `connectors/data/phenom-sites.json`). Tests reject URLs that would fall back to the browser connector, unknown
-pack ids and duplicates. Check the board actually lists roles before adding it. Employers should be
+pack ids and duplicates. Check the board actually lists roles before adding it. If a listed board
+later answers with 0 postings, the scan warns about it by name, since the employer has probably
+moved to another board. Employers should be
 national or multi-site employers that hire for the field broadly, not single local clinics or ones
 picked for any one person (the hosted scanner crawls every list for every user). Users add local
 employers as tracked companies.

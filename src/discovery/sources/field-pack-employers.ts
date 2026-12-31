@@ -45,7 +45,12 @@ export class FieldPackEmployersSource implements LeadSource {
       if (this.scope === "active" && !isPackActive(packId, modes)) continue;
       const label = fieldPack(packId).label;
       for (const entry of entries) {
-        leads.push({ company: entry.company, careersUrl: entry.careersUrl, categories: [label] });
+        leads.push({
+          company: entry.company,
+          careersUrl: entry.careersUrl,
+          categories: [label],
+          expectsPostings: true,
+        });
       }
     }
     return { leads, warnings: [] };

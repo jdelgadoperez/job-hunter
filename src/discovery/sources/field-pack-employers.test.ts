@@ -32,11 +32,13 @@ describe("FieldPackEmployersSource", () => {
     company: "Vet Co",
     careersUrl: "https://job-boards.greenhouse.io/vetco",
     categories: ["Veterinary medicine"],
+    expectsPostings: true,
   };
   const clinic = {
     company: "Clinic Co",
     careersUrl: "https://jobs.lever.co/clinicco",
     categories: ["Healthcare"],
+    expectsPostings: true,
   };
 
   it("local scans get active packs only: core packs on auto, opt-in packs once included", async () => {

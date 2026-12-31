@@ -4,7 +4,7 @@ import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import { makeCompanyId } from "./company-id";
 import type { PageRenderer } from "./connectors/browser";
-import { discover, laneKey, noPostingsNote } from "./discover";
+import { discover, emptyBoardNote, laneKey, noPostingsNote } from "./discover";
 import { FakeSharedViewReader } from "./sources/airtable";
 import { AirtableSource } from "./sources/airtable-source";
 import type { LeadSource } from "./sources/types";
@@ -1486,6 +1486,61 @@ describe("discover — complete reads and failed sources", () => {
       ].sort(),
     );
     expect(result.failedLeadSources).toEqual([]);
+  });
+
+  it("warns when a curated employer's board answers with no jobs, whichever source listed it first", async () => {
+    const url = (token: string) => `https://boards.greenhouse.io/${token}`;
+    const curated: LeadSource = {
+      name: "curated",
+      fetch: async () => ({
+        leads: ["hiring", "moved", "shared"].map((token) => ({
+          company: token,
+          careersUrl: url(token),
+          categories: [],
+          expectsPostings: true,
+        })),
+        warnings: [],
+      }),
+    };
+    const empty = JSON.stringify({ jobs: [] });
+    const result = await discover({
+      ...deps(
+        [
+          { name: "Plain", url: url("plain") },
+          { name: "Shared", url: url("shared") },
+        ],
+        {
+          [gh("hiring")]: greenhouseFeed("hiring"),
+          [gh("moved")]: empty,
+          [gh("plain")]: empty,
+          [gh("shared")]: empty,
+        },
+      ),
+      sources: [new AirtableSource(), curated],
+    });
+    // No careersUrl on the warnings: the reads succeeded, so they aren't company failures.
+    expect(result.warnings).toEqual([
+      { source: "Shared", message: emptyBoardNote(url("shared")) },
+      { source: "moved", message: emptyBoardNote(url("moved")) },
+    ]);
+  });
+
+  it("doesn't call a cut-short Phenom read an empty board", async () => {
+    const base = "https://careers.chewy.com/us/en/";
+    const ddo = { eagerLoadRefineSearch: { totalHits: 30, data: { jobs: [] } } };
+    const html = `<script>var phApp = phApp || ${JSON.stringify({ baseUrl: base })}; phApp.ddo = ${JSON.stringify(ddo)}; phApp.x = {};</script>`;
+    const curated: LeadSource = {
+      name: "curated",
+      fetch: async () => ({
+        leads: [{ company: "Chewy", careersUrl: base, categories: [], expectsPostings: true }],
+        warnings: [],
+      }),
+    };
+    const { warnings } = await discover({
+      ...deps([], { [`${base}search-results?from=0&s=1`]: html }),
+      sources: [curated],
+    });
+    expect(warnings).toEqual([{ source: "Chewy", message: "listed 0 of 30 jobs" }]);
   });
 
   it("doesn't count a rendered careers page that found nothing as a complete read", async () => {
