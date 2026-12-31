@@ -77,6 +77,7 @@ function fakeStore(
       newCompanies: [],
       removedCompanies: [],
     }),
+    getPostingDescriptions: () => new Map(),
     savePosting: (posting) => {
       saved.push(posting);
     },
@@ -433,6 +434,49 @@ describe("runSourcing", () => {
     ]);
   });
 
+  // The board lists the job, but its page 404s; the shared feed has its full text.
+  it.each([
+    ["nothing", undefined, "The full text, from the feed"],
+    ["only the title and location", "Engineer — Berlin", "The full text, from the feed"],
+    ["an empty description", "", "The full text, from the feed"],
+    ["real text", "Stored text", "Stored text"],
+  ])(
+    "hybrid remote mode, local description unread: with %s stored, saves the best text",
+    async (_label, storedText, expected) => {
+      const url = "https://acme.breezy.hr/p/abc123-engineer";
+      const feedPosting: JobPosting = {
+        id: makePostingId({ source: "breezy", title: "Engineer", url }),
+        company: "acme",
+        title: "Engineer",
+        url,
+        source: "breezy",
+        description: "The full text, from the feed",
+        fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      };
+      const { store, saved } = fakeStore();
+      if (storedText !== undefined)
+        store.getPostingDescriptions = () => new Map([[feedPosting.id, storedText]]);
+      await runSourcing({
+        repo: store,
+        feed: new FakePostingFeed({ postings: [feedPosting], warnings: [] }),
+        discoverDeps: {
+          fetcher: new RouteFetcher({
+            "https://acme.breezy.hr/json": JSON.stringify([
+              { id: "abc123", name: "Engineer", url, location: { name: "Berlin" } },
+            ]),
+          }),
+          renderer: new NullRenderer(),
+          sharedViewReader: new FakeSharedViewReader({}),
+          shareUrl: "",
+          settings: { getSetting: () => undefined },
+          trackedCompanies: [{ careersUrl: "https://acme.breezy.hr", name: "Acme" }],
+          delayMs: 0,
+        },
+      });
+      expect(saved.map((p) => p.description)).toEqual([expected]);
+    },
+  );
+
   it("persists postings in one batch call when the store supports savePostings", async () => {
     const greenhouse = JSON.stringify({
       jobs: [
@@ -604,6 +648,79 @@ describe("runSourcing — expiry", () => {
     });
     expect(expired).toEqual(["closed"]);
     expect(outcome.expired).toBe(1);
+  });
+
+  it.each([
+    { tracked: false, title: "leaves alone a company it skipped" },
+    { tracked: true, title: "re-checks a recently crawled company the user tracks" },
+  ])("on an incremental scan, $title", async ({ tracked }) => {
+    const url = "https://clinic.example/careers";
+    const companyId = makeCompanyId(url);
+    const { store, expired } = fakeStore({
+      notSeen: ["sitemap", "browser"].map((source) =>
+        stored(source, { source, url: `${url}/${source}`, companyId }),
+      ),
+    });
+    store.listFreshCompanyUrls = () => [url];
+    const calls: string[] = [];
+    await runSourcing({
+      repo: store,
+      scope: "incremental",
+      discoverDeps: {
+        ...discoverDeps({}, [{ name: "Clinic", url }]),
+        ...(tracked ? { trackedCompanies: [{ careersUrl: url, name: "Clinic" }] } : {}),
+        pacing: { sleep: async () => {} },
+        // Every page is gone, so a re-check expires its posting.
+        fetcher: {
+          fetch: async (requested) => {
+            calls.push(requested);
+            return { statusCode: 404, finalUrl: requested, bodyText: "" };
+          },
+        },
+      },
+    });
+    expect(calls.length > 0).toBe(tracked);
+    expect(expired.sort()).toEqual(tracked ? ["browser", "sitemap"] : []);
+  });
+
+  it("leaves a company alone when its careers site says not to read it", async () => {
+    const CLINIC = { name: "Clinic", url: "https://clinic.example/careers" };
+    const ROBOTS = "https://clinic.example/robots.txt";
+    const notSeen = ["sitemap", "browser"].map((source) =>
+      stored(source, {
+        source,
+        url: `${CLINIC.url}/${source}`,
+        companyId: makeCompanyId(CLINIC.url),
+      }),
+    );
+    for (const [robots, careersStatus, expectedCalls] of [
+      ["User-agent: *\nDisallow: /", 200, [ROBOTS]],
+      ["", 429, [ROBOTS, CLINIC.url]],
+    ] as const) {
+      const { store, expired } = fakeStore({ notSeen });
+      const calls: string[] = [];
+      const outcome = await runSourcing({
+        repo: store,
+        discoverDeps: {
+          ...discoverDeps({}, [CLINIC]),
+          pacing: { sleep: async () => {} },
+          // Every job page would answer 404, so any re-check would expire its posting.
+          fetcher: {
+            fetch: async (url) => {
+              calls.push(url);
+              if (url === ROBOTS) return { statusCode: 200, finalUrl: url, bodyText: robots };
+              const statusCode = url === CLINIC.url ? careersStatus : 404;
+              return { statusCode, finalUrl: url, bodyText: "" };
+            },
+          },
+        },
+      });
+      // The re-checks share the crawl's answer: no second robots.txt, no job page.
+      expect(calls).toEqual(expectedCalls);
+      expect(expired).toEqual([]);
+      expect(outcome.companies.map((c) => c.company)).toEqual(["Clinic"]);
+      expect(outcome.warnings.map((w) => w.source)).toEqual(["Clinic"]);
+    }
   });
 
   it("expires off a full read whichever ATS the posting came from, re-checkable or not", async () => {

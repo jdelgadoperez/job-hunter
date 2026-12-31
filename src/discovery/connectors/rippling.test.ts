@@ -63,6 +63,8 @@ describe("RipplingConnector", () => {
     expect(first?.fetchedAt).toBeInstanceOf(Date);
     // The second job's detail 404s, so it falls back to a title + location description.
     expect(second?.description).toBe(`${secondItem.name} — Remote (United States)`);
+    expect(second?.descriptionUnread).toBe(true);
+    expect(first).not.toHaveProperty("descriptionUnread");
   });
 
   it("pages through multiple list pages and handles a job with no locations", async () => {

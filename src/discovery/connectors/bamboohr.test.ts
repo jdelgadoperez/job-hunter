@@ -63,6 +63,8 @@ describe("BambooHrConnector", () => {
     const second = result.postings.find((p) => p.title === secondJob.jobOpeningName);
     expect(second?.url).toBe(`https://${SLUG}.bamboohr.com/careers/${secondJob.id}`);
     expect(second?.description).toContain(secondJob.jobOpeningName);
+    expect(second?.descriptionUnread).toBe(true);
+    expect(first).not.toHaveProperty("descriptionUnread");
   });
 
   it("omits the location for a job with no atsLocation", async () => {

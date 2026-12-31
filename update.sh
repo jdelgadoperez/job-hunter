@@ -18,10 +18,13 @@ if ! command -v git >/dev/null 2>&1; then
 fi
 
 echo "Pulling the latest version…"
+# An earlier npm install may have rewritten package-lock.json, which would block the pull.
+node scripts/restore-lockfile.mjs || true
 git pull --ff-only
 
 echo "Refreshing dependencies…"
-npm install
+# --no-save: some npm versions would otherwise rewrite package-lock.json and block the next update.
+npm install --no-save
 
 # npm can finish without the native SQLite binary, and then nothing can open the database.
 if ! node scripts/check-sqlite.mjs; then

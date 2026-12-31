@@ -30,11 +30,13 @@ on:
       - bin/**
       - scripts/setup.ts
       - scripts/check-sqlite.mjs
+      - scripts/restore-lockfile.mjs
       - scripts/service/**
       - src/cli/service.ts
       - src/runtime/**
       - .github/workflows/install.yml
       - .github/scripts/dashboard-check.mjs
+      - .github/scripts/update-check.mjs
   schedule:
     - cron: "23 9 * * *"
   workflow_dispatch:
@@ -173,6 +175,12 @@ jobs:
           if (-not $after -or $after -eq $before) { throw "The dashboard wasn't replaced (before: $before, after: $after)" }
           Invoke-RestMethod "http://localhost:48373/api/health" | Out-Null
           Write-Host "Restarted: process $before replaced by $after"
+
+      # With the dashboard running, like its "Update now" button.
+      - name: Update across a lockfile change
+        run: |
+          node .github/scripts/update-check.mjs
+          if ($LASTEXITCODE -ne 0) { throw "The update check failed" }
 
       - name: Run one live scan
         if: inputs.live-scan
@@ -339,6 +347,10 @@ jobs:
             { echo "::error::The dashboard wasn't replaced (before: $before, after: $after)"; exit 1; }
           curl -fsS "$DASHBOARD/api/health" > /dev/null
           echo "Restarted: process $before replaced by $after"
+
+      # With the dashboard running, like its "Update now" button.
+      - name: Update across a lockfile change
+        run: node .github/scripts/update-check.mjs
 
       - name: Run one live scan
         if: inputs.live-scan

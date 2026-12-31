@@ -1366,6 +1366,25 @@ describe("listFreshCompanyUrls", () => {
   });
 });
 
+describe("getPostingDescriptions", () => {
+  it("returns the stored description of each known posting", () => {
+    const repo = newRepo();
+    repo.savePosting({
+      id: "p1",
+      company: "acme",
+      title: "Engineer",
+      url: "https://example.test/1",
+      source: "rippling",
+      description: "stored text",
+      fetchedAt: new Date(),
+    });
+    expect(repo.getPostingDescriptions(["p1", "missing"])).toEqual(
+      new Map([["p1", "stored text"]]),
+    );
+    expect(repo.getPostingDescriptions([])).toEqual(new Map());
+  });
+});
+
 describe("description cache", () => {
   const DAY = 86_400_000;
 

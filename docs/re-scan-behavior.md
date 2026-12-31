@@ -29,6 +29,11 @@ re-scanning never re-charges your API budget.
   full this run and no longer lists it, or when a liveness re-check confirms it's gone. A company
   leaving the directory, a board that fails to load, or a missed scan never expires anything by
   itself.
+- **On Rippling, SmartRecruiters, BambooHR and Breezy, a failed read keeps the stored description.**
+  These boards need one request per job for its description. When that request fails, or its answer
+  has no text, the posting keeps the description stored earlier (a new posting gets its title and
+  location until a later scan can read it), and the scan warns once per company with how many jobs
+  had no readable description.
 - A posting that **reappears after being expired is revived** automatically.
 
 ## The scan pipeline
@@ -191,7 +196,10 @@ evidence:
     **inconclusive**.
   - **Other postings** (browser-scraped, job-board and pack feeds): an HTTP GET to the posting URL.
     A `404`/`410`, or a body matching a known "this job has closed" marker, means **expired**. A
-    healthy `2xx` means **still live**. Anything else is **inconclusive**.
+    healthy `2xx` means **still live**. Anything else is **inconclusive**. Postings read through a
+    company's sitemap are re-checked politely (robots.txt, spacing, stopping at a block; see
+    [sitemap-jobs.md](sitemap-jobs.md#liveness)), and one we're told not to read is inconclusive. So is a
+    rendered careers page's posting on a site that refused this scan.
 
 Inconclusive postings stay open. A company crawled this run whose board read failed or was cut short
 has its postings left alone when the board itself is what a re-check would read (Greenhouse, Lever,

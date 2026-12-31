@@ -51,6 +51,9 @@ jobs:
       - name: Review-gate status script
         run: bash .github/scripts/review-gate-status.test.sh
 
+      - name: macOS service start script
+        run: bash .github/scripts/service-start.test.sh
+
       # Windows PowerShell 5.1 (what INSTALL.md runs) reads a .ps1 without a BOM as ANSI, so a UTF-8
       # character such as an em dash decodes into a curly quote that ends a string and breaks parsing.
       - name: PowerShell scripts are ASCII-only
