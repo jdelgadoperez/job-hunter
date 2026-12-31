@@ -44,7 +44,7 @@ describe("normalizeUserSearchBoard", () => {
   });
 
   it("refuses a filter that sits after the #, but keeps such an address without it", () => {
-    for (const hash of ["#/search?q=nurse", "#q=nurse"]) {
+    for (const hash of ["#/search?q=nurse", "#q=nurse", "#!q=nurse"]) {
       const board = { name: "X", url: url + hash };
       expect(() => normalizeUserSearchBoard({ ...board, keyword: "q" }), hash).toThrow(
         "after the #",
@@ -66,6 +66,9 @@ describe("normalizeUserSearchBoard", () => {
     const bad = (extra: object) => () => normalizeUserSearchBoard({ name: "X", url, ...extra });
     expect(bad({ name: "  " })).toThrow("needs a name");
     expect(bad({ keyword: "q=nurse" })).toThrow("just its name");
+    for (const keyword of ["job title", "job+title", "job%20title", "a%26b", "a%2525b", "a%2Bb"]) {
+      expect(bad({ keyword }), keyword).toThrow("just its name");
+    }
     expect(bad({ remote: "remote" })).toThrow("a parameter and a value");
     expect(bad({ remote: "t=1&t=2" })).toThrow("same parameter twice");
     expect(bad({ keyword: "q", location: "q" })).toThrow("can't hold both");
@@ -99,6 +102,16 @@ describe("the user's search boards", () => {
       url: `${url}?sort=date&q=nurse&l=United+States`,
       applied: ["keyword", "location"],
     });
+  });
+
+  it("read back exactly as they were saved", () => {
+    const s = store();
+    const added = [
+      { keyword: "search%5Bq%5D", location: "loc[name]", remote: "type%5B%5D=a+b%26c&r=1%2B1" },
+      { keyword: "q" },
+      {},
+    ].map((filters, i) => addUserSearchBoard(s, { name: `Board ${i}`, url, ...filters }));
+    expect(listUserSearchBoards(s)).toEqual(added);
   });
 
   it("get distinct readable ids, and can't share a name", () => {

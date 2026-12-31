@@ -28,15 +28,20 @@ export type UserSearchBoardInput = {
 
 export type UserSearchBoard = UserSearchBoardInput & { id: string };
 
-/** A single parameter's name, trimmed; undefined when blank. Throws when it isn't just a name. */
+/**
+ * A single parameter's name, trimmed; undefined when blank. Throws when it isn't just a name.
+ * Names copied from an address bar can be percent-encoded ("search%5Bq%5D"), so they're decoded.
+ * Stored names pass through here again on every read, so a decoded name may not hold anything that
+ * would decode or split a second time ("%", "+", a space, "&"…).
+ */
 function paramName(value: string | undefined, label: string): string | undefined {
-  const name = value?.trim();
-  if (!name) return undefined;
-  if (/[\s=&?#]/.test(name)) {
-    throw new Error(`the ${label} parameter should be just its name, like "q" (got "${name}")`);
+  const raw = value?.trim();
+  if (!raw) return undefined;
+  const name = /[=&?#]/.test(raw) ? undefined : [...new URLSearchParams(raw).keys()][0];
+  if (!name || /[\s=&?#%+]/.test(name)) {
+    throw new Error(`the ${label} parameter should be just its name, like "q" (got "${raw}")`);
   }
-  // Copied from an address bar, a name can be percent-encoded ("search%5Bq%5D").
-  return [...new URLSearchParams(name).keys()][0];
+  return name;
 }
 
 /** The remote filter's parameters. Throws unless each has a name and a value. */
@@ -56,7 +61,8 @@ function remoteParams(value: string | undefined): Record<string, string> | undef
 /**
  * A board as stored. Accepts http(s) URLs only and checks the text alone: nothing is requested.
  * Values the pasted URL already has for a mapped parameter are dropped, so a leftover search
- * ("q=nurse") can't stay in the link once the user clears or changes that filter.
+ * ("q=nurse") can't stay in the link once the user clears or changes that filter. A mapped
+ * parameter that sits after the "#" is refused.
  */
 export function normalizeUserSearchBoard(input: UserSearchBoardInput): UserSearchBoardInput {
   const name = input.name.trim();
@@ -77,7 +83,7 @@ export function normalizeUserSearchBoard(input: UserSearchBoardInput): UserSearc
     throw new Error(`"${keyword}" can't hold both the keyword and another filter`);
   }
   // Some sites keep their search after the "#", which a query parameter wouldn't change.
-  const hashParams = new URLSearchParams(url.hash.replace(/^#[^?]*\?|^#/, ""));
+  const hashParams = new URLSearchParams(url.hash.replace(/^#[^?]*\?|^#!?/, ""));
   for (const param of [keyword, location, ...Object.keys(remote ?? {})]) {
     if (!param) continue;
     if (hashParams.has(param)) {
