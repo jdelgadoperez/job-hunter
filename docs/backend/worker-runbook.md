@@ -87,7 +87,7 @@ schedule it alongside another worker (see
 
 Until `DATABASE_URL` is set a run exits 1 with a clear message (it does nothing
 destructive). Trigger a first run by hand from the Actions tab (`Run workflow`) once the secret is in
-place; validate the store first with `npm run smoke:postgres` (see below). No always-on infra.
+place; validate the store first with `npm run smoke:postgres` on a throwaway database (see below). No always-on infra.
 
 ### B. Container on Fly.io / Railway with a cron
 
@@ -128,8 +128,10 @@ source-yield baseline, and the Action's Workday counts come in far under the oth
   standard-runner minutes are free.
 - **Idempotent:** each run upserts postings and reconciles liveness/expiry incrementally, so overlap
   or a missed run is harmless.
-- **Validate first:** `npm run smoke:postgres` (with `DATABASE_URL`) confirms the store works against
-  the database before scheduling the full crawl.
+- **Validate first:** `npm run smoke:postgres` confirms the store works before scheduling the full
+  crawl. Point `DATABASE_URL` at a throwaway database with the migrations applied, not the hosted
+  one: it writes probe postings, and re-keys and prunes the whole table. Run it after a major
+  `postgres` driver bump too, since the unit tests never execute the SQL.
 - **Run summary:** a final workflow step writes a one-line verdict (the `[scanner] done:` line) plus a
   collapsible warning list to the run's GitHub summary page, so you don't have to expand the raw logs.
 
