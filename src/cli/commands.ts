@@ -1,5 +1,6 @@
 import { makeCompanyId } from "@app/discovery/company-id";
 import { boardSources, connectorBySource } from "@app/discovery/connectors/registry";
+import { SITEMAP_SOURCE } from "@app/discovery/connectors/sitemap-jobs";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
 import {
   addBoardFeed,
@@ -756,6 +757,11 @@ async function expireClosedPostings(
       Object.hasOwn(connectorBySource, posting.source) &&
       crawled.has(companyId);
     if (fromBoard && companyId !== undefined && (crawledBoard || fresh.has(companyId))) continue;
+    // So are the job pages of a careers site it skipped: their re-checks are spaced requests, which
+    // would cost the scan (and the site) what skipping the company saved.
+    if (posting.source === SITEMAP_SOURCE && companyId !== undefined && fresh.has(companyId)) {
+      continue;
+    }
     const sourceDown =
       ctx.failedFeedSources.has(posting.source) || (ctx.mainSourceFailed && fromBoard);
     if (sourceDown && posting.fetchedAt.getTime() >= holdSince) continue;

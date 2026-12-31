@@ -606,6 +606,32 @@ describe("runSourcing — expiry", () => {
     expect(outcome.expired).toBe(1);
   });
 
+  it("doesn't re-check the sitemap postings of a company an incremental scan skipped", async () => {
+    const url = "https://clinic.example/careers";
+    const { store, expired } = fakeStore({
+      notSeen: [
+        stored("job", { source: "sitemap", url: `${url}/job`, companyId: makeCompanyId(url) }),
+      ],
+    });
+    store.listFreshCompanyUrls = () => [url];
+    const calls: string[] = [];
+    await runSourcing({
+      repo: store,
+      scope: "incremental",
+      discoverDeps: {
+        ...discoverDeps({}, [{ name: "Clinic", url }]),
+        fetcher: {
+          fetch: async (requested) => {
+            calls.push(requested);
+            return { statusCode: 404, finalUrl: requested, bodyText: "" };
+          },
+        },
+      },
+    });
+    expect(calls).toEqual([]);
+    expect(expired).toEqual([]);
+  });
+
   it("leaves a company alone when its careers site says not to read it", async () => {
     const CLINIC = { name: "Clinic", url: "https://clinic.example/careers" };
     const ROBOTS = "https://clinic.example/robots.txt";

@@ -214,13 +214,16 @@ export class PoliteSite {
     } catch (error) {
       return unreachable(errorMessage(error));
     }
+    if (res.statusCode >= 500 && !asksToBackOff(res.statusCode)) {
+      return unreachable(`unexpected status ${res.statusCode}`);
+    }
     const isRobots = res.statusCode === 200 && ROBOTS_LINE.test(res.bodyText);
     const block = isRobots ? undefined : blockNote(res);
     if (block) {
       return {
         ok: false,
         warning: `robots.txt ${block}; site not read`,
-        refused: !asksToBackOff(res.statusCode) && res.statusCode < 500,
+        refused: !asksToBackOff(res.statusCode),
       };
     }
     if (res.statusCode >= 400 && res.statusCode < 500) return { ok: true, rules: ALLOW_ALL };

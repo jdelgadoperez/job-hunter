@@ -55,7 +55,7 @@ describe("PoliteSite.pageRefusal", () => {
     ["a 503 robots.txt", { status: 503 }, "robots.txt answered 503; site not read"],
     [
       "a failing robots.txt",
-      { status: 500 },
+      { status: 500, body: '<script src="/recaptcha.js">' },
       "robots.txt unreachable (unexpected status 500); site not read",
     ],
     [
