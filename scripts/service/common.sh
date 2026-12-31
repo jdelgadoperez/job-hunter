@@ -56,12 +56,30 @@ require_macos() {
   fi
 }
 
+agent_loaded() { launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; }
+
+# Load the agent; one that's already loaded is fine. `bootstrap` can report that case with the same
+# generic error as a real failure, so when it fails, check whether launchd has the agent. If not,
+# retry once in case the failure was temporary.
+load_agent() {
+  local attempt error=""
+  for attempt in 1 2; do
+    if error="$(launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>&1)" || agent_loaded; then
+      return 0
+    fi
+    [ "$attempt" -eq 2 ] || sleep 2
+  done
+  echo "launchd couldn't load the dashboard service ($PLIST). launchctl said:" >&2
+  echo "${error:-(no error message)}" >&2
+  return 1
+}
+
 # `launchctl bootout` returns before launchd has finished unloading the agent. Starting it again
 # too soon fails (a restart exited 37 on macOS CI), so wait until launchd no longer knows it.
 wait_for_unload() {
   local _
   for _ in $(seq 1 20); do
-    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || return 0
+    agent_loaded || return 0
     sleep 0.5
   done
   echo "launchd still lists $LABEL after 10s." >&2
