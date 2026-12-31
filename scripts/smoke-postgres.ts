@@ -6,9 +6,11 @@
  * Runs a tiny real sourcing cycle against a Postgres database that has the migrations applied
  * (supabase/migrations/, via `supabase db push`): startScan → savePosting → savePostings (batch) → finishScan →
  * listLivePostingsNotSeen → markPostingExpired, then the description cache, source counts, posting
- * re-key and pruning, printing each result and failing if a read doesn't return what was written.
- * Use a THROWAWAY project/database — it writes, expires, re-keys and deletes postings. Requires the `DATABASE_URL` to
- * be a service-role connection (writes bypass RLS).
+ * re-key and pruning (these last ones are asserted, not just printed). Use a THROWAWAY
+ * project/database: it writes, expires, re-keys and deletes postings. The scan is recorded as
+ * incremental and pruning uses the worker's 30-day default, so a run against a real database by
+ * mistake doesn't skew full-scan baselines or delete more than the worker would. Requires the
+ * `DATABASE_URL` to be a service-role connection (writes bypass RLS).
  */
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -27,7 +29,7 @@ async function main(): Promise<void> {
   const sql = postgres(url);
   const store = new PostgresScanStore(sql);
   try {
-    const scanId = await store.startScan();
+    const scanId = await store.startScan("incremental");
     console.log(`startScan → scan #${scanId}`);
 
     const probe: JobPosting = {
@@ -72,7 +74,7 @@ async function main(): Promise<void> {
       sourceCounts: { smoke: 1 + batch.length },
       ...diff,
     });
-    const [counts] = await store.recentSourceCounts("full", 1);
+    const [counts] = await store.recentSourceCounts("incremental", 1);
     assert.deepEqual(counts, { smoke: 1 + batch.length });
     console.log("finishScan → ok, source counts read back");
 
@@ -122,11 +124,11 @@ async function main(): Promise<void> {
     console.log(`rekeyPostings → moved ${rekeyed.renamed}, expired ${rekeyed.duplicates}`);
 
     await sql`
-      UPDATE postings SET expired_at = now() - interval '2 days'
+      UPDATE postings SET expired_at = now() - interval '31 days'
       WHERE url = ${job.url} AND expired_at IS NOT NULL`;
-    const pruned = await store.pruneExpiredPostings(1);
+    const pruned = await store.pruneExpiredPostings(30);
     assert.ok(pruned >= 1, "expected the expired duplicate to be pruned");
-    console.log(`pruneExpiredPostings(1) → ${pruned}`);
+    console.log(`pruneExpiredPostings(30) → ${pruned}`);
 
     console.log("\nSmoke test passed.");
   } finally {
