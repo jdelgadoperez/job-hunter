@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.18.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.17.2...job-hunter-v0.18.0) (2026-12-31)
+
+
+### Features
+
+* **boards:** add your own search links, more default boards and a nonprofit pack ([#311](https://github.com/jdelgadoperez/job-hunter/issues/311)) ([b3bb101](https://github.com/jdelgadoperez/job-hunter/commit/b3bb101911f556648591fc52b07f36faa9a4d99f))
+* **discovery:** keep careers-page reads, renders and re-checks polite ([#315](https://github.com/jdelgadoperez/job-hunter/issues/315)) ([746d99b](https://github.com/jdelgadoperez/job-hunter/commit/746d99b20b0ba7b41534ec9493a07da76df0e252))
+* **packs:** list employers that hire for nonprofit work ([#317](https://github.com/jdelgadoperez/job-hunter/issues/317)) ([f057f7e](https://github.com/jdelgadoperez/job-hunter/commit/f057f7edcae13dd0040a9f728c3962838dad118b))
+
+
+### Bug Fixes
+
+* keep the stored job description when a description read fails ([#314](https://github.com/jdelgadoperez/job-hunter/issues/314)) ([f663661](https://github.com/jdelgadoperez/job-hunter/commit/f663661205019d7a3a797193c3bc63159aaba830))
+* **scan:** relaunch Chromium when it crashes mid-scan ([#307](https://github.com/jdelgadoperez/job-hunter/issues/307)) ([0e904b2](https://github.com/jdelgadoperez/job-hunter/commit/0e904b22602e37821bc9cc5c0fccfe5e68bb6b76))
+* **service:** report a failed macOS service start ([#306](https://github.com/jdelgadoperez/job-hunter/issues/306)) ([d69d184](https://github.com/jdelgadoperez/job-hunter/commit/d69d18474904056e908b8748ca0627c5e68e8ad7)), refs [#278](https://github.com/jdelgadoperez/job-hunter/issues/278)
+* **sources:** point the veterinary pack's Vetster entry at BambooHR ([#308](https://github.com/jdelgadoperez/job-hunter/issues/308)) ([b40eb73](https://github.com/jdelgadoperez/job-hunter/commit/b40eb73bb93bb6db33a7256e925855b6fcdfe053)), refs [#226](https://github.com/jdelgadoperez/job-hunter/issues/226)
+* **update:** keep npm from blocking updates by rewriting package-lock.json ([#312](https://github.com/jdelgadoperez/job-hunter/issues/312)) ([3942887](https://github.com/jdelgadoperez/job-hunter/commit/39428878d34f2367f8b006f80a72705bb6bf8786)), refs [#297](https://github.com/jdelgadoperez/job-hunter/issues/297)
+
+
+### Dependencies
+
+* **deps-dev:** bump @vitejs/plugin-react from 6.0.3 to 6.4.0 ([#304](https://github.com/jdelgadoperez/job-hunter/issues/304)) ([3c9ee9b](https://github.com/jdelgadoperez/job-hunter/commit/3c9ee9b4a8d5b1598e75e06f43e85b9c9aab749b))
+* **deps:** bump postgres from 3.4.9 to 4.4.0 ([#310](https://github.com/jdelgadoperez/job-hunter/issues/310)) ([f5dfd7f](https://github.com/jdelgadoperez/job-hunter/commit/f5dfd7f2db89dd407b51e2c3b9ab5ab883b0b7a2))
+
 ## [0.17.2](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.17.1...job-hunter-v0.17.2) (2026-12-24)
 
 
