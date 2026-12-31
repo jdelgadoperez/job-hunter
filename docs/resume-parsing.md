@@ -45,6 +45,9 @@ words that appear in most postings' boilerplate ("growth", "pricing", "retention
 one-word aliases that engineers write too ("roadmap", "prioritization", "experiments"): an alias
 like that can give a non-PM profile a product skill area and lift PM postings in its results.
 
+Version 5 adds the opt-in nonprofit pack (fundraising, grants, donor and volunteer work, program
+evaluation, donor databases). It works like the version 4 pack below.
+
 Version 4 adds the opt-in veterinary pack (credentials such as CVT/RVT/LVT, the VTNE, clinical and
 practice-software skills). Opt-in packs stay out of the parser's dictionary until the user includes
 them, and a resume with enough of their skills gets a suggestion instead. See

@@ -63,7 +63,7 @@ doesn't show a filter, or shows it after a `#`, leave it out.
 From the user's profile and settings: the keyword (first role keyword unless overridden), the
 remote-only setting, and the home country. Each board only gets the filters it supports, and the
 link lists them (`keyword`, `remote`, `location`, `last week`), so an unsupported filter never
-breaks a link. Boards limited to one country (Indeed's US site, USAJobs, jobs.ac.uk) only show for
+breaks a link. Boards limited to one country (Indeed's US site, ZipRecruiter, Monster, USAJobs, jobs.ac.uk) only show for
 users in that country, or with no country set.
 
 ## The built-in list
@@ -79,6 +79,10 @@ last week).
 To add a board, run a search on it in a browser with each filter you want, copy the URL, and map
 its parameters into an entry. Test the generated link in a browser before submitting. Field-pack
 boards should serve the whole field, not one employer; a national board sets `countries`.
+
+Google Jobs gets the keyword only: the parameter it had for remote roles is retired. ZipRecruiter
+and Monster take "Remote" as the location. ZipRecruiter has no last-week filter (it offers 1, 5, 10
+or 30 days), so its link doesn't set one.
 
 Cornell's veterinary job board blocks automated requests like the AVMA, NAVTA and AAHA career
 centers do (#218). Its link opens the plain search page, as theirs do; no URL filters have been

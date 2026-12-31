@@ -22,7 +22,7 @@ state or province you haven't listed are tagged, with an option to hide them.
 
 It isn't only for engineers. The skill dictionary is grouped into fields (engineering, product,
 design, sales, customer success, healthcare, and more), and on the Skills page you can include or
-exclude whole fields. Specialist fields, such as veterinary medicine, stay off until you turn them on.
+exclude whole fields. Specialist fields, such as veterinary medicine and nonprofit work, stay off until you turn them on.
 
 You drive it from a local **web dashboard** (light and dark themes), where you upload your resume,
 run scans, deep-score with Claude, browse ranked matches, and track the jobs you've applied to. A

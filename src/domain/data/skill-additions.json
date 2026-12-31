@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "note": "Curated additions on top of skill-seed.json, applied to existing databases at startup (see topUpSkillDictionary). Bump version when adding entries; tag new entries with since = that version.",
   "skills": [
     {
@@ -751,6 +751,176 @@
       "name": "digitail",
       "category": "veterinary",
       "since": 4
+    },
+    {
+      "name": "fundraising",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "grant writing",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "grants management",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "grantmaking",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "major gifts",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "planned giving",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "annual giving",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "capital campaigns",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "donor stewardship",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "donor cultivation",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "prospect research",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "corporate and foundation relations",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "peer-to-peer fundraising",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "donor database management",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "volunteer management",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "community outreach",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "community organizing",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "policy advocacy",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "program evaluation",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "monitoring and evaluation",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "logic models",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "theory of change",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "nonprofit governance",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "nonprofit management",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "fund accounting",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "form 990",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "humanitarian response",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "international development",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "cfre",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "raiser's edge",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "donorperfect",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "bloomerang",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "everyaction",
+      "category": "nonprofit",
+      "since": 5
+    },
+    {
+      "name": "salesforce nonprofit success pack",
+      "category": "nonprofit",
+      "since": 5
     }
   ],
   "aliases": [
@@ -1258,6 +1428,256 @@
       "alias": "pet insurance claim",
       "skill": "pet insurance claims",
       "since": 4
+    },
+    {
+      "alias": "grant proposals",
+      "skill": "grant writing",
+      "since": 5
+    },
+    {
+      "alias": "grant applications",
+      "skill": "grant writing",
+      "since": 5
+    },
+    {
+      "alias": "grantwriting",
+      "skill": "grant writing",
+      "since": 5
+    },
+    {
+      "alias": "grant writer",
+      "skill": "grant writing",
+      "since": 5
+    },
+    {
+      "alias": "grant management",
+      "skill": "grants management",
+      "since": 5
+    },
+    {
+      "alias": "grant reporting",
+      "skill": "grants management",
+      "since": 5
+    },
+    {
+      "alias": "grant compliance",
+      "skill": "grants management",
+      "since": 5
+    },
+    {
+      "alias": "federal grants",
+      "skill": "grants management",
+      "since": 5
+    },
+    {
+      "alias": "major gift",
+      "skill": "major gifts",
+      "since": 5
+    },
+    {
+      "alias": "major donors",
+      "skill": "major gifts",
+      "since": 5
+    },
+    {
+      "alias": "major donor",
+      "skill": "major gifts",
+      "since": 5
+    },
+    {
+      "alias": "gift officer",
+      "skill": "major gifts",
+      "since": 5
+    },
+    {
+      "alias": "legacy giving",
+      "skill": "planned giving",
+      "since": 5
+    },
+    {
+      "alias": "annual fund",
+      "skill": "annual giving",
+      "since": 5
+    },
+    {
+      "alias": "capital campaign",
+      "skill": "capital campaigns",
+      "since": 5
+    },
+    {
+      "alias": "donor relations",
+      "skill": "donor stewardship",
+      "since": 5
+    },
+    {
+      "alias": "donor engagement",
+      "skill": "donor stewardship",
+      "since": 5
+    },
+    {
+      "alias": "donor retention",
+      "skill": "donor stewardship",
+      "since": 5
+    },
+    {
+      "alias": "cultivate donors",
+      "skill": "donor cultivation",
+      "since": 5
+    },
+    {
+      "alias": "donor acquisition",
+      "skill": "donor cultivation",
+      "since": 5
+    },
+    {
+      "alias": "donor prospecting",
+      "skill": "prospect research",
+      "since": 5
+    },
+    {
+      "alias": "foundation relations",
+      "skill": "corporate and foundation relations",
+      "since": 5
+    },
+    {
+      "alias": "institutional giving",
+      "skill": "corporate and foundation relations",
+      "since": 5
+    },
+    {
+      "alias": "foundation giving",
+      "skill": "corporate and foundation relations",
+      "since": 5
+    },
+    {
+      "alias": "donor database",
+      "skill": "donor database management",
+      "since": 5
+    },
+    {
+      "alias": "donor crm",
+      "skill": "donor database management",
+      "since": 5
+    },
+    {
+      "alias": "gift processing",
+      "skill": "donor database management",
+      "since": 5
+    },
+    {
+      "alias": "volunteer recruitment",
+      "skill": "volunteer management",
+      "since": 5
+    },
+    {
+      "alias": "volunteer coordination",
+      "skill": "volunteer management",
+      "since": 5
+    },
+    {
+      "alias": "volunteer engagement",
+      "skill": "volunteer management",
+      "since": 5
+    },
+    {
+      "alias": "volunteer coordinator",
+      "skill": "volunteer management",
+      "since": 5
+    },
+    {
+      "alias": "grassroots organizing",
+      "skill": "community organizing",
+      "since": 5
+    },
+    {
+      "alias": "legislative advocacy",
+      "skill": "policy advocacy",
+      "since": 5
+    },
+    {
+      "alias": "grassroots advocacy",
+      "skill": "policy advocacy",
+      "since": 5
+    },
+    {
+      "alias": "impact evaluation",
+      "skill": "program evaluation",
+      "since": 5
+    },
+    {
+      "alias": "logic model",
+      "skill": "logic models",
+      "since": 5
+    },
+    {
+      "alias": "nonprofit board",
+      "skill": "nonprofit governance",
+      "since": 5
+    },
+    {
+      "alias": "non-profit management",
+      "skill": "nonprofit management",
+      "since": 5
+    },
+    {
+      "alias": "nonprofit leadership",
+      "skill": "nonprofit management",
+      "since": 5
+    },
+    {
+      "alias": "nonprofit accounting",
+      "skill": "fund accounting",
+      "since": 5
+    },
+    {
+      "alias": "humanitarian aid",
+      "skill": "humanitarian response",
+      "since": 5
+    },
+    {
+      "alias": "disaster relief",
+      "skill": "humanitarian response",
+      "since": 5
+    },
+    {
+      "alias": "certified fund raising executive",
+      "skill": "cfre",
+      "since": 5
+    },
+    {
+      "alias": "raisers edge",
+      "skill": "raiser's edge",
+      "since": 5
+    },
+    {
+      "alias": "raiser’s edge",
+      "skill": "raiser's edge",
+      "since": 5
+    },
+    {
+      "alias": "raiser's edge nxt",
+      "skill": "raiser's edge",
+      "since": 5
+    },
+    {
+      "alias": "nonprofit success pack",
+      "skill": "salesforce nonprofit success pack",
+      "since": 5
+    },
+    {
+      "alias": "salesforce npsp",
+      "skill": "salesforce nonprofit success pack",
+      "since": 5
+    },
+    {
+      "alias": "npsp",
+      "skill": "salesforce nonprofit success pack",
+      "since": 5
+    },
+    {
+      "alias": "nonprofit cloud",
+      "skill": "salesforce nonprofit success pack",
+      "since": 5
     }
   ]
 }

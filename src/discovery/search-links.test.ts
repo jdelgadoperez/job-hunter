@@ -127,6 +127,25 @@ describe("last opened", () => {
 describe("bundled search boards", () => {
   const known = new Set(FIELD_PACKS.map((p) => p.id));
 
+  it("fill in Google Jobs, ZipRecruiter, Monster and Idealist", () => {
+    const urls = (remote: boolean) =>
+      Object.fromEntries(
+        buildSearchLinks({ keyword: "grant writer", remote, country: "US", packAreas: known }).map(
+          (l) => [l.id, l.url],
+        ),
+      );
+    expect(urls(true)).toMatchObject({
+      "google-jobs": "https://www.google.com/search?udm=8&q=grant+writer",
+      ziprecruiter: "https://www.ziprecruiter.com/jobs-search?search=grant+writer&location=Remote",
+      monster: "https://www.monster.com/jobs/search?q=grant+writer&where=remote",
+      idealist: "https://www.idealist.org/en/jobs?q=grant+writer&locationType=REMOTE",
+    });
+    expect(urls(false)).toMatchObject({
+      ziprecruiter: "https://www.ziprecruiter.com/jobs-search?search=grant+writer",
+      idealist: "https://www.idealist.org/en/jobs?q=grant+writer",
+    });
+  });
+
   it("have unique ids, https search pages and known packs", () => {
     const ids = SEARCH_BOARDS.boards.map((b) => b.id);
     expect(new Set(ids).size).toBe(ids.length);

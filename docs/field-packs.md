@@ -9,7 +9,7 @@ without changing anyone else's scores.
 A pack is a dictionary category (`skills.category`). `src/domain/field-packs.ts` names the known
 ones (`FIELD_PACKS`): engineering, data, security, product, design, customer, sales, marketing,
 content, people, operations, finance, legal, education, healthcare, other, and the opt-in
-`veterinary` pack. A category a user types when adding a skill is treated as a core pack labeled with
+`veterinary` and `nonprofit` packs. A category a user types when adding a skill is treated as a core pack labeled with
 its own name.
 
 - **Core packs** are in the dictionary by default.
@@ -66,7 +66,7 @@ it alone. Each pack can list employers that hire for that field in
 - **Hosted scanner:** crawls every pack's employers (`hostedLeadSources`), so the shared feed
   carries every field.
 - **Local full scan:** crawls only packs active in the user's config: core packs unless
-  excluded, opt-in packs (veterinary) only once included.
+  excluded, opt-in packs (veterinary, nonprofit) only once included.
 - **Hybrid scan:** keeps every pack employer's postings from the shared feed. Their other roles
   (an engineer at a pet insurer) still matter to users outside the pack, and scoring ranks roles
   from a field the user doesn't work in low. Only the pack job feeds below are filtered by pack.
@@ -151,7 +151,7 @@ whose terms forbid it stay out, as do boards behind a bot challenge. Checked so 
 | --- | --- | --- |
 | HospitalRecruiting | Healthcare | Added: terms say nothing against automated reading; robots.txt allows job pages |
 | Health eCareers | Healthcare | Not added: terms forbid crawling, scraping and redistributing listings |
-| Idealist | Nonprofit | Not added: terms forbid bots, scraping and republishing |
+| Idealist | Nonprofit | Not added: terms forbid bots, scraping and republishing. The nonprofit pack links to its search instead ([boards-to-check.md](boards-to-check.md)) |
 
 ## Adding a pack
 
