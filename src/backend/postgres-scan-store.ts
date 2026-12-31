@@ -212,7 +212,7 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     const rows = await this.sql<
       { url: string; fingerprint: string; description: string; fetched_at: Date | string }[]
     >`SELECT url, fingerprint, description, fetched_at FROM description_cache
-      WHERE url = ANY(${this.sql.array([...urls])})`;
+      WHERE url = ANY(${[...urls]})`;
     for (const row of rows) {
       found.set(row.url, {
         fingerprint: row.fingerprint,
