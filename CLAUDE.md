@@ -76,7 +76,7 @@ real browser, no live network.
   exactly one connected board (`embedded-board.ts`), is read by that connector; anything else is read
   through its sitemap and job pages' `JobPosting` data (`connectors/sitemap-jobs.ts`; see
   `docs/sitemap-jobs.md`), and failing that rendered in a browser (`connectors/browser.ts`), unless
-  robots.txt or a 429/503 says not to.
+  robots.txt, a 429/503, or a block on the sitemap reader says not to.
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
 - **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,

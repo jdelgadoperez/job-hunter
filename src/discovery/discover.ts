@@ -310,7 +310,10 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         .catch((error): SitemapJobsResult => ({ ok: false, warning: errorMessage(error) }));
       if (sitemap.ok && sitemap.postings.length > 0) return sitemap;
       // robots.txt or a block closes the site to us: rendering it instead would work around that.
-      if (!sitemap.ok && "closed" in sitemap) return notRead(sitemap.warning);
+      if (!sitemap.ok && "closed" in sitemap) {
+        const { warning: reason, unreachable } = sitemap;
+        return refused({ reason, ...(unreachable ? { unreachable } : {}) });
+      }
       if (sitemap.ok && sitemap.blocked) return notRead(sitemap.partial);
     }
     const rendered = await renderPage(lead, finalUrl);

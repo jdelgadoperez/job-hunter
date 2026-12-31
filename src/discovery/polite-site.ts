@@ -46,6 +46,8 @@ export type RobotsRead =
   | { ok: true; rules: RobotsRules }
   | { ok: false; warning: string; refused: boolean; unreachable?: true };
 
+export const ROBOTS_DISALLOWS = "robots.txt disallows the careers page; not read";
+
 /** Why a careers page may not be read. `unreachable`: only because robots.txt couldn't be reached,
  *  which is a failure worth another try, not the site's answer. */
 export type PageRefusal = { reason: string; unreachable?: true };
@@ -73,6 +75,8 @@ function isChallenge(body: string): boolean {
 /** Why a response is a block ("answered 403"), or undefined when it isn't one. */
 function blockNote({ statusCode, bodyText }: FetchResponse): string | undefined {
   if (BLOCKING_STATUSES.has(statusCode)) return `answered ${statusCode}`;
+  // Many sites' "not found" page loads a captcha with its contact form; the page is still gone.
+  if (statusCode === 404 || statusCode === 410) return undefined;
   return isChallenge(bodyText) ? "served a bot challenge" : undefined;
 }
 
@@ -120,9 +124,7 @@ export class PoliteSite {
         ...(robots.unreachable ? { unreachable: true as const } : {}),
       };
     }
-    return allows(robots.rules, url)
-      ? undefined
-      : { reason: "robots.txt disallows the careers page; not read" };
+    return allows(robots.rules, url) ? undefined : { reason: ROBOTS_DISALLOWS };
   }
 
   /** Forget a robots.txt that couldn't be reached, so a retry asks again. An answer is kept. */

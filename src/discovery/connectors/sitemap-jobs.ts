@@ -6,7 +6,7 @@ import {
   type CachedDescriptionEntry,
   planDetailFetches,
 } from "../description-cache";
-import { type PacingOptions, type PoliteSite, PoliteSites } from "../polite-site";
+import { type PacingOptions, type PoliteSite, PoliteSites, ROBOTS_DISALLOWS } from "../polite-site";
 import { makePostingId } from "../posting-id";
 import type { RobotsRules } from "../robots";
 import { MAX_SITEMAP_FILES, readSitemap, type SitemapEntry } from "../sitemap";
@@ -30,21 +30,22 @@ import type { ConnectorContext, ConnectorResult } from "./types";
 export const SITEMAP_SOURCE = "sitemap";
 
 /** `closed`: the site's robots.txt or a block says not to read it, so nothing else (the browser
- *  render) should read it either. `pagesLeft`: job pages the request cap left for later scans.
+ *  render) should read it either; `unreachable` when that's only because robots.txt couldn't be
+ *  reached, which is worth a retry. `pagesLeft`: job pages the request cap left for later scans.
  *  `blocked`: the site refused a request partway through the job pages. */
 export type SitemapJobsResult =
   | (Extract<ConnectorResult, { ok: true }> & { pagesLeft?: number; blocked?: true })
   | Extract<ConnectorResult, { ok: false }>
-  | { ok: false; warning: string; closed: true };
+  | { ok: false; warning: string; closed: true; unreachable?: true };
 
 /** The note for job pages a scan's cap left for later scans: routine backlog, not a failure. */
 function pagesLeftNote(left: number): string {
   return `${left} job pages left for later scans`;
 }
 
-/** Job pages fetched per site per scan; the rest wait for later scans. */
+/** Job pages fetched per read of a site; the rest wait for later scans. */
 const MAX_JOB_PAGES = 50;
-/** Requests per site per scan on top of its job pages: robots.txt and sitemaps. */
+/** Requests per read of a site on top of its job pages: robots.txt and sitemaps. */
 const OVERHEAD_REQUESTS = 30;
 /** Job pages in a row without `JobPosting` data, before any has it, that end the crawl. */
 const BARREN_LIMIT = 5;
@@ -72,7 +73,7 @@ class SiteSession {
     private readonly host: string,
     private readonly site: PoliteSite,
     private readonly rules: RobotsRules,
-    /** Requests to the site per scan (robots.txt, sitemaps and job pages together). */
+    /** Requests to the site in this read (robots.txt, sitemaps and job pages together). */
     requestCap: number,
   ) {
     this.maxRequests = Math.min(requestCap, site.requestsPerSpan);
@@ -244,7 +245,14 @@ export class SitemapJobsConnector {
 
     // robots.txt comes first, before any other request to the host.
     const robots = await site.robots(careers.origin);
-    if (!robots.ok) return { ok: false, warning: robots.warning, closed: true };
+    if (!robots.ok) {
+      return {
+        ok: false,
+        warning: robots.warning,
+        closed: true,
+        ...(robots.unreachable ? { unreachable: true as const } : {}),
+      };
+    }
     const session = new SiteSession(
       host,
       site,
@@ -254,7 +262,7 @@ export class SitemapJobsConnector {
     if (!session.mayRead(careers)) {
       return {
         ok: false,
-        warning: "robots.txt disallows the careers page; not read",
+        warning: ROBOTS_DISALLOWS,
         closed: true,
       };
     }

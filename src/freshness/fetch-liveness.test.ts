@@ -332,6 +332,14 @@ describe("re-checks of postings read through a sitemap", () => {
     expect(new Set(calls.map((c) => c.agent))).toEqual(new Set([IDENTIFYING_USER_AGENT]));
   });
 
+  it("takes a 404 as gone even when the not-found page loads a captcha", async () => {
+    const { run } = await recheck(
+      { [`${ORIGIN}/careers/gone`]: { status: 404, body: '<script src="/recaptcha.js">' } },
+      [posting("gone")],
+    );
+    expect(await run()).toEqual(["expired"]);
+  });
+
   it("is inconclusive when robots.txt disallows, refuses or fails", async () => {
     for (const robots of [
       { body: "User-agent: *\nDisallow: /careers" },

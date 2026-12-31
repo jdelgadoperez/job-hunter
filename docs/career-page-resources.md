@@ -26,11 +26,11 @@ Discovery is a two-step seam (`src/discovery/`):
    Muse is personal.
 2. **Connectors** resolve each lead's careers URL to a known ATS and fetch its postings
    (`resolve-ats.ts` → `connectors/`). A careers page on the company's own domain gets robots.txt
-   and then one plain GET first (`polite-site.ts`): when it redirects to, or embeds, exactly one board on a connected ATS (a Greenhouse embed
-   script, an Ashby iframe, links to `jobs.lever.co/<company>`), that connector reads the board
-   (`embedded-board.ts`, #240). Anything else is read through its sitemap or falls back to a
-   headless browser render, unless the site says not to ([sitemap-jobs.md](sitemap-jobs.md)), skipping
-   hosts we don't scrape (`unscrapable.ts`).
+   and then one plain GET first (`polite-site.ts`): when it redirects to, or embeds, exactly one
+   board on a connected ATS (a Greenhouse embed script, an Ashby iframe, links to
+   `jobs.lever.co/<company>`), that connector reads the board (`embedded-board.ts`, #240). Anything
+   else is read through its sitemap or falls back to a headless browser render, unless the site says
+   not to ([sitemap-jobs.md](sitemap-jobs.md)), skipping hosts we don't scrape (`unscrapable.ts`).
 
 So **adding a resource = adding a new Source** that returns `CompanyLead[]`, merged alongside
 Airtable in `collectLeads`. Anything a source emits flows through the *existing* ATS resolver and

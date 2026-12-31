@@ -1223,6 +1223,16 @@ describe("discover careers-page politeness", () => {
     ]);
   });
 
+  it("retries an unreachable robots.txt on the host a careers page redirects to", async () => {
+    const run = await scan({
+      [CAREERS]: { finalUrl: "https://www.acme.example/careers" },
+      "https://www.acme.example/robots.txt": { status: 500 },
+    });
+    expect(run.rendered).toEqual([]);
+    expect(run.fetched.filter((u) => u === "https://www.acme.example/robots.txt")).toHaveLength(2);
+    expect(run.warnings[0]?.careersUrl).toBe(CAREERS);
+  });
+
   it("reads the site on the retry when robots.txt was only down for a moment", async () => {
     const routes: Record<string, Route> = {
       get [ROBOTS]() {

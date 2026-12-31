@@ -44,22 +44,24 @@ postings expire because of it.
 reader and the re-checks of its postings. So robots.txt is read once per host, those requests are
 spaced from one another, and once a host blocks this reader, neither it nor the re-checks ask again
 that scan, whichever company on the host they're for. A 429 or 503 also ends careers-page GETs and
-renders there. Browser renders and connector requests (Phenom, say) aren't spaced by it.
+renders there. A field pack's board keeps its own record and re-check rules
+([field-packs.md](field-packs.md)). Browser renders and connector requests (Phenom, say) aren't
+spaced by it.
 
-- **robots.txt first.** It's the first request to the host, unless a careers page redirects there. `Disallow`/`Allow` rules (for the
-  `job-hunter` agent, else `*`), `Crawl-delay` and `Sitemap:` lines are honored. A redirect is
-  followed, even to another host. A missing file (404, 410 or another 4xx) allows everything, except
-  401, 403 and 429, which count as a block for this reader and the re-checks. A 5xx or unreachable
-  file means the site isn't read.
+- **robots.txt first.** It's the first request to the host, unless a careers page redirects there.
+  `Disallow`/`Allow` rules (for the `job-hunter` agent, else `*`), `Crawl-delay` and `Sitemap:`
+  lines are honored. A redirect is followed, even to another host. A missing file (404, 410 or
+  another 4xx) allows everything, except 401, 403 and 429, which count as a block for this reader
+  and the re-checks. A 5xx or unreachable file means the site isn't read.
 - **Identifying User-Agent:** `job-hunter/1 (+https://github.com/jdelgadoperez/job-hunter)`, on
   robots.txt, sitemaps, job pages and their re-checks.
 - **Spacing and per-site caps:** at least 1 second between requests to a site (longer when
-  `Crawl-delay` says so), and at most 80 requests and 50 job pages per site per scan (a field pack's
+  `Crawl-delay` says so), and at most 80 requests and 50 job pages per company read (a field pack's
   board sets its own page cap, plus 30 requests for robots.txt and sitemaps). A long
   `Crawl-delay` lowers the request cap so one site doesn't hold its lane for more than a few
   minutes. Pages over a cap are read on later scans. The scan itself has no time limit.
 - **Blocks:** a 401, 403, 429 or 503, or a bot-challenge page, ends the site's crawl with a warning.
-  It's never retried or worked around.
+  (A 404 or 410 is never a challenge: the page is gone.) It's never retried or worked around.
 
 ## What it reads
 
