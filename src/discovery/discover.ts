@@ -98,6 +98,11 @@ export function noPostingsNote(why: string | undefined): string {
   return why ? `${base} (${why})` : base;
 }
 
+/** The warning for an employer on a curated list whose board answered with no postings. */
+export function emptyBoardNote(careersUrl: string): string {
+  return `the board listed 0 postings; the employer may have moved to another one (${careersUrl})`;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -157,7 +162,13 @@ async function collectLeads(
   const byUrl = new Map<string, CompanyLead>();
   for (const lead of [...keptSourceLeads, ...trackedLeads]) {
     const key = normalizeCareersUrl(lead.careersUrl);
-    if (!byUrl.has(key)) byUrl.set(key, lead);
+    const first = byUrl.get(key);
+    if (!first) {
+      byUrl.set(key, lead);
+    } else if (lead.expectsPostings) {
+      // The first lead wins, but a curated list's expectation holds whichever source came first.
+      byUrl.set(key, { ...first, expectsPostings: true });
+    }
   }
 
   return { leads: [...byUrl.values()], warnings, failedSources };
@@ -347,6 +358,18 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     }
     completeCompanyIds.add(makeCompanyId(lead.careersUrl));
   };
+  // A shared Phenom site reports its cut-short read once, under its owner, not on each lead's result.
+  const cutShortPhenom = (lead: CompanyLead) =>
+    [...phenomSites.values()].some((site) => site.partial && site.leads.has(lead));
+  const warnAndNoteRead = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
+    if (result.partial) {
+      warnings.push({ source: lead.company, message: result.partial });
+    } else if (lead.expectsPostings && result.postings.length === 0 && !cutShortPhenom(lead)) {
+      // No careersUrl on the warning: that marks a failed company, and this read succeeded.
+      warnings.push({ source: lead.company, message: emptyBoardNote(lead.careersUrl) });
+    }
+    noteRead(lead, result);
+  };
   try {
     const collected = await Promise.all(
       leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
@@ -377,8 +400,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         failed.push({ lead, result });
         continue;
       }
-      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
-      noteRead(lead, result);
+      warnAndNoteRead(lead, result);
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
@@ -427,8 +449,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         });
         continue;
       }
-      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
-      noteRead(lead, result);
+      warnAndNoteRead(lead, result);
       for (const posting of result.postings) {
         byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
       }
