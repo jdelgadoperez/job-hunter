@@ -1398,6 +1398,50 @@ describe("discover — description text", () => {
   });
 });
 
+describe("discover — descriptions that couldn't be read", () => {
+  it("keeps the text one lead read when another lead's read of the same job fails", async () => {
+    const url = "https://acme.breezy.hr/p/abc123-engineer";
+    const page = `<script type="application/ld+json">${JSON.stringify({
+      "@type": "JobPosting",
+      title: "Engineer",
+      description: "The full text",
+    })}</script>`;
+    let pageReads = 0;
+    const result = await discover({
+      fetcher: {
+        async fetch(requested: string): Promise<FetchResponse> {
+          if (requested === "https://acme.breezy.hr/json") {
+            const bodyText = JSON.stringify([{ id: "abc123", name: "Engineer", url }]);
+            return { statusCode: 200, finalUrl: requested, bodyText };
+          }
+          // Only the first read of the job's page works.
+          pageReads += 1;
+          return pageReads === 1
+            ? { statusCode: 200, finalUrl: requested, bodyText: page }
+            : { statusCode: 500, finalUrl: requested, bodyText: "" };
+        },
+      },
+      renderer: { render: async () => "" },
+      sharedViewReader: new FakeSharedViewReader({}),
+      shareUrl: SHARE_URL,
+      concurrency: 1,
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [],
+      trackedCompanies: [
+        { careersUrl: "https://acme.breezy.hr", name: "Acme" },
+        { careersUrl: "https://acme.breezy.hr/p/other", name: "Acme again" },
+      ],
+    });
+    expect(pageReads).toBe(2);
+    expect(result.postings.map((p) => p.description)).toEqual(["The full text"]);
+    expect(result.postings[0]?.descriptionUnread).toBeUndefined();
+    expect(result.warnings).toEqual([
+      { source: "Acme again", message: "1 of 1 jobs had no readable description" },
+    ]);
+  });
+});
+
 describe("discover — complete reads and failed sources", () => {
   const routeFetcher = (routes: Record<string, string>): Fetcher => ({
     async fetch(url: string): Promise<FetchResponse> {

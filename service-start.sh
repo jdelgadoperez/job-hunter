@@ -10,7 +10,12 @@ if [ ! -f "$PLIST" ]; then
   exit 1
 fi
 # stop does `bootout` (unload), so start must `bootstrap` (load) again — kickstart alone only works
-# on an already-loaded agent. bootstrap is a no-op error if already loaded, so ignore that case.
-launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || true
-launchctl kickstart -k "gui/$(id -u)/$LABEL"
+# on an already-loaded agent. If it can't be loaded, this stops here with launchctl's error.
+load_agent
+launchctl kickstart -k "gui/$(id -u)/$LABEL" || {
+  code=$?
+  echo "launchd has the dashboard service but couldn't start it (launchctl exit code $code)." >&2
+  echo "If it was just stopped, wait a few seconds and run ./service-start.sh again." >&2
+  exit "$code"
+}
 echo "Started. Open http://localhost:48373"

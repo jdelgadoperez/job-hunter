@@ -3,6 +3,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { jobDescription } from "./job-description";
 import { RipplingFeed, RipplingJobDetail } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -65,14 +66,14 @@ export class RipplingConnector implements AtsConnector {
     const postings = await Promise.all(
       listResult.jobs.map((job) =>
         limit(async () => {
-          const description = await this.fetchDescription(slug, job, fetcher);
+          const text = await this.fetchDescription(slug, job, fetcher);
           return {
             id: makePostingId({ source: this.source, title: job.title, url: job.url }),
             company: slug,
             title: job.title,
             url: job.url,
             source: this.source,
-            description,
+            ...jobDescription(text, job),
             ...(job.location !== undefined ? { location: job.location } : {}),
             ...(job.remote !== undefined ? { remote: job.remote } : {}),
             fetchedAt,
@@ -148,17 +149,15 @@ export class RipplingConnector implements AtsConnector {
     return { ok: true, jobs, partial: `stopped after ${MAX_PAGES} pages` };
   }
 
-  /** Fetch a job's full description from its detail endpoint; fall back to title + location. */
+  /** Fetch a job's full description from its detail endpoint; `undefined` when it can't be read. */
   private async fetchDescription(
     slug: string,
     job: RipplingJobRef,
     fetcher: Fetcher,
-  ): Promise<string> {
-    const fallback = job.location ? `${job.title} — ${job.location}` : job.title;
+  ): Promise<string | undefined> {
     const detailUrl = `${API_BASE}/v1/board/${slug}/jobs/${job.id}`;
     const result = await fetchFeed(fetcher, detailUrl, RipplingJobDetail);
-    if (!result.ok) return fallback;
-    const description = result.data.description.role?.trim();
-    return description || fallback;
+    if (!result.ok) return undefined;
+    return result.data.description.role?.trim() || undefined;
   }
 }

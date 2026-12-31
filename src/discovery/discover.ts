@@ -399,6 +399,30 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     }
     completeCompanyIds.add(makeCompanyId(lead.careersUrl));
   };
+  /** Take in a lead's postings and its warnings (main pass and retry pass alike). */
+  const acceptResult = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
+    if (result.partial) warnings.push({ source: lead.company, message: result.partial });
+    // One warning per company, however many of its descriptions are missing. It isn't `partial`:
+    // every job was listed, so the read still counts as complete.
+    const unread = result.postings.filter((p) => p.descriptionUnread).length;
+    if (unread > 0) {
+      warnings.push({
+        source: lead.company,
+        message: `${unread} of ${result.postings.length} jobs had no readable description`,
+      });
+    }
+    noteRead(lead, result);
+    const companyId = makeCompanyId(lead.careersUrl);
+    for (const posting of result.postings) {
+      // Another lead may already have read the text this one couldn't: keep that.
+      const earlier = posting.descriptionUnread ? byId.get(posting.id) : undefined;
+      const read =
+        earlier && !earlier.descriptionUnread
+          ? { description: earlier.description, descriptionUnread: undefined }
+          : {};
+      byId.set(posting.id, { ...posting, ...read, companyId });
+    }
+  };
   try {
     const collected = await Promise.all(
       leads.map(async (lead): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
@@ -429,11 +453,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         failed.push({ lead, result });
         continue;
       }
-      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
-      noteRead(lead, result);
-      for (const posting of result.postings) {
-        byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
-      }
+      acceptResult(lead, result);
     }
 
     // Retry the failed leads once, unless a lead is explicitly skip-listed. Unlike the main pass, the
@@ -481,11 +501,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         });
         continue;
       }
-      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
-      noteRead(lead, result);
-      for (const posting of result.postings) {
-        byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
-      }
+      acceptResult(lead, result);
     }
     // File each shared Phenom site's jobs under its owner (see crawlPhenomSite).
     const leadOrder = new Map(leads.map((lead, index) => [lead, index]));

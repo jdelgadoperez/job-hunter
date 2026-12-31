@@ -53,6 +53,8 @@ describe("BreezyConnector", () => {
     // The second position page 404s, so it falls back to title + location.
     const second = result.postings.find((p) => p.title === secondJob.name);
     expect(second?.description).toBe(`${secondJob.name} — ${secondJob.location.name}`);
+    expect(second?.descriptionUnread).toBe(true);
+    expect(first).not.toHaveProperty("descriptionUnread");
   });
 
   it("falls back to title + location when a position-page fetch throws", async () => {

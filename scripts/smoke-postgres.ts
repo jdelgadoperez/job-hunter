@@ -58,6 +58,9 @@ async function main(): Promise<void> {
     await store.savePostings(batch, scanId);
     console.log(`savePostings → wrote ${batch.length} posting(s) in one batch`);
 
+    const descriptions = await store.getPostingDescriptions(batch.map((p) => p.id));
+    console.log(`getPostingDescriptions → read ${descriptions.size} description(s)`);
+
     // Two companies so the batched (multi-row) company upsert is exercised, not just one row.
     const companies = [
       { careersUrl: "https://example.test/smoke", name: "smoke-co" },

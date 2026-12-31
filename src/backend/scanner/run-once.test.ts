@@ -52,6 +52,7 @@ function fakeStore(): { store: ScanStore; saved: JobPosting[] } {
       newCompanies: [],
       removedCompanies: [],
     }),
+    getPostingDescriptions: () => new Map(),
     savePosting: (posting) => {
       saved.push(posting);
     },

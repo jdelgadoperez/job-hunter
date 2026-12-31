@@ -29,6 +29,11 @@ re-scanning never re-charges your API budget.
   full this run and no longer lists it, or when a liveness re-check confirms it's gone. A company
   leaving the directory, a board that fails to load, or a missed scan never expires anything by
   itself.
+- **On Rippling, SmartRecruiters, BambooHR and Breezy, a failed read keeps the stored description.**
+  These boards need one request per job for its description. When that request fails, or its answer
+  has no text, the posting keeps the description stored earlier (a new posting gets its title and
+  location until a later scan can read it), and the scan warns once per company with how many jobs
+  had no readable description.
 - A posting that **reappears after being expired is revived** automatically.
 
 ## The scan pipeline
