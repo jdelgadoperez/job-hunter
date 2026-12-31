@@ -606,12 +606,16 @@ describe("runSourcing — expiry", () => {
     expect(outcome.expired).toBe(1);
   });
 
-  it("doesn't re-check the sitemap postings of a company an incremental scan skipped", async () => {
+  it.each([
+    { tracked: false, title: "leaves alone a company it skipped" },
+    { tracked: true, title: "re-checks a recently crawled company the user tracks" },
+  ])("on an incremental scan, $title", async ({ tracked }) => {
     const url = "https://clinic.example/careers";
+    const companyId = makeCompanyId(url);
     const { store, expired } = fakeStore({
-      notSeen: [
-        stored("job", { source: "sitemap", url: `${url}/job`, companyId: makeCompanyId(url) }),
-      ],
+      notSeen: ["sitemap", "browser"].map((source) =>
+        stored(source, { source, url: `${url}/${source}`, companyId }),
+      ),
     });
     store.listFreshCompanyUrls = () => [url];
     const calls: string[] = [];
@@ -620,6 +624,9 @@ describe("runSourcing — expiry", () => {
       scope: "incremental",
       discoverDeps: {
         ...discoverDeps({}, [{ name: "Clinic", url }]),
+        ...(tracked ? { trackedCompanies: [{ careersUrl: url, name: "Clinic" }] } : {}),
+        pacing: { sleep: async () => {} },
+        // Every page is gone, so a re-check expires its posting.
         fetcher: {
           fetch: async (requested) => {
             calls.push(requested);
@@ -628,8 +635,8 @@ describe("runSourcing — expiry", () => {
         },
       },
     });
-    expect(calls).toEqual([]);
-    expect(expired).toEqual([]);
+    expect(calls.length > 0).toBe(tracked);
+    expect(expired.sort()).toEqual(tracked ? ["browser", "sitemap"] : []);
   });
 
   it("leaves a company alone when its careers site says not to read it", async () => {

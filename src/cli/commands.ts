@@ -720,7 +720,7 @@ type ExpiryContext = {
  * scan didn't see:
  * - its company's board was read in full this run: it's no longer listed, so it's expired;
  * - its company's ATS board was crawled but the read failed or was cut short, or an incremental scan
- *   skipped the company as recently crawled: left alone;
+ *   skipped the company (or its careers site) as recently crawled: left alone;
  * - its source was down this run (a failed feed, the directory, the shared feed) and it was fetched
  *   within `FEED_OUTAGE_GRACE_DAYS`: left alone;
  * - anything else (a company no longer listed in the directory, a role dropped from a feed) gets a
@@ -735,7 +735,12 @@ async function expireClosedPostings(
   const notSeen = await repo.listLivePostingsNotSeen(scanId);
   if (notSeen.length === 0) return 0;
   const crawled = new Set(ctx.companies.map((c) => makeCompanyId(c.careersUrl)));
-  const fresh = new Set([...(ctx.freshCareersUrls ?? [])].map((url) => makeCompanyId(url)));
+  // Fresh companies the user tracks are crawled anyway, so only the rest were skipped.
+  const skipped = new Set(
+    [...(ctx.freshCareersUrls ?? [])]
+      .map((url) => makeCompanyId(url))
+      .filter((id) => !crawled.has(id)),
+  );
   const holdSince = Date.now() - FEED_OUTAGE_GRACE_DAYS * DAY_MS;
 
   const delisted: string[] = [];
@@ -756,10 +761,10 @@ async function expireClosedPostings(
       companyId !== undefined &&
       Object.hasOwn(connectorBySource, posting.source) &&
       crawled.has(companyId);
-    if (fromBoard && companyId !== undefined && (crawledBoard || fresh.has(companyId))) continue;
+    if (fromBoard && companyId !== undefined && (crawledBoard || skipped.has(companyId))) continue;
     // So are the job pages of a careers site it skipped: their re-checks are spaced requests, which
     // would cost the scan (and the site) what skipping the company saved.
-    if (posting.source === SITEMAP_SOURCE && companyId !== undefined && fresh.has(companyId)) {
+    if (posting.source === SITEMAP_SOURCE && companyId !== undefined && skipped.has(companyId)) {
       continue;
     }
     const sourceDown =
