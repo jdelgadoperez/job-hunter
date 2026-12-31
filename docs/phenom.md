@@ -11,7 +11,7 @@ holds `var phApp = phApp || {config}; phApp.ddo = {data};`, and both objects are
   connector in `resolve-ats.ts` (any careers URL under a base counts). Field-pack employers on
   Phenom must be listed there.
 - **Any other careers page** that no host rule recognizes gets one plain GET before the browser
-  fallback renders it (`careers-page.ts`). If the page's config has a `baseUrl` on the same host,
+  fallback renders it (`careers-page.ts`), if the site's robots.txt allows the page. If the page's config has a `baseUrl` on the same host,
   the Phenom connector reads the site instead of rendering. The same GET also catches pages that
   redirect to, or embed, a board on another connected ATS (see `embedded-board.ts`). These leads stay in the browser crawl lane; list a site in
   `phenom-sites.json` to give it its own lane. The Companies view shows a probed site as "Phenom"

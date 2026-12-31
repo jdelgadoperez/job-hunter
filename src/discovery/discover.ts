@@ -16,7 +16,7 @@ import { SitemapJobsConnector, type SitemapJobsResult } from "./connectors/sitem
 import type { ConnectorContext, ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
-import { asksToBackOff, type PacingOptions, PoliteSites } from "./polite-site";
+import { asksToBackOff, type PacingOptions, type PageRefusal, PoliteSites } from "./polite-site";
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
@@ -287,14 +287,14 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     const careersUrl = new URL(lead.careersUrl);
     const site = sites.at(careersUrl);
     const refusal = await site.pageRefusal(careersUrl);
-    if (refusal) return notRead(refusal);
+    if (refusal) return refused(refusal);
     // Then one plain GET before the much heavier render: the page may be a Phenom site, redirect
     // onto a board we read, or embed exactly one.
     const { page, statusCode, finalUrl } = await readCareersPage(lead.careersUrl, site.spaced());
     // Asked to back off: rendering would be one more request. A 401 or 403 may refuse only plain
     // HTTP, so those still get the render below.
     if (statusCode !== undefined && asksToBackOff(statusCode)) {
-      sites.at(new URL(finalUrl)).block(`answered ${statusCode}`, statusCode);
+      for (const asked of [site, sites.at(new URL(finalUrl))]) asked.stop(statusCode);
       return notRead(`careers page answered ${statusCode}; not read`);
     }
     // What the sitemap reader found or why it stopped, kept for when the render finds nothing too.
@@ -314,7 +314,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       if (sitemap.ok && sitemap.blocked) return notRead(sitemap.partial);
     }
     const rendered = await renderPage(lead, finalUrl);
-    if (!rendered.ok) return notRead(rendered.refusal);
+    if (!rendered.ok) return refused(rendered.refusal);
     const { postings } = rendered;
     if (postings.length > 0) return { ok: true, postings };
     // Nothing anywhere: say so rather than fail silently (not as a failure, so it isn't retried).
@@ -330,11 +330,16 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     partial: noPostingsNote(why),
   });
 
+  /** A robots.txt we couldn't reach is a failure, retried and counted like any other; the site's own
+   *  answer isn't. */
+  const refused = ({ reason, unreachable }: PageRefusal): ConnectorResult =>
+    unreachable ? { ok: false, warning: reason } : notRead(reason);
+
   /** Render a careers page, unless the site it was answered from (`finalUrl`) says not to. */
   const renderPage = async (
     lead: CompanyLead,
     finalUrl: string,
-  ): Promise<{ ok: true; postings: JobPosting[] } | { ok: false; refusal: string }> => {
+  ): Promise<{ ok: true; postings: JobPosting[] } | { ok: false; refusal: PageRefusal }> => {
     const answeredAt = new URL(finalUrl);
     const refusal = await sites.at(answeredAt).pageRefusal(answeredAt);
     if (refusal) return { ok: false, refusal };
@@ -363,7 +368,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     // fails or is empty the page is still rendered, as before.
     if (board.signal === "redirect" || (result.ok && result.postings.length > 0)) return result;
     const rendered = await renderPage(lead, finalUrl);
-    if (!rendered.ok) return result.ok ? notRead(rendered.refusal) : result;
+    if (!rendered.ok) return result.ok ? refused(rendered.refusal) : result;
     const { postings } = rendered;
     if (result.ok) return { ok: true, postings };
     // The render found what the board couldn't: keep the board's failure visible as a warning.
@@ -439,6 +444,8 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     for (const site of phenomSites.values()) {
       if (site.leads.size === 0) delete site.crawl;
     }
+    // So is a robots.txt that couldn't be reached.
+    await sites.forgetUnreachable();
     let retryStarted = 0;
     const retried = await Promise.all(
       toRetry.map(async ({ lead }): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {

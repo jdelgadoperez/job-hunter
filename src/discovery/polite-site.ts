@@ -4,9 +4,10 @@ import { ALLOW_ALL, IDENTIFYING_USER_AGENT, parseRobots, type RobotsRules } from
 
 /**
  * The manners job-hunter keeps on careers sites it reads page by page. One `PoliteSites` lives for a
- * whole scan and is shared by the careers-page GET, the sitemap reader, the browser render and the
- * liveness re-checks, so each site's robots.txt is read once, all requests to it are spaced from one
- * another, and a site that said stop stays stopped.
+ * whole scan. The careers-page GET, the sitemap reader and the re-checks of its postings share each
+ * site's one robots.txt read and its request spacing. A block ends the reader's and re-checks'
+ * requests; a 429 or 503 ends the careers-page GET and the browser render too. The render only asks
+ * whether it may go (`pageRefusal`): the browser's own requests aren't spaced.
  */
 
 /** Minimum spacing between two requests to one site. */
@@ -20,6 +21,9 @@ const BLOCKING_STATUSES = new Set([401, 403, 429, 503]);
 /** The blocks that ask every client to back off. The others (401, 403) may refuse only plain HTTP,
  *  so a careers page that answers one still gets a browser try. */
 const BACK_OFF_STATUSES = new Set([429, 503]);
+
+/** A line only a real robots.txt has. Such a file may name a `/captcha/` path without being one. */
+const ROBOTS_LINE = /^\s*(user-agent|disallow|allow|sitemap)\s*:/im;
 
 /** Bodies that are a bot challenge, not the page. */
 const CHALLENGE_MARKERS = [
@@ -40,7 +44,11 @@ export function asksToBackOff(statusCode: number): boolean {
  *  be read. The plain-HTTP readers stop at it, but it doesn't disallow the careers page. */
 export type RobotsRead =
   | { ok: true; rules: RobotsRules }
-  | { ok: false; warning: string; refused: boolean };
+  | { ok: false; warning: string; refused: boolean; unreachable?: true };
+
+/** Why a careers page may not be read. `unreachable`: only because robots.txt couldn't be reached,
+ *  which is a failure worth another try, not the site's answer. */
+export type PageRefusal = { reason: string; unreachable?: true };
 
 export type SiteResponse =
   | { kind: "response"; res: FetchResponse }
@@ -63,9 +71,13 @@ function isChallenge(body: string): boolean {
 }
 
 /** Why a response is a block ("answered 403"), or undefined when it isn't one. */
-function blockNote(res: FetchResponse): string | undefined {
-  if (BLOCKING_STATUSES.has(res.statusCode)) return `answered ${res.statusCode}`;
-  return isChallenge(res.bodyText) ? "served a bot challenge" : undefined;
+function blockNote({ statusCode, bodyText }: FetchResponse): string | undefined {
+  if (BLOCKING_STATUSES.has(statusCode)) return `answered ${statusCode}`;
+  return isChallenge(bodyText) ? "served a bot challenge" : undefined;
+}
+
+function allows(rules: RobotsRules, url: URL): boolean {
+  return rules.isAllowed(`${url.pathname}${url.search}`);
 }
 
 /** One host's robots.txt, request spacing and blocks. */
@@ -98,26 +110,40 @@ export class PoliteSite {
   }
 
   /** Why the careers page at `url` may be neither fetched nor rendered, or undefined when it may. */
-  async pageRefusal(url: URL): Promise<string | undefined> {
-    if (this.backOff) return `site ${this.blocked}; not read`;
+  async pageRefusal(url: URL): Promise<PageRefusal | undefined> {
+    if (this.backOff) return { reason: `site ${this.blocked}; not read` };
     const robots = await this.robots(url.origin);
-    if (!robots.ok) return robots.refused ? undefined : robots.warning;
-    return robots.rules.isAllowed(`${url.pathname}${url.search}`)
+    if (!robots.ok) {
+      if (robots.refused) return undefined;
+      return {
+        reason: robots.warning,
+        ...(robots.unreachable ? { unreachable: true as const } : {}),
+      };
+    }
+    return allows(robots.rules, url)
       ? undefined
-      : "robots.txt disallows the careers page; not read";
+      : { reason: "robots.txt disallows the careers page; not read" };
   }
 
-  /** Record a block. Later plain-HTTP requests are skipped; a 429 or 503 also stops renders. */
-  block(note: string, statusCode: number): void {
-    this.blocked = note;
-    if (asksToBackOff(statusCode)) this.backOff = true;
+  /** Forget a robots.txt that couldn't be reached, so a retry asks again. An answer is kept. */
+  async forgetUnreachable(): Promise<void> {
+    const robots = await this.robotsRead;
+    if (robots && !robots.ok && robots.unreachable) this.robotsRead = undefined;
   }
 
-  /** A fetcher that takes the site's turns but keeps the caller's headers and reads any answer. */
+  /** Record that the site asked to back off (a 429 or 503): nothing more is read this scan. */
+  stop(statusCode: number): void {
+    this.blocked = `answered ${statusCode}`;
+    this.backOff = true;
+  }
+
+  /** A fetcher for the careers page: it takes the site's turns but keeps the caller's headers and
+   *  returns any answer. It throws when the site asked to back off while the request waited. */
   spaced(): Fetcher {
     return {
       fetch: async (url: string, init?: FetchInit) => {
         await this.takeTurn();
+        if (this.backOff) throw new Error(`site ${this.blocked}`);
         return this.fetcher.fetch(url, init);
       },
     };
@@ -137,7 +163,8 @@ export class PoliteSite {
     }
     const block = blockNote(res);
     if (block) {
-      this.block(block, res.statusCode);
+      this.blocked = block;
+      if (asksToBackOff(res.statusCode)) this.backOff = true;
       return { kind: "skipped" };
     }
     return { kind: "response", res };
@@ -148,9 +175,7 @@ export class PoliteSite {
   async recheck(url: URL): Promise<SiteResponse> {
     if (this.blocked) return { kind: "skipped" };
     const robots = await this.robots(url.origin);
-    if (!robots.ok || !robots.rules.isAllowed(`${url.pathname}${url.search}`)) {
-      return { kind: "skipped" };
-    }
+    if (!robots.ok || !allows(robots.rules, url)) return { kind: "skipped" };
     if (this.rechecks >= this.requestsPerSpan) return { kind: "skipped" };
     this.rechecks += 1;
     return this.request(url.href);
@@ -179,6 +204,7 @@ export class PoliteSite {
       ok: false,
       warning: `robots.txt unreachable (${reason}); site not read`,
       refused: false,
+      unreachable: true,
     });
     let res: FetchResponse;
     try {
@@ -186,7 +212,8 @@ export class PoliteSite {
     } catch (error) {
       return unreachable(errorMessage(error));
     }
-    const block = blockNote(res);
+    const isRobots = res.statusCode === 200 && ROBOTS_LINE.test(res.bodyText);
+    const block = isRobots ? undefined : blockNote(res);
     if (block) {
       return {
         ok: false,
@@ -224,6 +251,11 @@ export class PoliteSites {
       this.sites.set(url.host, site);
     }
     return site;
+  }
+
+  /** Before a retry pass: ask again for each robots.txt that couldn't be reached. */
+  async forgetUnreachable(): Promise<void> {
+    await Promise.all([...this.sites.values()].map((site) => site.forgetUnreachable()));
   }
 
   /** The site at `url` if this scan has already dealt with it. */

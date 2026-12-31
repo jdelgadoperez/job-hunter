@@ -43,6 +43,11 @@ describe("PoliteSite.pageRefusal", () => {
       { body: "User-agent: *\nDisallow: /careers" },
       "robots.txt disallows the careers page; not read",
     ],
+    [
+      "rules that name a captcha path",
+      { body: "User-agent: *\nDisallow: /captcha/\nDisallow: /careers" },
+      "robots.txt disallows the careers page; not read",
+    ],
     ["a robots.txt behind a 401", { status: 401 }, undefined],
     ["a robots.txt behind a 403", { status: 403, body: "Just a moment..." }, undefined],
     ["a challenge served as robots.txt", { body: "<title>Just a moment...</title>" }, undefined],
@@ -61,7 +66,7 @@ describe("PoliteSite.pageRefusal", () => {
   ];
   it.each(cases)("with %s", async (_name, robots, expected) => {
     const { sites } = setup({ [ROBOTS]: robots });
-    expect(await sites.at(CAREERS).pageRefusal(CAREERS)).toBe(expected);
+    expect((await sites.at(CAREERS).pageRefusal(CAREERS))?.reason).toBe(expected);
   });
 
   it("follows a robots.txt redirect to another host", async () => {
@@ -71,7 +76,7 @@ describe("PoliteSite.pageRefusal", () => {
         body: "User-agent: *\nDisallow: /careers",
       },
     });
-    expect(await sites.at(CAREERS).pageRefusal(CAREERS)).toMatch("disallows");
+    expect((await sites.at(CAREERS).pageRefusal(CAREERS))?.reason).toMatch("disallows");
   });
 });
 
@@ -101,6 +106,17 @@ describe("PoliteSites", () => {
     expect(site.requestsPerSpan).toBe(0);
   });
 
+  it("drops a careers-page GET still waiting its turn when the site asks to back off", async () => {
+    const { sites, calls } = setup({ [`${ORIGIN}/careers/1`]: { status: 429 } });
+    const site = sites.at(CAREERS);
+    const [, answer] = await Promise.all([
+      site.request(`${ORIGIN}/careers/1`),
+      readCareersPage(CAREERS.href, site.spaced()),
+    ]);
+    expect(answer).toEqual({ finalUrl: CAREERS.href });
+    expect(calls).toHaveLength(1);
+  });
+
   it("stops plain-HTTP requests at any block, and the careers page only at a 429 or 503", async () => {
     for (const [status, refusal] of [
       [403, undefined],
@@ -112,7 +128,7 @@ describe("PoliteSites", () => {
       expect(await site.request(`${ORIGIN}/careers/1`)).toEqual({ kind: "skipped" });
       expect(await site.request(`${ORIGIN}/careers/2`)).toEqual({ kind: "skipped" });
       expect(calls).toHaveLength(1);
-      expect(await site.pageRefusal(CAREERS)).toBe(refusal);
+      expect((await site.pageRefusal(CAREERS))?.reason).toBe(refusal);
     }
   });
 });

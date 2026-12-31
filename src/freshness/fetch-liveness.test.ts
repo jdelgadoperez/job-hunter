@@ -368,7 +368,7 @@ describe("re-checks of postings read through a sitemap", () => {
 
   it("doesn't re-check a rendered page's posting on a site the scan was told not to read", async () => {
     const { calls, politeSites, run } = await recheck({}, [posting("gone", "browser")]);
-    politeSites.at(new URL(ORIGIN)).block("answered 429", 429);
+    politeSites.at(new URL(ORIGIN)).stop(429);
     expect(await run()).toEqual(["unknown"]);
     expect(calls).toEqual([]);
   });

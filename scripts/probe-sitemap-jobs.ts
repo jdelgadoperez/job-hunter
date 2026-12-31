@@ -62,7 +62,7 @@ async function probe(
   const careersUrl = new URL(lead.careersUrl);
   const site = sites.at(careersUrl);
   const refusal = await site.pageRefusal(careersUrl);
-  if (refusal) return { kind: "failed", warning: refusal };
+  if (refusal) return { kind: "failed", warning: refusal.reason };
   const page = await fetchCareersPage(lead.careersUrl, site.spaced());
   if (!page) return { kind: "no-page" };
   if (detectPhenomSite(page.html, page.finalUrl) || resolvePageBoard(page.finalUrl, page.html)) {

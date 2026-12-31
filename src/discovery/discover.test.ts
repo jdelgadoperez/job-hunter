@@ -1204,10 +1204,37 @@ describe("discover careers-page politeness", () => {
     expect(run.rendered).toEqual([CAREERS]);
   });
 
-  it.each([429, 500, 503])("stops at a robots.txt that answers %i", async (status) => {
+  it.each([429, 503])("stops at a robots.txt that answers %i", async (status) => {
     const run = await scan({ [ROBOTS]: { status }, [CAREERS]: { status: 403 } });
     expect(run.fetched).toEqual([ROBOTS]);
     expect(run.rendered).toEqual([]);
+  });
+
+  it("reports an unreachable robots.txt as a failure, after asking once more", async () => {
+    const run = await scan({ [ROBOTS]: { status: 500 }, [CAREERS]: { status: 403 } });
+    expect(run.fetched).toEqual([ROBOTS, ROBOTS]);
+    expect(run.rendered).toEqual([]);
+    expect(run.warnings).toEqual([
+      {
+        source: "Acme",
+        message: "robots.txt unreachable (unexpected status 500); site not read",
+        careersUrl: CAREERS,
+      },
+    ]);
+  });
+
+  it("reads the site on the retry when robots.txt was only down for a moment", async () => {
+    const routes: Record<string, Route> = {
+      get [ROBOTS]() {
+        robotsReads += 1;
+        return robotsReads === 1 ? { status: 500 } : { status: 404 };
+      },
+      [CAREERS]: { status: 403 },
+    };
+    let robotsReads = 0;
+    const run = await scan(routes);
+    expect(run.fetched).toEqual([ROBOTS, ROBOTS, CAREERS]);
+    expect(run.rendered).toEqual([CAREERS]);
   });
 
   it("doesn't render a page that redirects to a site whose robots.txt disallows it", async () => {

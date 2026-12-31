@@ -26,11 +26,13 @@ What stops the render:
 | Careers page | 429 or 503 | No: the site's read ends, with a warning that names the status |
 | Careers page | 401 or 403 | Yes, unless robots.txt disallows the page: some sites refuse plain HTTP but serve browsers |
 | Careers page | Another error, or no answer | Yes, unless robots.txt disallows the page |
-| robots.txt | Disallows the page, 429, 5xx, unreachable | No |
+| robots.txt | Disallows the page, 429, 503 | No |
+| robots.txt | Another 5xx, or unreachable | No: it's a failure, so the scan asks once more at the end and reports it if that fails too |
 | Sitemap or job page | 401, 403, 429, 503 or a bot challenge | No: this reader's own blocks end the site |
-| robots.txt | 401, 403 or a bot challenge | Only when the careers page itself didn't answer 2xx. When it did, this reader was up next, and it stops at a robots.txt block |
+| robots.txt | 401, 403 or a bot challenge | Yes, except when this reader gets the page (it answered 2xx and holds no connected board): the reader stops at a robots.txt block |
 
-If the careers page redirects to another host, that host's robots.txt decides whether it's rendered.
+If the careers page redirects to another host, the GET follows it there, and that host's robots.txt
+then decides whether it's rendered.
 
 When neither this reader nor the render finds anything, the scan warns ("no postings found…")
 instead of failing silently. A company stopped by these rules stays in the list, and none of its
@@ -39,16 +41,18 @@ postings expire because of it.
 ## Politeness
 
 `polite-site.ts` keeps one record per host for the whole scan, shared by the careers-page GET, this
-reader and the liveness re-checks. So robots.txt is read once per host, requests to a host are
-spaced whoever makes them, and a host that blocked a reader isn't asked again that scan.
+reader and the re-checks of its postings. So robots.txt is read once per host, those requests are
+spaced from one another, and once a host blocks this reader, neither it nor the re-checks ask again
+that scan, whichever company on the host they're for. A 429 or 503 also ends careers-page GETs and
+renders there. Browser renders and connector requests (Phenom, say) aren't spaced by it.
 
-- **robots.txt first.** It's the first request to the host. `Disallow`/`Allow` rules (for the
+- **robots.txt first.** It's the first request to the host, unless a careers page redirects there. `Disallow`/`Allow` rules (for the
   `job-hunter` agent, else `*`), `Crawl-delay` and `Sitemap:` lines are honored. A redirect is
   followed, even to another host. A missing file (404, 410 or another 4xx) allows everything, except
   401, 403 and 429, which count as a block for this reader and the re-checks. A 5xx or unreachable
   file means the site isn't read.
 - **Identifying User-Agent:** `job-hunter/1 (+https://github.com/jdelgadoperez/job-hunter)`, on
-  everything but the careers-page GET.
+  robots.txt, sitemaps, job pages and their re-checks.
 - **Spacing and per-site caps:** at least 1 second between requests to a site (longer when
   `Crawl-delay` says so), and at most 80 requests and 50 job pages per site per scan (a field pack's
   board sets its own page cap, plus 30 requests for robots.txt and sitemaps). A long
@@ -84,7 +88,8 @@ sitemap while its page stays up stays open.
 These re-checks follow the same rules as the reader: the identifying User-Agent, robots.txt, the
 spacing, and stopping at a block. At most three minutes' worth of spaced requests go to one site per
 scan (180, fewer with a long `Crawl-delay`); the rest wait for later scans. A re-check that
-robots.txt or a block prevents is inconclusive, and never expires the posting.
+robots.txt or a block prevents is inconclusive, and never expires the posting. The same goes for a
+rendered careers page's postings when robots.txt disallows them or the site answered 429 or 503.
 
 ## Measuring it
 
