@@ -28,6 +28,10 @@ export interface ScanStore {
     companies: CompanyRef[],
     options?: { computeRemoved?: boolean },
   ): DirectoryDiff | Promise<DirectoryDiff>;
+  /** The stored description of each of these postings the store has, by posting id. */
+  getPostingDescriptions(
+    ids: readonly string[],
+  ): Map<string, string> | Promise<Map<string, string>>;
   savePosting(posting: JobPosting, scanId?: number | null): void | Promise<void>;
   /**
    * Optional bulk upsert of many postings in one round-trip — the same semantics as calling

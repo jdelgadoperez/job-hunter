@@ -1,4 +1,5 @@
 import { makeCompanyId } from "@app/discovery/company-id";
+import { standInDescription } from "@app/discovery/connectors/job-description";
 import { boardSources, connectorBySource } from "@app/discovery/connectors/registry";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
 import {
@@ -21,6 +22,7 @@ import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
 import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-packs";
 import { normalizeCareersUrl } from "@app/domain/normalize";
+import { descriptionText } from "@app/domain/plain-text";
 import type { ScanProgressEvent } from "@app/domain/scan-progress";
 import type { JobPosting, Scorer, SkillProfile, Warning } from "@app/domain/types";
 import { detectLiveness, type LivenessSignal } from "@app/freshness/detect-liveness";
@@ -349,11 +351,14 @@ async function sourceScan(
     { computeRemoved: scope === "full" && !mainSourceFailed },
   );
 
+  // Done before scoring as well as saving, so a posting is scored on the text it keeps.
+  const described = await keepStoredDescriptions(repo, postings);
+
   // Enrich each posting with a normalized country derived from its location string — but only when
   // it doesn't already carry one. A feed-sourced posting may arrive with an authoritative country
   // from upstream; re-parsing its (looser) location string could overwrite that with a worse value,
   // so we never clobber an existing country. parseCountry is conservative: undefined when unparseable.
-  const enriched = postings.map((p) => {
+  const enriched = described.map((p) => {
     if (p.country !== undefined) return p;
     const country = parseCountry(p.location);
     return country !== undefined ? { ...p, country } : p;
@@ -402,7 +407,7 @@ async function sourceScan(
 
   return {
     scanId,
-    postings,
+    postings: described,
     companies,
     warnings: [...warnings, ...yieldWarnings],
     yieldDrops: yieldWarnings.map((w) => w.source),
@@ -411,6 +416,28 @@ async function sourceScan(
     failedLeadSources: sourced.failedLeadSources,
     ...diff,
   };
+}
+
+/**
+ * Give each posting whose description couldn't be read this scan the one already stored for it, so
+ * a failed read doesn't replace good text. A posting with no real text stored (it's new, or an
+ * earlier scan could only store its stand-in) keeps the description it came with.
+ */
+async function keepStoredDescriptions(
+  repo: ScanStore,
+  postings: JobPosting[],
+): Promise<JobPosting[]> {
+  const unread = postings.filter((p) => p.descriptionUnread).map((p) => p.id);
+  if (unread.length === 0) return postings;
+  const stored = await repo.getPostingDescriptions(unread);
+  return postings.map((posting) => {
+    if (!posting.descriptionUnread) return posting;
+    const { descriptionUnread: _resolved, ...rest } = posting;
+    const text = stored.get(posting.id);
+    // Stored descriptions went through `descriptionText`, so compare the stand-in the same way.
+    const isStandIn = text === descriptionText(standInDescription(posting));
+    return !text || isStandIn ? rest : { ...rest, description: text };
+  });
 }
 
 /**
@@ -536,7 +563,13 @@ async function sourceFromFeedAndTracked(
   const sources = personalOnly(discoverDeps.sources ?? LEAD_SOURCES);
   const local = await discover({ ...discoverDeps, sources, onProgress });
   const byId = new Map<string, JobPosting>();
-  for (const posting of [...feedPostings, ...local.postings]) byId.set(posting.id, posting);
+  for (const posting of feedPostings) byId.set(posting.id, posting);
+  for (const posting of local.postings) {
+    // A description the local crawl couldn't read stays marked unread, so the stored one still
+    // wins, but the feed's copy stands in better than the title and location.
+    const feedCopy = posting.descriptionUnread ? byId.get(posting.id) : undefined;
+    byId.set(posting.id, feedCopy ? { ...posting, description: feedCopy.description } : posting);
+  }
 
   const feedCompanyIds = new Set(
     feedPostings.map((p) => p.companyId).filter((id) => id !== undefined),

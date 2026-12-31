@@ -422,6 +422,17 @@ export class Repository {
     return row ? (JSON.parse(row.data) as SkillProfile) : undefined;
   }
 
+  /** The stored description of each of these postings that's in the database, by posting id. */
+  getPostingDescriptions(ids: readonly string[]): Map<string, string> {
+    const found = new Map<string, string>();
+    const select = this.db.prepare("SELECT description FROM postings WHERE id = ?");
+    for (const id of ids) {
+      const row = select.get(id) as { description: string } | undefined;
+      if (row) found.set(id, row.description);
+    }
+    return found;
+  }
+
   /**
    * Upsert a posting. When `scanId` is given, stamp it as last seen by that scan and clear any
    * prior expiry — so a posting that reappears after vanishing is revived rather than left expired.

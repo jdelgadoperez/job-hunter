@@ -59,6 +59,20 @@ describe("PostgresScanStore.recordDirectory", () => {
   });
 });
 
+describe("PostgresScanStore.getPostingDescriptions", () => {
+  test("reads the stored descriptions in one query, and none for no ids", async () => {
+    const sql = fakeSql([{ id: "p1", description: "stored text" }]);
+    const store = new PostgresScanStore(sql as never);
+    expect(await store.getPostingDescriptions([])).toEqual(new Map());
+    expect(sql.calls).toHaveLength(0);
+    expect(await store.getPostingDescriptions(["p1", "missing"])).toEqual(
+      new Map([["p1", "stored text"]]),
+    );
+    expect(sql.calls).toHaveLength(1);
+    expect(sql.calls[0]?.values).toEqual([["p1", "missing"]]);
+  });
+});
+
 describe("PostgresScanStore.pruneExpiredPostings", () => {
   test("deletes only postings expired longer than the retention window", async () => {
     const sql = fakeSql(Object.assign([], { count: 7 }));

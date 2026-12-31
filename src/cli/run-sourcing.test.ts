@@ -77,6 +77,7 @@ function fakeStore(
       newCompanies: [],
       removedCompanies: [],
     }),
+    getPostingDescriptions: () => new Map(),
     savePosting: (posting) => {
       saved.push(posting);
     },
@@ -432,6 +433,49 @@ describe("runSourcing", () => {
       "https://boards.greenhouse.io/acme",
     ]);
   });
+
+  // The board lists the job, but its page 404s; the shared feed has its full text.
+  it.each([
+    ["nothing", undefined, "The full text, from the feed"],
+    ["only the title and location", "Engineer — Berlin", "The full text, from the feed"],
+    ["an empty description", "", "The full text, from the feed"],
+    ["real text", "Stored text", "Stored text"],
+  ])(
+    "hybrid remote mode, local description unread: with %s stored, saves the best text",
+    async (_label, storedText, expected) => {
+      const url = "https://acme.breezy.hr/p/abc123-engineer";
+      const feedPosting: JobPosting = {
+        id: makePostingId({ source: "breezy", title: "Engineer", url }),
+        company: "acme",
+        title: "Engineer",
+        url,
+        source: "breezy",
+        description: "The full text, from the feed",
+        fetchedAt: new Date("2026-06-26T00:00:00Z"),
+      };
+      const { store, saved } = fakeStore();
+      if (storedText !== undefined)
+        store.getPostingDescriptions = () => new Map([[feedPosting.id, storedText]]);
+      await runSourcing({
+        repo: store,
+        feed: new FakePostingFeed({ postings: [feedPosting], warnings: [] }),
+        discoverDeps: {
+          fetcher: new RouteFetcher({
+            "https://acme.breezy.hr/json": JSON.stringify([
+              { id: "abc123", name: "Engineer", url, location: { name: "Berlin" } },
+            ]),
+          }),
+          renderer: new NullRenderer(),
+          sharedViewReader: new FakeSharedViewReader({}),
+          shareUrl: "",
+          settings: { getSetting: () => undefined },
+          trackedCompanies: [{ careersUrl: "https://acme.breezy.hr", name: "Acme" }],
+          delayMs: 0,
+        },
+      });
+      expect(saved.map((p) => p.description)).toEqual([expected]);
+    },
+  );
 
   it("persists postings in one batch call when the store supports savePostings", async () => {
     const greenhouse = JSON.stringify({
