@@ -59,7 +59,8 @@ if ($nodeMajor -lt 24) {
 }
 
 Write-Host "Installing dependencies..."
-npm install
+# --no-save: some npm versions would otherwise rewrite package-lock.json, which blocks updates.
+npm install --no-save
 
 # better-sqlite3 is job-hunter's only native dependency and ships a prebuilt binary for Windows x64,
 # so this normally needs no C++ compiler. npm can finish without that binary, and then nothing can

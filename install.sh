@@ -87,7 +87,8 @@ if [ "$NODE_MAJOR" -lt 24 ]; then
 fi
 
 echo "Installing dependencies…"
-npm install
+# --no-save: some npm versions would otherwise rewrite package-lock.json, which blocks updates.
+npm install --no-save
 
 # npm can finish without the native SQLite binary, and then nothing can open the database.
 if ! node scripts/check-sqlite.mjs; then
