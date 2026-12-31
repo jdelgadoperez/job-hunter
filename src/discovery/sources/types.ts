@@ -3,6 +3,9 @@ export type CompanyLead = {
   company: string;
   careersUrl: string;
   categories: string[];
+  /** The lead comes from a curated list of employers known to be hiring, so a board that answers with
+   *  no postings is worth a warning (it has probably moved). */
+  expectsPostings?: boolean;
 };
 
 import type { Warning } from "@app/domain/types";
