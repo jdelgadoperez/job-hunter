@@ -1,7 +1,9 @@
 import { connectorBySource } from "@app/discovery/connectors/registry";
+import { SITEMAP_SOURCE } from "@app/discovery/connectors/sitemap-jobs";
 import type { AtsConnector } from "@app/discovery/connectors/types";
+import { PoliteSites } from "@app/discovery/polite-site";
 import type { JobPosting } from "@app/domain/types";
-import type { Fetcher } from "@app/net/fetcher";
+import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import type { LivenessSignal } from "./detect-liveness";
 
@@ -31,7 +33,11 @@ export async function fetchLivenessSignal(
   return fetchHttpLivenessSignal(posting, deps);
 }
 
-type LivenessDeps = { fetcher: Fetcher };
+type LivenessDeps = {
+  fetcher: Fetcher;
+  /** The scan's careers sites, so re-checks keep the manners (and stops) of its crawl. */
+  politeSites?: PoliteSites;
+};
 
 function boardConnector(source: string): AtsConnector | undefined {
   return Object.hasOwn(connectorBySource, source) ? connectorBySource[source] : undefined;
@@ -39,10 +45,19 @@ function boardConnector(source: string): AtsConnector | undefined {
 
 async function fetchHttpLivenessSignal(
   posting: JobPosting,
-  deps: { fetcher: Fetcher },
+  deps: LivenessDeps,
 ): Promise<LivenessSignal> {
+  // Timeout, invalid URL, robots.txt or a block: statusCode 0 maps to "unknown" in detectLiveness.
+  const inconclusive: LivenessSignal = {
+    kind: "http",
+    statusCode: 0,
+    finalUrl: posting.url,
+    originalUrl: posting.url,
+    bodyText: "",
+  };
   try {
-    const res = await deps.fetcher.fetch(posting.url);
+    const res = await fetchJobPage(posting, deps);
+    if (!res) return inconclusive;
     return {
       kind: "http",
       statusCode: res.statusCode,
@@ -51,15 +66,27 @@ async function fetchHttpLivenessSignal(
       bodyText: res.bodyText,
     };
   } catch {
-    // Timeout / invalid URL: statusCode 0 maps to "unknown" in detectLiveness.
-    return {
-      kind: "http",
-      statusCode: 0,
-      finalUrl: posting.url,
-      originalUrl: posting.url,
-      bodyText: "",
-    };
+    return inconclusive;
   }
+}
+
+/** The posting's own page, or undefined when its site says not to read it. */
+async function fetchJobPage(
+  posting: JobPosting,
+  deps: LivenessDeps,
+): Promise<FetchResponse | undefined> {
+  if (posting.source === SITEMAP_SOURCE) {
+    const url = new URL(posting.url);
+    const got = await (deps.politeSites ?? new PoliteSites(deps.fetcher)).at(url).recheck(url);
+    return got.kind === "response" ? got.res : undefined;
+  }
+  // A rendered careers page's postings live on the page itself or beside it: when this scan was told
+  // not to read the site, neither does the re-check.
+  if (posting.source === "browser" && deps.politeSites) {
+    const url = new URL(posting.url);
+    if (await deps.politeSites.known(url)?.pageRefusal(url)) return undefined;
+  }
+  return deps.fetcher.fetch(posting.url);
 }
 
 /** In-flight cap for the per-URL re-check of one group, matching the crawl's tight-lane cap. */
@@ -85,9 +112,15 @@ export async function fetchLivenessSignalsForBoard(
   const connector = boardConnector(source);
   if (!connector) {
     const limit = pLimit(HTTP_RECHECK_CONCURRENCY);
+    // One spacing and one robots.txt read for the group, even when the caller shares none.
+    const shared = { ...deps, politeSites: deps.politeSites ?? new PoliteSites(deps.fetcher) };
+    // A site takes only so many re-checks per scan (fewer with a long `Crawl-delay`). Start
+    // somewhere else each time, so postings that stay open don't keep the rest from their turn.
+    const start = Math.floor(Math.random() * postings.length);
+    const rotated = [...postings.slice(start), ...postings.slice(0, start)];
     const entries = await Promise.all(
-      postings.map((posting) =>
-        limit(async () => [posting.id, await fetchHttpLivenessSignal(posting, deps)] as const),
+      rotated.map((posting) =>
+        limit(async () => [posting.id, await fetchHttpLivenessSignal(posting, shared)] as const),
       ),
     );
     return new Map(entries);

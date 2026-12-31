@@ -5,6 +5,7 @@ import { detectPhenomSite } from "../src/discovery/connectors/phenom";
 import { SitemapJobsConnector } from "../src/discovery/connectors/sitemap-jobs";
 import { MemoryDescriptionCache } from "../src/discovery/description-cache";
 import { resolvePageBoard } from "../src/discovery/embedded-board";
+import { PoliteSites } from "../src/discovery/polite-site";
 import { resolveAts } from "../src/discovery/resolve-ats";
 import { airtableRowsToLeads, resolveShareUrl } from "../src/discovery/sources/airtable";
 import { PlaywrightSharedViewReader } from "../src/discovery/sources/airtable-playwright";
@@ -56,14 +57,20 @@ async function probe(
   lead: Lead,
   fetcher: HttpFetcher,
   reader: SitemapJobsConnector,
+  sites: PoliteSites,
 ): Promise<Outcome> {
-  const page = await fetchCareersPage(lead.careersUrl, fetcher);
+  const careersUrl = new URL(lead.careersUrl);
+  const site = sites.at(careersUrl);
+  const refusal = await site.pageRefusal(careersUrl);
+  if (refusal) return { kind: "failed", warning: refusal.reason };
+  const page = await fetchCareersPage(lead.careersUrl, site.spaced());
   if (!page) return { kind: "no-page" };
   if (detectPhenomSite(page.html, page.finalUrl) || resolvePageBoard(page.finalUrl, page.html)) {
     return { kind: "claimed" };
   }
   const result = await reader.fetchPostings(page, fetcher, {
     companyName: lead.company,
+    sites,
     descriptionCache: new MemoryDescriptionCache(),
   });
   if (!result.ok) return { kind: "failed", warning: result.warning };
@@ -91,6 +98,7 @@ async function main(): Promise<void> {
 
   const fetcher = new HttpFetcher(TIMEOUT_MS);
   const reader = new SitemapJobsConnector();
+  const sites = new PoliteSites(fetcher);
   const run = pLimit(CONCURRENCY);
   let done = 0;
   const outcomes = await Promise.all(
@@ -98,7 +106,7 @@ async function main(): Promise<void> {
       run(async () => {
         let outcome: Outcome;
         try {
-          outcome = await probe(lead, fetcher, reader);
+          outcome = await probe(lead, fetcher, reader, sites);
         } catch (error) {
           outcome = { kind: "failed", warning: `threw: ${String(error).slice(0, 80)}` };
         }

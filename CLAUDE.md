@@ -38,9 +38,9 @@ npx vitest run src/discovery/discover.test.ts -t "name" # one test by name
 ```
 
 CI (`.github/workflows/ci.yml`) runs four jobs in parallel: lint + typecheck + typecheck:web +
-typecheck:scripts + the review-gate script's shell test; test:coverage (unit + integration in one run,
-with the gate); test:web + build:web; and the Supabase migrations applied by the worker's runner to a
-local `supabase db start` database (all on the first run, none on the second). A `check`
+typecheck:scripts + the shell tests (review-gate script, macOS service start); test:coverage
+(unit + integration in one run, with the gate); test:web + build:web; and the Supabase migrations
+applied by the worker's runner to a local `supabase db start` database (all on the first run, none on the second). A `check`
 job gathers them into the single status the `main` ruleset requires. The ruleset also requires
 three `review-gate/*` statuses (code review, staff-eng pre-flight, security review) on the head of a
 `claude/*` PR, posted by `.claude/hooks/record-review.sh` (directly, or through a PR comment that
@@ -49,8 +49,9 @@ them "not required" on other PRs and carries them across pushes that leave the P
 (see `.claude/rules/review-gate.md`).
 `.github/workflows/install.yml` runs the documented installer on Windows (x64, ARM64), macOS (Apple
 Silicon, Intel) and Linux runners (Linux also with npm 12) and uses the app (command, background
-service, API, dashboard in Chromium); it isn't part of `check`. It runs daily on main, on PRs that
-touch install files (its `paths` list), and by hand, but not on other PRs, release PRs or merges.
+service, API, dashboard in Chromium, an update across a lockfile change); it isn't part of `check`.
+It runs daily on main, on PRs that touch install files (its `paths` list), and by hand, but not on
+other PRs, release PRs or merges.
 Match `.nvmrc` (Node 24; 22+ required).
 
 ### Opt-in, network/browser-bound smoke scripts (excluded from CI and coverage)
@@ -70,11 +71,13 @@ real browser, no live network.
 - **`src/discovery/`** — finds companies and their postings. `discover.ts` merges the Airtable
   directory (`sources/airtable.ts`, read live via Playwright in prod) with user-tracked companies,
   de-dups by normalized careers URL, then for each lead either resolves a known ATS connector
-  (`resolve-ats.ts`). A careers page on the company's own domain gets one plain GET first
-  (`careers-page.ts`): a Phenom site, or a page that redirects to or embeds exactly one connected
-  board (`embedded-board.ts`), is read by that connector; anything else is read through its sitemap
-  and job pages' `JobPosting` data (`connectors/sitemap-jobs.ts`, robots.txt first; see
-  `docs/sitemap-jobs.md`), and failing that rendered in a browser (`connectors/browser.ts`).
+  (`resolve-ats.ts`). A careers page on the company's own domain gets robots.txt and then one plain
+  GET first (`careers-page.ts`; `polite-site.ts` holds each host's robots.txt, spacing and blocks for
+  the whole scan, liveness re-checks included): a Phenom site, or a page that redirects to or embeds
+  exactly one connected board (`embedded-board.ts`), is read by that connector; anything else is read
+  through its sitemap and job pages' `JobPosting` data (`connectors/sitemap-jobs.ts`; see
+  `docs/sitemap-jobs.md`), and failing that rendered in a browser (`connectors/browser.ts`), unless
+  robots.txt, a 429/503, or a block on the sitemap reader says not to.
   Hosts we deliberately don't scrape (LinkedIn/Indeed — see `unscrapable.ts`) are skipped and
   surfaced for manual review. Failures become `Warning`s; discovery never throws.
 - **`src/discovery/feed/`** — posting feeds merged into a scan by `runSourcing`: the hosted feed,

@@ -3,6 +3,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { jobDescription } from "./job-description";
 import { extractJsonLdDescription } from "./jsonld";
 import { BreezyFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
@@ -40,14 +41,14 @@ export class BreezyConnector implements AtsConnector {
     const postings = await Promise.all(
       refs.map((ref) =>
         limit(async () => {
-          const description = await this.fetchDescription(ref, fetcher);
+          const text = await this.fetchDescription(ref, fetcher);
           return {
             id: makePostingId({ source: this.source, title: ref.title, url: ref.url }),
             company: slug,
             title: ref.title,
             url: ref.url,
             source: this.source,
-            description,
+            ...jobDescription(text, ref),
             location: ref.location,
             fetchedAt,
           } satisfies JobPosting;
@@ -58,16 +59,15 @@ export class BreezyConnector implements AtsConnector {
     return { ok: true, postings };
   }
 
-  /** Read a position page and pull its JSON-LD description; fall back to title + location. */
-  private async fetchDescription(ref: BreezyJobRef, fetcher: Fetcher): Promise<string> {
-    const fallback = ref.location ? `${ref.title} — ${ref.location}` : ref.title;
+  /** Read a position page and pull its JSON-LD description; `undefined` when there's none. */
+  private async fetchDescription(ref: BreezyJobRef, fetcher: Fetcher): Promise<string | undefined> {
     try {
       const res = await fetcher.fetch(ref.url);
-      if (res.statusCode < 200 || res.statusCode >= 300) return fallback;
-      return extractJsonLdDescription(res.bodyText) ?? fallback;
+      if (res.statusCode < 200 || res.statusCode >= 300) return undefined;
+      return extractJsonLdDescription(res.bodyText);
     } catch {
-      // A failed position-page fetch is inconclusive, not fatal — degrade to the fallback.
-      return fallback;
+      // A failed position-page fetch is inconclusive, not fatal.
+      return undefined;
     }
   }
 }

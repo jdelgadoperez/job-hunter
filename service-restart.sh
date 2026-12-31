@@ -10,7 +10,8 @@ if [ ! -f "$PLIST" ]; then
   exit 1
 fi
 # Delegate to the proven stop + start scripts rather than re-implementing the launchctl dance.
-# bootout is asynchronous, so running them as separate processes lets launchd settle the unload
-# before start's bootstrap runs — inlining the calls races and can leave the agent unloaded.
+# bootout is asynchronous, and starting again before launchd has unloaded the agent fails. That's
+# safe here because service-stop.sh waits for the unload first (wait_for_unload in
+# scripts/service/common.sh).
 ./service-stop.sh
 ./service-start.sh

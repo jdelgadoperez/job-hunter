@@ -108,6 +108,14 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     return { newCompanies, removedCompanies };
   }
 
+  /** The stored description of each of these postings that's in the database, in one query. */
+  async getPostingDescriptions(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.sql<{ id: string; description: string }[]>`
+      SELECT id, description FROM postings WHERE id = ANY(${[...ids]})`;
+    return new Map(rows.map((row) => [row.id, row.description]));
+  }
+
   async savePosting(posting: JobPosting, scanId: number | null = null): Promise<void> {
     const r = postingToRow(posting);
     await this.sql`
@@ -212,7 +220,7 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     const rows = await this.sql<
       { url: string; fingerprint: string; description: string; fetched_at: Date | string }[]
     >`SELECT url, fingerprint, description, fetched_at FROM description_cache
-      WHERE url = ANY(${this.sql.array([...urls])})`;
+      WHERE url = ANY(${[...urls]})`;
     for (const row of rows) {
       found.set(row.url, {
         fingerprint: row.fingerprint,

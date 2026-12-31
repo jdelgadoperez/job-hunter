@@ -10,7 +10,7 @@ if [ ! -f "$PLIST" ]; then
   echo "Not installed."
   exit 0
 fi
-if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+if agent_loaded; then
   echo "Running. Dashboard at http://localhost:48373"
 else
   echo "Installed but not running. Run ./service-start.sh"

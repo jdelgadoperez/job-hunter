@@ -4,6 +4,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { jobDescription } from "./job-description";
 import { pagedReadEnd } from "./paging";
 import { SmartRecruitersDetail, SmartRecruitersFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
@@ -37,14 +38,14 @@ export class SmartRecruitersConnector implements AtsConnector {
     const postings = await Promise.all(
       listResult.jobs.map((job) =>
         limit(async () => {
-          const { description, url } = await this.fetchDetail(slug, job, fetcher);
+          const { text, url } = await this.fetchDetail(slug, job, fetcher);
           return {
             id: makePostingId({ source: this.source, title: job.title, url }),
             company: slug,
             title: job.title,
             url,
             source: this.source,
-            description,
+            ...jobDescription(text, job),
             location: job.location,
             ...(job.postedAt ? { postedAt: job.postedAt } : {}),
             fetchedAt,
@@ -108,29 +109,25 @@ export class SmartRecruitersConnector implements AtsConnector {
   }
 
   /**
-   * Fetch a posting's full description and canonical URL from its detail endpoint. Falls back to a
-   * title/location description and a synthesized board URL when the detail can't be read.
+   * Fetch a posting's full description and canonical URL from its detail endpoint. When the detail
+   * can't be read there's no description, and the URL is a synthesized board URL.
    */
   private async fetchDetail(
     slug: string,
     job: SmartRecruitersJobRef,
     fetcher: Fetcher,
-  ): Promise<{ description: string; url: string }> {
+  ): Promise<{ text?: string; url: string }> {
     const fallbackUrl = `https://jobs.smartrecruiters.com/${slug}/${job.id}`;
-    const fallbackDescription = job.location ? `${job.title} — ${job.location}` : job.title;
 
     const detailUrl = `${API_BASE}/${slug}/postings/${job.id}`;
     const result = await fetchFeed(fetcher, detailUrl, SmartRecruitersDetail);
-    if (!result.ok) return { description: fallbackDescription, url: fallbackUrl };
+    if (!result.ok) return { url: fallbackUrl };
 
     const sections = result.data.jobAd?.sections;
-    const description = [sections?.jobDescription?.text, sections?.qualifications?.text]
-      .filter((text): text is string => Boolean(text?.trim()))
+    const text = [sections?.jobDescription?.text, sections?.qualifications?.text]
+      .filter((section): section is string => Boolean(section?.trim()))
       .join("\n\n");
 
-    return {
-      description: description || fallbackDescription,
-      url: result.data.postingUrl ?? fallbackUrl,
-    };
+    return { text, url: result.data.postingUrl ?? fallbackUrl };
   }
 }

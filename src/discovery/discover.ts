@@ -7,7 +7,7 @@ import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
 import { withTimeout } from "@app/net/with-timeout";
 import pLimit from "p-limit";
-import { fetchCareersPage } from "./careers-page";
+import { readCareersPage } from "./careers-page";
 import { makeCompanyId } from "./company-id";
 import { BrowserConnector, type PageRenderer } from "./connectors/browser";
 import { detectPhenomSite } from "./connectors/phenom";
@@ -16,6 +16,7 @@ import { SitemapJobsConnector, type SitemapJobsResult } from "./connectors/sitem
 import type { ConnectorContext, ConnectorResult } from "./connectors/types";
 import type { DescriptionCache } from "./description-cache";
 import { boardAt, boardKey, type PageBoard, resolvePageBoard } from "./embedded-board";
+import { asksToBackOff, type PacingOptions, type PageRefusal, PoliteSites } from "./polite-site";
 import { type ResolvedAts, resolveAts } from "./resolve-ats";
 import type { SharedViewReader } from "./sources/airtable";
 import { LEAD_SOURCES } from "./sources/registry";
@@ -44,8 +45,10 @@ export type DiscoverDeps = {
   descriptionCache?: DescriptionCache;
   /** Normalized careers URLs to exclude from the retry pass (still attempted on the main pass). */
   skipRetryFor?: Set<string>;
-  /** The sitemap + JobPosting reader for careers pages nothing else claims (injected for tests). */
-  sitemapJobs?: SitemapJobsConnector;
+  /** The scan's careers sites (robots.txt, spacing, blocks), shared with its liveness re-checks. */
+  politeSites?: PoliteSites;
+  /** How `politeSites` waits between requests to a site when it isn't given (tests pass a fake). */
+  pacing?: PacingOptions;
   /** Normalized careers URLs to skip among DIRECTORY leads (an incremental scan's fresh companies).
    *  Tracked companies are never skipped. */
   skipCareersUrls?: Set<string>;
@@ -182,7 +185,8 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
   deps.onProgress?.({ kind: "leads", total: leads.length });
 
   const browser = new BrowserConnector();
-  const sitemapJobs = deps.sitemapJobs ?? new SitemapJobsConnector();
+  const sites = deps.politeSites ?? new PoliteSites(fetcher, deps.pacing);
+  const sitemapJobs = new SitemapJobsConnector();
   const byId = new Map<string, JobPosting>();
   let started = 0;
 
@@ -279,38 +283,84 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     if (isUnscrapableHost(lead.careersUrl)) {
       return { ok: true, postings: [] };
     }
-    // A careers page on the employer's own domain gets one plain GET before the much heavier
-    // render: it may be a Phenom site, redirect onto a board we read, or embed exactly one.
-    const page = await fetchCareersPage(lead.careersUrl, fetcher);
+    // robots.txt comes before anything else on the employer's own domain, and may close the page.
+    const careersUrl = new URL(lead.careersUrl);
+    const site = sites.at(careersUrl);
+    const refusal = await site.pageRefusal(careersUrl);
+    if (refusal) return refused(refusal);
+    // Then one plain GET before the much heavier render: the page may be a Phenom site, redirect
+    // onto a board we read, or embed exactly one.
+    const { page, statusCode, finalUrl } = await readCareersPage(lead.careersUrl, site.spaced());
+    // Asked to back off: rendering would be one more request. A 401 or 403 may refuse only plain
+    // HTTP, so those still get the render below.
+    if (statusCode !== undefined && asksToBackOff(statusCode)) {
+      for (const asked of [site, sites.at(new URL(finalUrl))]) asked.stop(statusCode);
+      return notRead(`careers page answered ${statusCode}; not read`);
+    }
     // What the sitemap reader found or why it stopped, kept for when the render finds nothing too.
     let sitemap: SitemapJobsResult | undefined;
     if (page) {
       const phenomBase = detectPhenomSite(page.html, page.finalUrl);
       if (phenomBase) return crawlPhenomSite(phenomBase, lead);
       const board = resolvePageBoard(page.finalUrl, page.html);
-      if (board) return crawlPageBoard(board, lead);
+      if (board) return crawlPageBoard(board, lead, page.finalUrl);
       // No connector claims the page: read the site's sitemap and job pages' JobPosting data.
       sitemap = await sitemapJobs
-        .fetchPostings(page, fetcher, connectorContext(lead))
+        .fetchPostings(page, fetcher, { ...connectorContext(lead), sites })
         .catch((error): SitemapJobsResult => ({ ok: false, warning: errorMessage(error) }));
       if (sitemap.ok && sitemap.postings.length > 0) return sitemap;
       // robots.txt or a block closes the site to us: rendering it instead would work around that.
       if (!sitemap.ok && "closed" in sitemap) {
-        return { ok: true, postings: [], partial: noPostingsNote(sitemap.warning) };
+        const { warning: reason, unreachable } = sitemap;
+        return refused({ reason, ...(unreachable ? { unreachable } : {}) });
       }
+      if (sitemap.ok && sitemap.blocked) return notRead(sitemap.partial);
     }
-    const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
+    const rendered = await renderPage(lead, finalUrl);
+    if (!rendered.ok) return refused(rendered.refusal);
+    const { postings } = rendered;
     if (postings.length > 0) return { ok: true, postings };
     // Nothing anywhere: say so rather than fail silently (not as a failure, so it isn't retried).
     const why = !sitemap ? undefined : sitemap.ok ? sitemap.partial : sitemap.warning;
     return { ok: true, postings, partial: noPostingsNote(why) };
   };
 
+  /** A careers page we were told not to read: a warning, never a failure (so it isn't retried) and
+   *  never a complete read (so nothing of the company's expires for it). */
+  const notRead = (why: string | undefined): ConnectorResult => ({
+    ok: true,
+    postings: [],
+    partial: noPostingsNote(why),
+  });
+
+  /** A robots.txt we couldn't reach is a failure, retried and counted like any other; the site's own
+   *  answer isn't. */
+  const refused = ({ reason, unreachable }: PageRefusal): ConnectorResult =>
+    unreachable ? { ok: false, warning: reason } : notRead(reason);
+
+  /** Render a careers page, unless the site it was answered from (`finalUrl`) says not to. */
+  const renderPage = async (
+    lead: CompanyLead,
+    finalUrl: string,
+  ): Promise<{ ok: true; postings: JobPosting[] } | { ok: false; refusal: PageRefusal }> => {
+    const answeredAt = new URL(finalUrl);
+    const refusal = await sites.at(answeredAt).pageRefusal(answeredAt);
+    if (refusal) return { ok: false, refusal };
+    return {
+      ok: true,
+      postings: await browser.fetchPostings(lead.careersUrl, lead.company, renderer),
+    };
+  };
+
   // A board found through a careers page. It runs under its own platform's concurrency cap, so
   // Workday's cap holds however the board was reached. It skips that lane's start spacing: every
   // lead queued its turn up front, so waiting for one here would hold this browser-lane slot until
   // the whole lane had started.
-  const crawlPageBoard = async (board: PageBoard, lead: CompanyLead): Promise<ConnectorResult> => {
+  const crawlPageBoard = async (
+    board: PageBoard,
+    lead: CompanyLead,
+    finalUrl: string,
+  ): Promise<ConnectorResult> => {
     if (board.connector === phenomConnector) return crawlPhenomSite(board.boardToken, lead);
     // A board another lead lists is crawled by that lead; an embed of it only adds the render below.
     const listed = board.signal === "embed" && listedBoards.has(boardKey(board));
@@ -320,7 +370,9 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     // A redirect means the page is the board. An embed is a reading of the page, so when its board
     // fails or is empty the page is still rendered, as before.
     if (board.signal === "redirect" || (result.ok && result.postings.length > 0)) return result;
-    const postings = await browser.fetchPostings(lead.careersUrl, lead.company, renderer);
+    const rendered = await renderPage(lead, finalUrl);
+    if (!rendered.ok) return result.ok ? refused(rendered.refusal) : result;
+    const { postings } = rendered;
     if (result.ok) return { ok: true, postings };
     // The render found what the board couldn't: keep the board's failure visible as a warning.
     if (postings.length > 0) {
@@ -346,6 +398,30 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
       if (!boardRead) return;
     }
     completeCompanyIds.add(makeCompanyId(lead.careersUrl));
+  };
+  /** Take in a lead's postings and its warnings (main pass and retry pass alike). */
+  const acceptResult = (lead: CompanyLead, result: Extract<ConnectorResult, { ok: true }>) => {
+    if (result.partial) warnings.push({ source: lead.company, message: result.partial });
+    // One warning per company, however many of its descriptions are missing. It isn't `partial`:
+    // every job was listed, so the read still counts as complete.
+    const unread = result.postings.filter((p) => p.descriptionUnread).length;
+    if (unread > 0) {
+      warnings.push({
+        source: lead.company,
+        message: `${unread} of ${result.postings.length} jobs had no readable description`,
+      });
+    }
+    noteRead(lead, result);
+    const companyId = makeCompanyId(lead.careersUrl);
+    for (const posting of result.postings) {
+      // Another lead may already have read the text this one couldn't: keep that.
+      const earlier = posting.descriptionUnread ? byId.get(posting.id) : undefined;
+      const read =
+        earlier && !earlier.descriptionUnread
+          ? { description: earlier.description, descriptionUnread: undefined }
+          : {};
+      byId.set(posting.id, { ...posting, ...read, companyId });
+    }
   };
   try {
     const collected = await Promise.all(
@@ -377,11 +453,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         failed.push({ lead, result });
         continue;
       }
-      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
-      noteRead(lead, result);
-      for (const posting of result.postings) {
-        byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
-      }
+      acceptResult(lead, result);
     }
 
     // Retry the failed leads once, unless a lead is explicitly skip-listed. Unlike the main pass, the
@@ -395,6 +467,8 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
     for (const site of phenomSites.values()) {
       if (site.leads.size === 0) delete site.crawl;
     }
+    // So is a robots.txt that couldn't be reached.
+    await sites.forgetUnreachable();
     let retryStarted = 0;
     const retried = await Promise.all(
       toRetry.map(async ({ lead }): Promise<{ lead: CompanyLead; result: ConnectorResult }> => {
@@ -427,11 +501,7 @@ export async function discover(deps: DiscoverDeps): Promise<DiscoverResult> {
         });
         continue;
       }
-      if (result.partial) warnings.push({ source: lead.company, message: result.partial });
-      noteRead(lead, result);
-      for (const posting of result.postings) {
-        byId.set(posting.id, { ...posting, companyId: makeCompanyId(lead.careersUrl) });
-      }
+      acceptResult(lead, result);
     }
     // File each shared Phenom site's jobs under its owner (see crawlPhenomSite).
     const leadOrder = new Map(leads.map((lead, index) => [lead, index]));
