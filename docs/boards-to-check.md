@@ -82,7 +82,7 @@ boards should serve the whole field, not one employer; a national board sets `co
 
 Google Jobs gets the keyword only: the parameter it had for remote roles is retired. ZipRecruiter
 and Monster take "Remote" as the location. ZipRecruiter has no last-week filter (it offers 1, 5, 10
-or 30 days), so its link doesn't set one.
+or 30 days), so its link doesn't set one, and no last-week parameter has been confirmed for Monster.
 
 Cornell's veterinary job board blocks automated requests like the AVMA, NAVTA and AAHA career
 centers do (#218). Its link opens the plain search page, as theirs do; no URL filters have been

@@ -313,7 +313,7 @@ const NONPROFIT_RESUME = `Jordan Example, CFRE
 - Wrote grant proposals and handled grant reporting for foundation and federal grants
 - Volunteer recruitment for community outreach events; kept the donor database in Raiser’s Edge
 ### Program Coordinator — Example Food Access Project (2014–2018)
-- Built the logic model and ran program evaluation with partner agencies`;
+- Built the program logic model and ran program evaluation with partner agencies`;
 
 const NONPROFIT_POSTINGS = {
   grants: posting(
@@ -365,6 +365,11 @@ describe("step 1 scoring for nonprofit work", () => {
     expect(suggested(ENG_RESUME)).toEqual([]);
     expect(suggested(PM_RESUME)).toEqual([]);
     expect(suggested(VET_RESUME)).toEqual(["veterinary"]);
+    // Finance, startup, sales and hardware wording that only sounds like nonprofit work.
+    const lookalikes =
+      "Hedge fund accounting; Series B fundraising; equity grant management; prospect research for " +
+      "outbound sales; plasma donor retention; PLC logic models; model monitoring and evaluation";
+    expect(suggested(lookalikes)).toEqual([]);
   });
 
   it("recognizes the resume's skills and ranks nonprofit roles above other fields", () => {
@@ -379,7 +384,7 @@ describe("step 1 scoring for nonprofit work", () => {
         "grants management",
         "volunteer management",
         "raiser's edge",
-        "logic models",
+        "program logic models",
         "cfre",
       ]),
     );

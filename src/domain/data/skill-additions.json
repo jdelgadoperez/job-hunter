@@ -803,7 +803,7 @@
       "since": 5
     },
     {
-      "name": "prospect research",
+      "name": "donor prospect research",
       "category": "nonprofit",
       "since": 5
     },
@@ -828,11 +828,6 @@
       "since": 5
     },
     {
-      "name": "community outreach",
-      "category": "nonprofit",
-      "since": 5
-    },
-    {
       "name": "community organizing",
       "category": "nonprofit",
       "since": 5
@@ -848,12 +843,12 @@
       "since": 5
     },
     {
-      "name": "monitoring and evaluation",
+      "name": "program monitoring and evaluation",
       "category": "nonprofit",
       "since": 5
     },
     {
-      "name": "logic models",
+      "name": "program logic models",
       "category": "nonprofit",
       "since": 5
     },
@@ -873,7 +868,7 @@
       "since": 5
     },
     {
-      "name": "fund accounting",
+      "name": "nonprofit fund accounting",
       "category": "nonprofit",
       "since": 5
     },
@@ -1450,11 +1445,6 @@
       "since": 5
     },
     {
-      "alias": "grant management",
-      "skill": "grants management",
-      "since": 5
-    },
-    {
       "alias": "grant reporting",
       "skill": "grants management",
       "since": 5
@@ -1510,28 +1500,13 @@
       "since": 5
     },
     {
-      "alias": "donor engagement",
-      "skill": "donor stewardship",
-      "since": 5
-    },
-    {
-      "alias": "donor retention",
-      "skill": "donor stewardship",
-      "since": 5
-    },
-    {
       "alias": "cultivate donors",
       "skill": "donor cultivation",
       "since": 5
     },
     {
-      "alias": "donor acquisition",
-      "skill": "donor cultivation",
-      "since": 5
-    },
-    {
       "alias": "donor prospecting",
-      "skill": "prospect research",
+      "skill": "donor prospect research",
       "since": 5
     },
     {
@@ -1605,11 +1580,6 @@
       "since": 5
     },
     {
-      "alias": "logic model",
-      "skill": "logic models",
-      "since": 5
-    },
-    {
       "alias": "nonprofit board",
       "skill": "nonprofit governance",
       "since": 5
@@ -1626,16 +1596,11 @@
     },
     {
       "alias": "nonprofit accounting",
-      "skill": "fund accounting",
+      "skill": "nonprofit fund accounting",
       "since": 5
     },
     {
       "alias": "humanitarian aid",
-      "skill": "humanitarian response",
-      "since": 5
-    },
-    {
-      "alias": "disaster relief",
       "skill": "humanitarian response",
       "since": 5
     },
@@ -1677,6 +1642,46 @@
     {
       "alias": "nonprofit cloud",
       "skill": "salesforce nonprofit success pack",
+      "since": 5
+    },
+    {
+      "alias": "fund-raising",
+      "skill": "fundraising",
+      "since": 5
+    },
+    {
+      "alias": "grant-writing",
+      "skill": "grant writing",
+      "since": 5
+    },
+    {
+      "alias": "non-profit governance",
+      "skill": "nonprofit governance",
+      "since": 5
+    },
+    {
+      "alias": "non-profit accounting",
+      "skill": "nonprofit fund accounting",
+      "since": 5
+    },
+    {
+      "alias": "non-profit fund accounting",
+      "skill": "nonprofit fund accounting",
+      "since": 5
+    },
+    {
+      "alias": "program logic model",
+      "skill": "program logic models",
+      "since": 5
+    },
+    {
+      "alias": "monitoring, evaluation and learning",
+      "skill": "program monitoring and evaluation",
+      "since": 5
+    },
+    {
+      "alias": "monitoring, evaluation, and learning",
+      "skill": "program monitoring and evaluation",
       "since": 5
     }
   ]
