@@ -8,16 +8,27 @@ vi.mock("playwright", () => ({ chromium: { launch } }));
 const URL_A = "http://93.184.215.14/careers";
 const LAUNCH_TIMEOUT = "browserType.launch: Timeout 30000ms exceeded.";
 
+const BROWSER_CLOSED = "browser.newPage: Target page, context or browser has been closed";
+
+/** A fake Chromium. After `crash()` it refuses new pages, as Playwright's does once disconnected. */
 function fakeBrowser() {
+  let connected = true;
   return {
-    newPage: async () => ({
-      route: async () => {},
-      goto: async () => null,
-      waitForLoadState: async () => {},
-      content: async () => "<html>jobs</html>",
-      unrouteAll: async () => {},
-      close: async () => {},
-    }),
+    isConnected: () => connected,
+    crash: () => {
+      connected = false;
+    },
+    newPage: async () => {
+      if (!connected) throw new Error(BROWSER_CLOSED);
+      return {
+        route: async () => {},
+        goto: async () => null,
+        waitForLoadState: async () => {},
+        content: async () => "<html>jobs</html>",
+        unrouteAll: async () => {},
+        close: async () => {},
+      };
+    },
     close: vi.fn(async () => {}),
   };
 }
@@ -53,6 +64,29 @@ describe("PlaywrightRenderer browser launch", () => {
     const results = await Promise.allSettled([renderer.render(URL_A), renderer.render(URL_A)]);
     expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
     expect(launch).toHaveBeenCalledOnce();
+  });
+
+  it("launches a new browser on the next render after the shared one crashed", async () => {
+    const crashed = fakeBrowser();
+    const relaunched = fakeBrowser();
+    launch.mockResolvedValueOnce(crashed).mockResolvedValueOnce(relaunched);
+    const renderer = new PlaywrightRenderer();
+    await renderer.render(URL_A);
+    crashed.crash();
+    await expect(renderer.render(URL_A)).resolves.toBe("<html>jobs</html>");
+    expect(launch).toHaveBeenCalledTimes(2);
+    await renderer.dispose();
+    expect(relaunched.close).toHaveBeenCalledOnce();
+  });
+
+  it("shares one relaunch between concurrent renders after a crash", async () => {
+    const crashed = fakeBrowser();
+    launch.mockResolvedValueOnce(crashed).mockImplementation(async () => fakeBrowser());
+    const renderer = new PlaywrightRenderer();
+    await renderer.render(URL_A);
+    crashed.crash();
+    await Promise.all([renderer.render(URL_A), renderer.render(URL_A)]);
+    expect(launch).toHaveBeenCalledTimes(2);
   });
 
   it("disposes quietly after a failed launch", async () => {
