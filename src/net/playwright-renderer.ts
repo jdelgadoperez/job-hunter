@@ -111,7 +111,7 @@ export async function routeNavigation<R extends InterceptedResponse>(
  * One Chromium process is launched lazily on the first render and reused for every subsequent
  * render in the scan (a fresh `page` per call keeps requests isolated). `dispose()` closes it once
  * at the end of discovery, amortizing the ~300ms–1s launch cost across the whole run instead of
- * paying it per company.
+ * paying it per company. If Chromium dies partway through, the next render launches a new one.
  */
 export class PlaywrightRenderer implements PageRenderer {
   private browser: Browser | null = null;
@@ -140,17 +140,24 @@ export class PlaywrightRenderer implements PageRenderer {
   }
 
   private async getBrowser(): Promise<Browser> {
-    if (this.browser) return this.browser;
-    // Coalesce concurrent first-render calls onto a single launch.
+    if (this.browser?.isConnected()) return this.browser;
+    if (this.browser) {
+      // Chromium crashed or was killed since the last render: forget it so this render launches a
+      // new one, instead of every later render in the scan failing on the dead browser.
+      this.browser = null;
+      this.launching = null;
+    }
+    // Coalesce concurrent calls onto a single launch.
     this.launching ??= this.launch();
-    this.browser = await this.launching;
-    return this.browser;
+    return await this.launching;
   }
 
   private async launch(): Promise<Browser> {
     try {
       const { chromium } = await import("playwright");
-      return await chromium.launch({ timeout: this.timeoutMs });
+      // Set here, once per launch, so a render resuming late can't put a dead browser back.
+      this.browser = await chromium.launch({ timeout: this.timeoutMs });
+      return this.browser;
     } catch (error) {
       // Forget the failed launch so the next render tries again: Chromium can be slow to start on a
       // machine that is waking up or busy, and that mustn't fail the rest of the scan's renders.
