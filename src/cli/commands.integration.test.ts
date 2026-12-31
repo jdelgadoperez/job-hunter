@@ -14,7 +14,10 @@ import { FakeResumeAiClient } from "@app/profile/resume-ai";
 import { Repository } from "@app/storage/repository";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  boardsAdd,
+  boardsEdit,
   boardsList,
+  boardsRemove,
   FEED_OUTAGE_GRACE_DAYS,
   listMatches,
   runProfile,
@@ -141,6 +144,36 @@ describe("boardsList", () => {
     const plain = capture();
     boardsList(repo, {}, plain.log);
     expect(plain.lines[0]).toContain("no keyword");
+    repo.close();
+  });
+});
+
+describe("the user's own boards", () => {
+  it("adds, edits and removes a board, and lists it with the built-in ones", () => {
+    const repo = newRepo();
+    const out = capture();
+    const input = { name: "Example Jobs", url: "https://jobs.example.org/search", keyword: "q" };
+    const line = () => {
+      const list = capture();
+      boardsList(repo, { keyword: "nurse", remote: true }, list.log);
+      expect(list.lines.some((l) => l.includes("LinkedIn"))).toBe(true);
+      return list.lines.find((l) => l.includes("Example Jobs"));
+    };
+    expect(boardsAdd(repo, input, out.log)).toBe(true);
+    expect(line()).toContain("https://jobs.example.org/search?q=nurse");
+    expect(line()).toContain("yours");
+
+    // Only the given fields change; the keyword parameter stays.
+    expect(boardsEdit(repo, "example jobs", { remote: "remote=true" }, out.log)).toBe(true);
+    expect(line()).toContain("search?q=nurse&remote=true");
+
+    expect(boardsAdd(repo, input, out.log)).toBe(false);
+    expect(out.lines.at(-1)).toContain("already have a board");
+    expect(boardsEdit(repo, "Example Jobs", { url: "ftp://x.test" }, out.log)).toBe(false);
+    expect(boardsEdit(repo, "LinkedIn", { name: "X" }, out.log)).toBe(false);
+    expect(boardsRemove(repo, "LinkedIn", out.log)).toBe(false);
+    expect(boardsRemove(repo, "user-example-jobs", out.log)).toBe(true);
+    expect(line()).toBeUndefined();
     repo.close();
   });
 });

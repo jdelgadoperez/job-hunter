@@ -587,6 +587,61 @@ describe("search links", () => {
     const unknown = await app.request("/api/search-links/nope/opened", { method: "POST" });
     expect(unknown.status).toBe(404);
   });
+
+  const send = (method: string, path: string, body?: unknown) =>
+    makeApp().request(path, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  it("adds, edits, opens and removes the user's own board without requesting it", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const input = { name: "Example Jobs", url: "https://jobs.example.org/search", keyword: "q" };
+    const added = await send("POST", "/api/search-links", input);
+    expect(added.status).toBe(201);
+    const { id } = await json<{ id: string }>(added);
+    const path = `/api/search-links/${id}`;
+    const find = async () =>
+      (await json<View>(await send("GET", "/api/search-links?keyword=nurse"))).links.find(
+        (l) => l.id === id,
+      );
+    expect(await find()).toMatchObject({
+      url: "https://jobs.example.org/search?q=nurse",
+      custom: input,
+    });
+
+    expect((await send("POST", `${path}/opened`)).status).toBe(200);
+    const { keyword: _keyword, ...withoutKeyword } = input;
+    expect((await send("PUT", path, withoutKeyword)).status).toBe(200);
+    expect(await find()).toMatchObject({
+      url: "https://jobs.example.org/search",
+      custom: withoutKeyword,
+      lastOpened: expect.any(String),
+    });
+
+    expect(await json(await send("DELETE", path))).toEqual({ removed: true });
+    expect(await json(await send("DELETE", path))).toEqual({ removed: false });
+    expect(await find()).toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("refuses a bad board with 400, and changes to a built-in one", async () => {
+    const url = "https://jobs.example.org/search";
+    for (const body of [
+      null,
+      { name: "X" },
+      { name: "X", url, keyword: 5 },
+      { name: "X", url: "javascript:alert(1)" },
+    ]) {
+      expect((await send("POST", "/api/search-links", body)).status).toBe(400);
+    }
+    expect((await send("PUT", "/api/search-links/linkedin", { name: "X", url })).status).toBe(404);
+    expect(await json(await send("DELETE", "/api/search-links/linkedin"))).toEqual({
+      removed: false,
+    });
+  });
 });
 
 describe("job-board feeds", () => {

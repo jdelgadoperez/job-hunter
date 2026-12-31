@@ -60,6 +60,14 @@ export function countryName(country: string): string {
   return country;
 }
 
+/** `url` with `params` set in its query, keeping whatever else the query holds. */
+function withParams(url: string, params: ReadonlyMap<string, string>): string {
+  if (params.size === 0) return url;
+  const full = new URL(url);
+  for (const [name, value] of params) full.searchParams.set(name, value);
+  return full.toString();
+}
+
 /**
  * Search links for the boards that fit the user: general boards plus the boards of their pack areas,
  * limited to boards that serve their country. Each link carries only the filters that board
@@ -75,7 +83,7 @@ export function buildSearchLinks(
     .filter((board) => board.packs === "all" || board.packs.some((p) => input.packAreas.has(p)))
     .filter((board) => !board.countries || !country || board.countries.includes(country))
     .map((board) => {
-      const params = new URLSearchParams();
+      const params = new Map<string, string>();
       const applied: string[] = [];
       if (keyword && board.keyword) {
         params.set(board.keyword, keyword);
@@ -88,7 +96,8 @@ export function buildSearchLinks(
         for (const [k, v] of Object.entries(board.remoteLocation)) params.set(k, v);
         applied.push("remote");
       }
-      if (country && board.location) {
+      // On a board where "Remote" goes in the location itself, the remote filter keeps that slot.
+      if (country && board.location && !params.has(board.location)) {
         params.set(board.location, country);
         applied.push("location");
       }
@@ -96,11 +105,10 @@ export function buildSearchLinks(
         for (const [k, v] of Object.entries(board.recent)) params.set(k, v);
         applied.push("last week");
       }
-      const query = params.toString();
       return {
         id: board.id,
         name: board.name,
-        url: query ? `${board.url}?${query}` : board.url,
+        url: withParams(board.url, params),
         applied,
       };
     });
@@ -109,7 +117,7 @@ export function buildSearchLinks(
 /** Settings key: a JSON object of board id → ISO time the user last opened its search link. */
 export const SEARCH_LINKS_OPENED_SETTING = "searchLinksOpened";
 
-type SettingsStore = {
+export type SettingsStore = {
   getSetting(key: string): string | undefined;
   setSetting(key: string, value: string): void;
 };
@@ -132,12 +140,12 @@ export function searchLinksOpened(
   }
 }
 
-/** Record that the user opened a board's search link. Returns false for an unknown board. */
+/** Record that the user opened a board's search link. Returns false for a board not in `list`. */
 export function markSearchLinkOpened(
   settings: SettingsStore,
   boardId: string,
+  list: SearchBoardList,
   at: Date = new Date(),
-  list: SearchBoardList = SEARCH_BOARDS,
 ): boolean {
   if (!list.boards.some((board) => board.id === boardId)) return false;
   const opened = { ...searchLinksOpened(settings), [boardId]: at.toISOString() };

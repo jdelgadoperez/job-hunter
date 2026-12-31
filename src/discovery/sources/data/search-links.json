@@ -59,6 +59,13 @@
       "url": "https://careers.aaha.org/jobs/"
     },
     {
+      "id": "cornell-cvm",
+      "name": "Cornell Veterinary Medicine Job Board",
+      "packs": ["veterinary"],
+      "countries": ["United States"],
+      "url": "https://cvmjobs.vet.cornell.edu/jobs/"
+    },
+    {
       "id": "chronicle",
       "name": "The Chronicle of Higher Education Jobs",
       "packs": ["education"],

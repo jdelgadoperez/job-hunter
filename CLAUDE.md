@@ -84,7 +84,8 @@ real browser, no live network.
   field packs' job boards read through their sitemap (`pack-boards.ts`, local scans only, picked
   by the profile's role keywords; a board is listed only after its terms are read).
 - **`src/discovery/search-links.ts`** — "boards to check": search URLs, filled from the profile,
-  for boards job-hunter can't read (`sources/data/search-links.json`, `docs/boards-to-check.md`).
+  for boards job-hunter can't read (`sources/data/search-links.json`, `docs/boards-to-check.md`), plus boards the user adds (`user-search-boards.ts`, stored in the
+  `userSearchBoards` setting).
   The server never requests these boards; the user's browser opens the links.
 - **`src/discovery/connectors/`** — per-ATS adapters (Greenhouse, Lever, Ashby via public feeds;
   Workday via a careers URL; Phenom by reading the JSON its pages embed, see `docs/phenom.md`). Shared singleton instances live in `registry.ts`; add a new connector

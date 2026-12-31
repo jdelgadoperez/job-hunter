@@ -1,4 +1,5 @@
 import { type ParseArgsConfig, parseArgs } from "node:util";
+import type { UserSearchBoardInput } from "@app/discovery/user-search-boards";
 import {
   DEFAULT_MIN_HEURISTIC,
   DEFAULT_SCORE_LIMIT,
@@ -25,6 +26,10 @@ export type Command =
   | { kind: "feeds-list" }
   | { kind: "feeds-remove"; url: string }
   | { kind: "boards"; keyword?: string; remote?: boolean }
+  | { kind: "boards-add"; board: UserSearchBoardInput }
+  /** `board` is the id or name of one the user added. */
+  | { kind: "boards-edit"; board: string; patch: Partial<UserSearchBoardInput> }
+  | { kind: "boards-remove"; board: string }
   | { kind: "profile"; resumePath: string }
   | {
       kind: "list";
@@ -78,6 +83,56 @@ function safeParse<T extends ParseArgsConfig>(config: T): SafeParseResult<T> {
 /** `--verbose` is global (applies to any command); detect it anywhere in argv, like `-h`/`-v`. */
 export function hasVerboseFlag(argv: string[]): boolean {
   return argv.some((a) => a === "--verbose");
+}
+
+/** `boards add|edit|remove`: the user's own search boards. */
+function parseBoardsChange(sub: "add" | "edit" | "remove", args: string[]): Command {
+  if (sub === "remove") {
+    const parsed = safeParse({ args, allowPositionals: true });
+    if (!parsed.ok) return { kind: "help", error: parsed.error };
+    const [board, ...extra] = parsed.value.positionals;
+    if (!board || extra.length > 0) {
+      return { kind: "help", error: "boards remove requires one board name (quote it) or id" };
+    }
+    return { kind: "boards-remove", board };
+  }
+  const parsed = safeParse({
+    args,
+    options: {
+      name: { type: "string", short: "n" },
+      url: { type: "string" },
+      "keyword-param": { type: "string" },
+      "location-param": { type: "string" },
+      "remote-param": { type: "string" },
+    },
+    allowPositionals: true,
+  });
+  if (!parsed.ok) return { kind: "help", error: parsed.error };
+  const { positionals, values } = parsed.value;
+  const [target, ...extra] = positionals;
+  const filters = {
+    ...(values["keyword-param"] !== undefined ? { keyword: values["keyword-param"] } : {}),
+    ...(values["location-param"] !== undefined ? { location: values["location-param"] } : {}),
+    ...(values["remote-param"] !== undefined ? { remote: values["remote-param"] } : {}),
+  };
+  if (sub === "add") {
+    if (!target || extra.length > 0 || !values.name || values.url !== undefined) {
+      return { kind: "help", error: "boards add requires one search URL and --name <name>" };
+    }
+    return { kind: "boards-add", board: { name: values.name, url: target, ...filters } };
+  }
+  if (!target || extra.length > 0) {
+    return { kind: "help", error: "boards edit requires one board name (quote it) or id" };
+  }
+  const patch = {
+    ...(values.name !== undefined ? { name: values.name } : {}),
+    ...(values.url !== undefined ? { url: values.url } : {}),
+    ...filters,
+  };
+  if (Object.keys(patch).length === 0) {
+    return { kind: "help", error: "boards edit needs something to change, like --url" };
+  }
+  return { kind: "boards-edit", board: target, patch };
 }
 
 export function parseCli(argv: string[]): Command {
@@ -226,6 +281,10 @@ export function parseCli(argv: string[]): Command {
     }
 
     case "boards": {
+      const [sub, ...boardRest] = rest;
+      if (sub === "add" || sub === "edit" || sub === "remove") {
+        return parseBoardsChange(sub, boardRest);
+      }
       const parsed = safeParse({
         args: rest,
         options: {

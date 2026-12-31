@@ -2,7 +2,13 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, CardHeader, ErrorNote, Loading } from "../components/ui";
 import { formatCount, formatRelativeTime } from "../format";
-import { useManualReviewCompanies, useMarkSearchLinkOpened, useSearchLinks } from "../hooks";
+import {
+  useManualReviewCompanies,
+  useMarkSearchLinkOpened,
+  useRemoveSearchBoard,
+  useSearchLinks,
+} from "../hooks";
+import { SearchBoardForm } from "./SearchBoardForm";
 
 /** Directory companies shown before "Show all". */
 const COMPANY_CAP = 8;
@@ -35,6 +41,10 @@ export function BoardsToCheck() {
     ...(remote !== undefined ? { remote } : {}),
   });
   const opened = useMarkSearchLinkOpened();
+  const remove = useRemoveSearchBoard();
+  /** The board form on screen: a new board, one being edited (its id), or none. */
+  const [form, setForm] = useState<"new" | { id: string } | undefined>(undefined);
+  const editingId = typeof form === "object" ? form.id : undefined;
   const manualReview = useManualReviewCompanies();
   const [showAll, setShowAll] = useState(false);
   const companies = useMemo(
@@ -46,11 +56,21 @@ export function BoardsToCheck() {
 
   return (
     <Card>
-      <CardHeader title="Boards to check" />
+      <CardHeader
+        title="Boards to check"
+        action={
+          form === "new" ? undefined : (
+            <Button variant="secondary" onClick={() => setForm("new")}>
+              Add a board
+            </Button>
+          )
+        }
+      />
       <p className="mt-1 text-sm text-muted">
         These boards don't let job-hunter read them, so here are searches with your filters filled
-        in. They open in your browser.
+        in. They open in your browser. Add any other board you check by hand.
       </p>
+      {form === "new" ? <SearchBoardForm onClose={() => setForm(undefined)} /> : null}
 
       {links.isPending ? <Loading /> : null}
       {links.error ? <ErrorNote error={links.error} /> : null}
@@ -82,33 +102,68 @@ export function BoardsToCheck() {
               <span>Remote only</span>
             </label>
           </div>
+          {remove.error ? (
+            <div className="mt-3">
+              <ErrorNote error={remove.error} />
+            </div>
+          ) : null}
           <ul className="mt-3 divide-y divide-rule">
             {view.links.map((link) => (
-              <li key={link.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <div className="text-fg">{link.name}</div>
-                  <div className="text-xs text-muted">
-                    {link.applied.length > 0
-                      ? `Filters: ${link.applied.join(", ")}`
-                      : "No filters (opens the board's search)"}
-                    {link.lastOpened
-                      ? ` · opened ${formatRelativeTime(link.lastOpened)}`
-                      : " · not opened yet"}
+              <li key={link.id} className="py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0 flex-[1_1_12rem]">
+                    <div className="break-words text-fg">{link.name}</div>
+                    <div className="text-xs text-muted">
+                      {link.applied.length > 0
+                        ? `Filters: ${link.applied.join(", ")}`
+                        : "No filters (opens the board's search)"}
+                      {link.lastOpened
+                        ? ` · opened ${formatRelativeTime(link.lastOpened)}`
+                        : " · not opened yet"}
+                    </div>
+                  </div>
+                  <div className="flex flex-none items-center gap-1">
+                    {link.custom ? (
+                      <>
+                        <Button
+                          variant="ghost"
+                          onClick={() => setForm({ id: link.id })}
+                          aria-label={`Edit ${link.name}`}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          onClick={() => remove.mutate(link.id)}
+                          disabled={remove.isPending}
+                          aria-label={`Remove ${link.name}`}
+                        >
+                          Remove
+                        </Button>
+                      </>
+                    ) : null}
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => opened.mutate(link.id)}
+                      // A middle-click opens a new tab without a click event.
+                      onAuxClick={(e) => {
+                        if (e.button === 1) opened.mutate(link.id);
+                      }}
+                      className="flex items-center gap-1 text-muted hover:text-fg"
+                    >
+                      search <ExternalLink size={13} aria-hidden="true" />
+                    </a>
                   </div>
                 </div>
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => opened.mutate(link.id)}
-                  // A middle-click opens a new tab without a click event.
-                  onAuxClick={(e) => {
-                    if (e.button === 1) opened.mutate(link.id);
-                  }}
-                  className="flex flex-none items-center gap-1 text-muted hover:text-fg"
-                >
-                  search <ExternalLink size={13} aria-hidden="true" />
-                </a>
+                {link.custom && editingId === link.id ? (
+                  <SearchBoardForm
+                    id={link.id}
+                    initial={link.custom}
+                    onClose={() => setForm(undefined)}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

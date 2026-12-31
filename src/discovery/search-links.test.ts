@@ -9,6 +9,7 @@ import {
   type SearchBoardList,
   searchLinksOpened,
 } from "./search-links";
+import { USER_BOARD_ID_PREFIX } from "./user-search-boards";
 
 const list: SearchBoardList = {
   version: 1,
@@ -113,8 +114,8 @@ describe("last opened", () => {
     const s = store("not json");
     expect(searchLinksOpened(s)).toEqual({});
     const at = new Date("2026-12-05T03:00:00Z");
-    expect(markSearchLinkOpened(s, "vet", at, list)).toBe(true);
-    expect(markSearchLinkOpened(s, "nope", at, list)).toBe(false);
+    expect(markSearchLinkOpened(s, "vet", list, at)).toBe(true);
+    expect(markSearchLinkOpened(s, "nope", list, at)).toBe(false);
     expect(searchLinksOpened(s)).toEqual({ vet: at.toISOString() });
     expect(searchLinksOpened(store('{"a":"2026-12-01T00:00:00Z","b":5,"c":"x"}'))).toEqual({
       a: "2026-12-01T00:00:00Z",
@@ -129,6 +130,8 @@ describe("bundled search boards", () => {
   it("have unique ids, https search pages and known packs", () => {
     const ids = SEARCH_BOARDS.boards.map((b) => b.id);
     expect(new Set(ids).size).toBe(ids.length);
+    // That prefix is reserved for the boards users add.
+    expect(ids.filter((id) => id.startsWith(USER_BOARD_ID_PREFIX))).toEqual([]);
     for (const board of SEARCH_BOARDS.boards) {
       expect(new URL(board.url).protocol, board.id).toBe("https:");
       if (board.packs !== "all") for (const p of board.packs) expect(known.has(p), p).toBe(true);

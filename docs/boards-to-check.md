@@ -25,10 +25,38 @@ sends a request to these boards**, not even to check a link.
   table). Pick a keyword (your role keywords are offered) and the remote filter; each board's link
   says which filters it applied and when you last opened it. The same card lists directory
   companies that only post on those boards.
-- **CLI:** `job-hunter boards [-k <keyword>] [--remote | --no-remote]`. A scan ends with a pointer
-  to it.
-- **API:** `GET /api/search-links?keyword=&remote=`, `POST /api/search-links/:id/opened`
-  (see [api.md](api.md)).
+- **CLI:** `job-hunter boards [-k <keyword>] [--remote | --no-remote]`, and `boards add`, `edit` and
+  `remove` for your own boards. A scan ends with a pointer to it.
+- **API:** `GET /api/search-links?keyword=&remote=`, `POST /api/search-links/:id/opened`,
+  and `POST`, `PUT` and `DELETE` for the user's own boards (see [api.md](api.md)).
+
+## Your own boards
+
+Add any board you check by hand; it shows after the built-in ones, with its own "last opened"
+date. In the dashboard, use **Add a board**; your boards also get **Edit** and **Remove**. From the
+CLI:
+
+```bash
+job-hunter boards add "https://jobs.example.org/search" --name "Example Jobs" \
+  --keyword-param q --location-param where --remote-param remote=true
+job-hunter boards edit "Example Jobs" --location-param ""   # an empty value clears a filter
+job-hunter boards remove "Example Jobs"
+```
+
+To find the parameters, run a search on the board and look at the address of the results page. In
+`https://jobs.example.org/search?q=nurse&where=Canada&remote=true&sort=date`, the keyword parameter
+is `q`, the location parameter is `where`, and the remote filter is `remote=true` (a parameter
+with its value). You can paste that whole address: the values of the parameters you name are
+dropped and filled in from your filters each time, and the rest (`sort=date`) stays. If the address
+doesn't show a filter, leave it out.
+
+- The location filled in is your home country's name. If a board takes "Remote" as a location, use
+  the same parameter for both (`--location-param l --remote-param l=Remote`); the remote filter
+  wins when it's on.
+- Only `http://` and `https://` addresses are accepted. The address is checked as text only;
+  job-hunter doesn't open it, so try the link once yourself.
+- Your boards are stored in the local database (the `userSearchBoards` setting) and never leave
+  your computer.
 
 ## Filters
 
@@ -38,7 +66,7 @@ link lists them (`keyword`, `remote`, `location`, `last week`), so an unsupporte
 breaks a link. Boards limited to one country (Indeed's US site, USAJobs, jobs.ac.uk) only show for
 users in that country, or with no country set.
 
-## The list
+## The built-in list
 
 `src/discovery/sources/data/search-links.json`. Each board has an `id`, `name`, `packs` (`"all"`
 or field-pack ids, shown only when one of them is among the user's pack areas: packs they included,
@@ -51,3 +79,7 @@ last week).
 To add a board, run a search on it in a browser with each filter you want, copy the URL, and map
 its parameters into an entry. Test the generated link in a browser before submitting. Field-pack
 boards should serve the whole field, not one employer; a national board sets `countries`.
+
+Cornell's veterinary job board blocks automated requests like the AVMA, NAVTA and AAHA career
+centers do (#218). Its link opens the plain search page, as theirs do; no URL filters have been
+confirmed for it.
