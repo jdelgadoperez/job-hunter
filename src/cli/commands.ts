@@ -10,6 +10,7 @@ import { isBoardFeedSource, JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/jo
 import { isPackBoardSource } from "@app/discovery/feed/pack-boards";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
+import { PoliteSites } from "@app/discovery/polite-site";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
 import {
   BASELINE_SCANS,
@@ -318,9 +319,16 @@ async function sourceScan(
           ),
         )
       : undefined;
-  const discoverDeps = skipCareersUrls
-    ? { ...deps.discoverDeps, skipCareersUrls }
-    : deps.discoverDeps;
+  // One set of careers sites for the whole scan, so the liveness re-checks below keep the crawl's
+  // robots.txt answers, spacing and blocks.
+  const politeSites =
+    deps.discoverDeps.politeSites ??
+    new PoliteSites(deps.discoverDeps.fetcher, deps.discoverDeps.pacing);
+  const discoverDeps = {
+    ...deps.discoverDeps,
+    politeSites,
+    ...(skipCareersUrls ? { skipCareersUrls } : {}),
+  };
 
   // Remote mode (feed set): pull the shared feed AND crawl only tracked companies locally. Otherwise
   // run the full local crawl. Both yield postings + the companies to snapshot + any warnings.
@@ -378,6 +386,7 @@ async function sourceScan(
     failedFeedSources,
     mainSourceFailed,
     fetcher: deps.discoverDeps.fetcher,
+    politeSites,
     onProgress,
   });
   // A source that found far fewer postings than in recent full scans probably broke quietly. Only
@@ -701,6 +710,7 @@ type ExpiryContext = {
   failedFeedSources: Set<string>;
   mainSourceFailed: boolean;
   fetcher: Fetcher;
+  politeSites: PoliteSites;
   onProgress?: (event: ScanProgressEvent) => void;
 };
 
@@ -765,9 +775,9 @@ async function expireClosedPostings(
 async function recheckLiveness(
   repo: ScanStore,
   candidates: JobPosting[],
-  ctx: Pick<ExpiryContext, "fetcher" | "onProgress">,
+  ctx: Pick<ExpiryContext, "fetcher" | "politeSites" | "onProgress">,
 ): Promise<number> {
-  const { fetcher, onProgress } = ctx;
+  const { fetcher, politeSites, onProgress } = ctx;
   if (candidates.length === 0) return 0;
   onProgress?.({ kind: "recheck", total: candidates.length });
 
@@ -824,7 +834,7 @@ async function recheckLiveness(
           group.source,
           group.company,
           group.postings,
-          { fetcher },
+          { fetcher, politeSites },
         );
         let expired = 0;
         for (const posting of group.postings) {

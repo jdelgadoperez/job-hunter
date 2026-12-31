@@ -1,5 +1,7 @@
 import { GreenhouseConnector } from "@app/discovery/connectors/greenhouse";
+import { PoliteSites } from "@app/discovery/polite-site";
 import { makePostingId } from "@app/discovery/posting-id";
+import { IDENTIFYING_USER_AGENT } from "@app/discovery/robots";
 import type { JobPosting } from "@app/domain/types";
 import { FakeFetcher, type Fetcher, type FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
@@ -272,5 +274,102 @@ describe("re-check connector lookup", () => {
     });
     const signal = await fetchLivenessSignal(posting, { fetcher });
     expect(signal.kind).toBe("http");
+  });
+});
+
+describe("re-checks of postings read through a sitemap", () => {
+  const ORIGIN = "https://acme.example";
+  const ROBOTS = `${ORIGIN}/robots.txt`;
+  const posting = (id: string, source = "sitemap"): JobPosting => ({
+    id,
+    company: "Acme",
+    title: "Engineer",
+    url: `${ORIGIN}/careers/${id}`,
+    source,
+    description: "",
+    fetchedAt: new Date(),
+  });
+
+  async function recheck(
+    routes: Record<string, { status?: number; body?: string }>,
+    postings: JobPosting[],
+  ) {
+    const calls: { url: string; at: number; agent: string | undefined }[] = [];
+    let clockMs = 0;
+    const fetcher: Fetcher = {
+      fetch: async (url, init) => {
+        calls.push({ url, at: clockMs, agent: init?.headers?.["user-agent"] });
+        const route = routes[url] ?? { status: 404 };
+        return { statusCode: route.status ?? 200, finalUrl: url, bodyText: route.body ?? "" };
+      },
+    };
+    const politeSites = new PoliteSites(fetcher, {
+      sleep: async (ms) => {
+        clockMs += ms;
+      },
+      clock: () => clockMs,
+    });
+    const run = async () => {
+      const signals = await fetchLivenessSignalsForBoard(
+        postings[0]?.source ?? "",
+        "Acme",
+        postings,
+        { fetcher, politeSites },
+      );
+      return postings.map((p) => detectLiveness(signals.get(p.id) ?? unreachable()));
+    };
+    return { calls, politeSites, run };
+  }
+
+  it("reads robots.txt first, identifies itself and spaces its requests", async () => {
+    const { calls, run } = await recheck({ [`${ORIGIN}/careers/open`]: { body: "Engineer" } }, [
+      posting("open"),
+      posting("gone"),
+    ]);
+    expect(await run()).toEqual(["live", "expired"]);
+    expect(calls[0]?.url).toBe(ROBOTS);
+    expect(calls.map((c) => c.at)).toEqual([0, 1_000, 2_000]);
+    expect(new Set(calls.map((c) => c.agent))).toEqual(new Set([IDENTIFYING_USER_AGENT]));
+  });
+
+  it("is inconclusive when robots.txt disallows, refuses or fails", async () => {
+    for (const robots of [
+      { body: "User-agent: *\nDisallow: /careers" },
+      { status: 403 },
+      { status: 429 },
+      { status: 500 },
+    ]) {
+      const { calls, run } = await recheck({ [ROBOTS]: robots }, [posting("gone")]);
+      expect(await run()).toEqual(["unknown"]);
+      expect(calls.map((c) => c.url)).toEqual([ROBOTS]);
+    }
+  });
+
+  it.each([401, 403, 429, 503])("stops at a %i, whatever the page says", async (status) => {
+    const blocked = { status, body: "This position has been filled." };
+    const { calls, run } = await recheck(
+      { [`${ORIGIN}/careers/a`]: blocked, [`${ORIGIN}/careers/b`]: blocked },
+      [posting("a"), posting("b")],
+    );
+    expect(await run()).toEqual(["unknown", "unknown"]);
+    // robots.txt and the first job page: the block ends the rest.
+    expect(calls).toHaveLength(2);
+  });
+
+  it("leaves what a long Crawl-delay has no room for to later scans", async () => {
+    const { calls, run } = await recheck({ [ROBOTS]: { body: "User-agent: *\nCrawl-delay: 90" } }, [
+      posting("a"),
+      posting("b"),
+      posting("c"),
+    ]);
+    expect((await run()).sort()).toEqual(["expired", "expired", "unknown"]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("doesn't re-check a rendered page's posting on a site the scan was told not to read", async () => {
+    const { calls, politeSites, run } = await recheck({}, [posting("gone", "browser")]);
+    politeSites.at(new URL(ORIGIN)).block("answered 429", 429);
+    expect(await run()).toEqual(["unknown"]);
+    expect(calls).toEqual([]);
   });
 });

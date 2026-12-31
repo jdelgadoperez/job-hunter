@@ -1,5 +1,4 @@
 import type { JobPosting } from "@app/domain/types";
-import { errorMessage } from "@app/net/error-message";
 import type { Fetcher } from "@app/net/fetcher";
 import type { CareersPage } from "../careers-page";
 import {
@@ -7,8 +6,9 @@ import {
   type CachedDescriptionEntry,
   planDetailFetches,
 } from "../description-cache";
+import { type PacingOptions, type PoliteSite, PoliteSites } from "../polite-site";
 import { makePostingId } from "../posting-id";
-import { ALLOW_ALL, IDENTIFYING_USER_AGENT, parseRobots, type RobotsRules } from "../robots";
+import type { RobotsRules } from "../robots";
 import { MAX_SITEMAP_FILES, readSitemap, type SitemapEntry } from "../sitemap";
 import { type JobPostingData, readJobPostingPage } from "./jsonld";
 import type { ConnectorContext, ConnectorResult } from "./types";
@@ -18,10 +18,10 @@ import type { ConnectorContext, ConnectorResult } from "./types";
  * engines do: its sitemap lists the job pages (with `lastmod`), and each job page carries schema.org
  * `JobPosting` data for Google for Jobs. Everything is plain HTTP with an identifying User-Agent.
  *
- * Politeness: robots.txt is read before any other request to the host, and its `Disallow` rules,
- * `Crawl-delay` and `Sitemap` lines are honored. Requests to a site are spaced (at least
- * `DEFAULT_DELAY_MS`) and capped per scan. A 401/403/429/503 or a bot challenge ends the site's crawl
- * with a warning: it is never retried or worked around.
+ * Politeness (`polite-site.ts`): robots.txt is read before any other request to the host, and its
+ * `Disallow` rules, `Crawl-delay` and `Sitemap` lines are honored. Requests to a site are spaced and
+ * capped per scan. A 401/403/429/503 or a bot challenge ends the site's crawl with a warning: it is
+ * never retried or worked around.
  *
  * Job pages are fetched only when new, when their `lastmod` changed, or when their cached copy is due
  * for a refresh; the rest come from the description cache, which holds the whole mapped posting.
@@ -42,15 +42,10 @@ function pagesLeftNote(left: number): string {
   return `${left} job pages left for later scans`;
 }
 
-/** Minimum spacing between two requests to one site. */
-const DEFAULT_DELAY_MS = 1_000;
 /** Job pages fetched per site per scan; the rest wait for later scans. */
 const MAX_JOB_PAGES = 50;
 /** Requests per site per scan on top of its job pages: robots.txt and sitemaps. */
 const OVERHEAD_REQUESTS = 30;
-/** Per-site politeness, not a scan limit: a slow `Crawl-delay` lowers the request cap to what fits
- *  in this span of spaced requests, so one slow site can't hold its lane for long. */
-const CRAWL_DELAY_SPAN_MS = 3 * 60_000;
 /** Job pages in a row without `JobPosting` data, before any has it, that end the crawl. */
 const BARREN_LIMIT = 5;
 /** Candidate job URLs considered per site (boards list tens of thousands). */
@@ -60,53 +55,32 @@ const MAX_CANDIDATES = 5_000;
 const JOB_SEGMENT =
   /(^|[/_.-])(jobs?|careers?|positions?|openings?|vacanc(y|ies)|opportunit(y|ies)|requisitions?|postings?)([/_.-]|$)/i;
 
-const HEADERS = { "user-agent": IDENTIFYING_USER_AGENT };
-
-/** Bodies that are a bot challenge, not the page. */
-const CHALLENGE_MARKERS = [
-  "cf-chl",
-  "challenge-platform",
-  "just a moment...",
-  "attention required! | cloudflare",
-  "captcha",
-];
-
-/** Statuses that mean "don't read this site": refused, throttled, or behind a challenge. */
-const BLOCKING_STATUSES = new Set([401, 403, 429, 503]);
-
 type Got =
   | { kind: "ok"; body: string }
   | { kind: "gone" }
   | { kind: "failed"; reason: string }
   | { kind: "skipped" };
 
-/** One site's polite request queue: robots rules, spacing and a request cap. */
+/** One read of a site: what the shared `PoliteSite` allows, on one host, under a request cap. */
 class SiteSession {
-  rules: RobotsRules = ALLOW_ALL;
-  /** Why the site stopped answering (a block or challenge); later requests are skipped. */
-  blocked: string | undefined;
   capReached = false;
-  private requests = 0;
-  private lastAt: number | undefined;
-  private maxRequests: number;
-  private delayMs = DEFAULT_DELAY_MS;
+  /** robots.txt counts toward the cap, whoever read it. */
+  private requests = 1;
+  private readonly maxRequests: number;
 
   constructor(
     private readonly host: string,
-    private readonly fetcher: Fetcher,
-    private readonly sleep: (ms: number) => Promise<void>,
-    private readonly clock: () => number,
+    private readonly site: PoliteSite,
+    private readonly rules: RobotsRules,
     /** Requests to the site per scan (robots.txt, sitemaps and job pages together). */
-    private readonly requestCap: number,
+    requestCap: number,
   ) {
-    this.maxRequests = requestCap;
+    this.maxRequests = Math.min(requestCap, site.requestsPerSpan);
   }
 
-  applyRobots(rules: RobotsRules): void {
-    this.rules = rules;
-    const crawlDelayMs = (rules.crawlDelaySec ?? 0) * 1_000;
-    this.delayMs = Math.max(DEFAULT_DELAY_MS, crawlDelayMs);
-    this.maxRequests = Math.min(this.requestCap, Math.floor(CRAWL_DELAY_SPAN_MS / this.delayMs));
+  /** Why the site stopped answering (a block or challenge); later requests are skipped. */
+  get blocked(): string | undefined {
+    return this.site.blocked;
   }
 
   /** Whether `url` is on this site and robots.txt lets us read it. */
@@ -126,45 +100,25 @@ class SiteSession {
       this.capReached = true;
       return { kind: "skipped" };
     }
-    if (this.lastAt !== undefined) {
-      const wait = this.lastAt + this.delayMs - this.clock();
-      if (wait > 0) await this.sleep(wait);
-    }
     this.requests += 1;
-    this.lastAt = this.clock();
-    let res: Awaited<ReturnType<Fetcher["fetch"]>>;
-    try {
-      res = await this.fetcher.fetch(url.href, { headers: HEADERS });
-    } catch (error) {
-      return { kind: "failed", reason: errorMessage(error) };
-    }
-    const body = res.bodyText;
-    if (BLOCKING_STATUSES.has(res.statusCode) || isChallenge(body)) {
-      this.blocked = BLOCKING_STATUSES.has(res.statusCode)
-        ? `answered ${res.statusCode}`
-        : "served a bot challenge";
-      return { kind: "skipped" };
-    }
-    if (res.statusCode === 404 || res.statusCode === 410) return { kind: "gone" };
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      return { kind: "failed", reason: `unexpected status ${res.statusCode}` };
+    const got = await this.site.request(url.href);
+    if (got.kind !== "response") return got;
+    const { statusCode, finalUrl, bodyText } = got.res;
+    if (statusCode === 404 || statusCode === 410) return { kind: "gone" };
+    if (statusCode < 200 || statusCode >= 300) {
+      return { kind: "failed", reason: `unexpected status ${statusCode}` };
     }
     // A redirect off the site is not this site's page.
-    if (res.finalUrl && hostOf(res.finalUrl) !== this.host) {
+    if (finalUrl && hostOf(finalUrl) !== this.host) {
       return { kind: "failed", reason: "redirected off the site" };
     }
-    return { kind: "ok", body };
+    return { kind: "ok", body: bodyText };
   }
 
   async text(url: string): Promise<string | undefined> {
     const got = await this.get(url);
     return got.kind === "ok" ? got.body : undefined;
   }
-}
-
-function isChallenge(body: string): boolean {
-  const head = body.slice(0, 20_000).toLowerCase();
-  return CHALLENGE_MARKERS.some((marker) => head.includes(marker));
 }
 
 function hostOf(url: string): string | undefined {
@@ -242,11 +196,10 @@ export function decodeCachedPage(description: string): CachedPage | undefined {
   }
 }
 
-export type SitemapJobsOptions = {
-  /** Waits between requests (tests pass a fake). */
-  sleep?: (ms: number) => Promise<void>;
-  /** Clock for request spacing (default `Date.now`). */
-  clock?: () => number;
+export type SitemapJobsContext = ConnectorContext & {
+  /** The scan's sites, so this read reuses the robots.txt and spacing of the careers-page GET.
+   *  Absent: the read keeps its own. */
+  sites?: PoliteSites;
 };
 
 /**
@@ -265,12 +218,10 @@ export type SiteReadOptions = {
   source?: string;
 };
 
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 export class SitemapJobsConnector {
   readonly source = SITEMAP_SOURCE;
 
-  constructor(private readonly options: SitemapJobsOptions = {}) {}
+  constructor(private readonly pacing: PacingOptions = {}) {}
 
   /**
    * Read a careers site's job pages. `page` is the careers page discovery already fetched (its HTML
@@ -279,7 +230,7 @@ export class SitemapJobsConnector {
   async fetchPostings(
     page: CareersPage,
     fetcher: Fetcher,
-    context: ConnectorContext = {},
+    context: SitemapJobsContext = {},
     read: SiteReadOptions = {},
   ): Promise<SitemapJobsResult> {
     let careers: URL;
@@ -289,18 +240,17 @@ export class SitemapJobsConnector {
       return { ok: false, warning: `unrecognized careers page URL: ${page.finalUrl}` };
     }
     const host = careers.hostname;
-    const session = new SiteSession(
-      host,
-      fetcher,
-      this.options.sleep ?? defaultSleep,
-      this.options.clock ?? Date.now,
-      (read.maxJobPages ?? MAX_JOB_PAGES) + OVERHEAD_REQUESTS,
-    );
+    const site = (context.sites ?? new PoliteSites(fetcher, this.pacing)).at(careers);
 
     // robots.txt comes first, before any other request to the host.
-    const robots = await readRobots(session, careers.origin);
-    if (!robots.ok) return robots;
-    session.applyRobots(robots.rules);
+    const robots = await site.robots(careers.origin);
+    if (!robots.ok) return { ok: false, warning: robots.warning, closed: true };
+    const session = new SiteSession(
+      host,
+      site,
+      robots.rules,
+      (read.maxJobPages ?? MAX_JOB_PAGES) + OVERHEAD_REQUESTS,
+    );
     if (!session.mayRead(careers)) {
       return {
         ok: false,
@@ -517,26 +467,6 @@ function linkCandidates(
 function joinPartial(...notes: (string | undefined)[]): string | undefined {
   const present = notes.filter((note): note is string => Boolean(note));
   return present.length > 0 ? present.join("; ") : undefined;
-}
-
-type RobotsRead = { ok: true; rules: RobotsRules } | Extract<SitemapJobsResult, { ok: false }>;
-
-/** RFC 9309: a missing file (404/410 and other 4xx) allows everything; a block, a challenge or an
- *  unreachable file means the site isn't read. */
-async function readRobots(session: SiteSession, origin: string): Promise<RobotsRead> {
-  const got = await session.get(`${origin}/robots.txt`);
-  if (got.kind === "ok") return { ok: true, rules: parseRobots(got.body) };
-  if (got.kind === "gone") return { ok: true, rules: ALLOW_ALL };
-  if (session.blocked)
-    return { ok: false, warning: `robots.txt ${session.blocked}; site not read`, closed: true };
-  const reason = got.kind === "failed" ? got.reason : "skipped";
-  // Other 4xx statuses mean there's no robots.txt to honor.
-  if (/^unexpected status 4\d\d$/.test(reason)) return { ok: true, rules: ALLOW_ALL };
-  return {
-    ok: false,
-    warning: `robots.txt unreachable (${reason}); site not read`,
-    closed: true,
-  };
 }
 
 function toPosting(

@@ -4,15 +4,14 @@ import type { Fetcher, FetchResponse } from "@app/net/fetcher";
 import { describe, expect, it } from "vitest";
 import { makeCompanyId } from "./company-id";
 import type { PageRenderer } from "./connectors/browser";
-import { SitemapJobsConnector } from "./connectors/sitemap-jobs";
 import { discover, laneKey, noPostingsNote } from "./discover";
 import { FakeSharedViewReader } from "./sources/airtable";
 import { AirtableSource } from "./sources/airtable-source";
 import type { LeadSource } from "./sources/types";
 
 const SHARE_URL = "https://airtable.com/appX/shrX/tblX";
-/** The sitemap reader without its politeness waits, so tests don't sleep. */
-const QUICK_SITEMAP = new SitemapJobsConnector({ sleep: async () => {} });
+/** Careers-site requests without their politeness waits, so tests don't sleep. */
+const QUICK = { sleep: async () => {} };
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -125,7 +124,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer(JSONLD_HTML, "https://boom.com/careers", gauge);
 
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -176,7 +175,7 @@ describe("discover", () => {
     };
 
     const { warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: { render: async () => "" },
       sharedViewReader: new FakeSharedViewReader(airtableData([...workday, ...greenhouse])),
@@ -225,7 +224,7 @@ describe("discover", () => {
     };
     let rendered = 0;
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: {
         render: async () => {
@@ -324,7 +323,7 @@ describe("discover", () => {
     };
     const rendered: string[] = [];
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: {
         render: async (url) => {
@@ -426,7 +425,7 @@ describe("discover", () => {
       },
     };
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: { render: async () => "" },
       sharedViewReader: new FakeSharedViewReader(
@@ -476,7 +475,7 @@ describe("discover", () => {
     };
     const progress: ScanProgressEvent[] = [];
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       onProgress: (event) => progress.push(event),
       fetcher,
       renderer: { render: async () => "" },
@@ -530,7 +529,7 @@ describe("discover", () => {
       },
     };
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: {
         render: async () => {
@@ -566,7 +565,7 @@ describe("discover", () => {
     );
 
     const { postings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: new GaugedRenderer("", "", new Gauge()),
       sharedViewReader: reader,
@@ -599,7 +598,7 @@ describe("discover", () => {
     );
 
     await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -626,7 +625,7 @@ describe("discover", () => {
     );
 
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -665,7 +664,7 @@ describe("discover", () => {
     );
 
     const { skipped, warnings, companies } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -699,7 +698,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", gauge);
 
     const { postings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -732,7 +731,7 @@ describe("discover", () => {
     );
 
     const { companies } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, gauge),
       renderer: new GaugedRenderer("", "", gauge),
       sharedViewReader: reader,
@@ -762,7 +761,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", new Gauge());
 
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -796,7 +795,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", gauge);
 
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -827,7 +826,7 @@ describe("discover", () => {
 
     const events: ScanProgressEvent[] = [];
     await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: new GaugedRenderer("", "", new Gauge()),
       sharedViewReader: reader,
@@ -865,7 +864,7 @@ describe("discover", () => {
     const renderer = new GaugedRenderer("", "", gauge);
 
     const { postings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer,
       sharedViewReader: reader,
@@ -898,7 +897,7 @@ describe("discover retry pass", () => {
     );
 
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -929,7 +928,7 @@ describe("discover retry pass", () => {
     );
 
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -966,7 +965,7 @@ describe("discover retry pass", () => {
     );
 
     const { warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -1014,7 +1013,7 @@ describe("discover retry pass", () => {
     const reader = new FakeSharedViewReader(airtableData(companies));
 
     const { warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -1046,7 +1045,7 @@ describe("discover retry pass", () => {
     );
 
     const { warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher: new GaugedFetcher({}, new Gauge()),
       renderer,
       sharedViewReader: reader,
@@ -1090,7 +1089,7 @@ describe("discover careers-site sitemap", () => {
     };
     const rendered: string[] = [];
     const { postings, warnings } = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       fetcher,
       renderer: {
         render: async (url) => {
@@ -1120,6 +1119,113 @@ describe("discover careers-site sitemap", () => {
         message: noPostingsNote("robots.txt disallows the careers page; not read"),
       },
     ]);
+  });
+});
+
+describe("discover careers-page politeness", () => {
+  const CAREERS = "https://acme.example/careers";
+  const ROBOTS = "https://acme.example/robots.txt";
+  const SITEMAP = "https://acme.example/sitemap.xml";
+  type Route = { status?: number; body?: string; finalUrl?: string };
+
+  async function scan(routes: Record<string, Route>, careersUrl = CAREERS) {
+    const fetched: string[] = [];
+    const rendered: string[] = [];
+    const result = await discover({
+      pacing: QUICK,
+      fetcher: {
+        fetch: async (url) => {
+          fetched.push(url);
+          const route = routes[url] ?? { status: 404 };
+          return {
+            statusCode: route.status ?? 200,
+            finalUrl: route.finalUrl ?? url,
+            bodyText: route.body ?? "",
+          };
+        },
+      },
+      renderer: {
+        render: async (url) => {
+          rendered.push(url);
+          return "";
+        },
+      },
+      sharedViewReader: new FakeSharedViewReader({}),
+      shareUrl: "",
+      delayMs: 0,
+      settings: { getSetting: () => undefined },
+      sources: [staticSource("a", [{ company: "Acme", careersUrl }])],
+    });
+    return { ...result, fetched, rendered };
+  }
+
+  it("reads robots.txt once, before the careers page, and shares it with the sitemap reader", async () => {
+    const { fetched, rendered } = await scan({ [CAREERS]: { body: "<p>Jobs</p>" } });
+    expect(fetched.slice(0, 3)).toEqual([ROBOTS, CAREERS, SITEMAP]);
+    expect(fetched.filter((url) => url === ROBOTS)).toHaveLength(1);
+    expect(rendered).toEqual([CAREERS]);
+  });
+
+  it("neither fetches nor renders a page robots.txt disallows", async () => {
+    const run = await scan({
+      [ROBOTS]: { body: "User-agent: *\nDisallow: /careers" },
+      [CAREERS]: {},
+    });
+    expect(run.fetched).toEqual([ROBOTS]);
+    expect(run.rendered).toEqual([]);
+    expect(run.warnings).toEqual([
+      {
+        source: "Acme",
+        message: noPostingsNote("robots.txt disallows the careers page; not read"),
+      },
+    ]);
+    // Still listed, and not read in full, so nothing of its is removed or expired.
+    expect(run.companies.map((c) => c.company)).toEqual(["Acme"]);
+    expect(run.completeCompanyIds.size).toBe(0);
+  });
+
+  it.each([429, 503])("ends the site's read when the careers page answers %i", async (status) => {
+    const run = await scan({ [CAREERS]: { status } });
+    expect(run.fetched).toEqual([ROBOTS, CAREERS]);
+    expect(run.rendered).toEqual([]);
+    expect(run.warnings).toEqual([
+      { source: "Acme", message: noPostingsNote(`careers page answered ${status}; not read`) },
+    ]);
+    expect(run.companies.map((c) => c.company)).toEqual(["Acme"]);
+    expect(run.completeCompanyIds.size).toBe(0);
+  });
+
+  it.each([401, 403, 404, 500])("renders a careers page that answers %i", async (status) => {
+    expect((await scan({ [CAREERS]: { status } })).rendered).toEqual([CAREERS]);
+  });
+
+  it.each([401, 403])("renders a refused page whose robots.txt answers %i too", async (status) => {
+    const run = await scan({ [ROBOTS]: { status }, [CAREERS]: { status: 403 } });
+    expect(run.rendered).toEqual([CAREERS]);
+  });
+
+  it.each([429, 500, 503])("stops at a robots.txt that answers %i", async (status) => {
+    const run = await scan({ [ROBOTS]: { status }, [CAREERS]: { status: 403 } });
+    expect(run.fetched).toEqual([ROBOTS]);
+    expect(run.rendered).toEqual([]);
+  });
+
+  it("doesn't render a page that redirects to a site whose robots.txt disallows it", async () => {
+    const run = await scan({
+      [CAREERS]: { status: 403, finalUrl: "https://jobs.acme.example/list" },
+      "https://jobs.acme.example/robots.txt": { body: "User-agent: *\nDisallow: /" },
+    });
+    expect(run.rendered).toEqual([]);
+  });
+
+  it("doesn't render a site that blocks the sitemap reader before any posting is read", async () => {
+    const run = await scan({
+      [CAREERS]: {},
+      [SITEMAP]: { body: `<urlset><url><loc>${CAREERS}/1</loc></url></urlset>` },
+      [`${CAREERS}/1`]: { status: 403 },
+    });
+    expect(run.rendered).toEqual([]);
+    expect(run.warnings[0]?.message).toContain("site answered 403");
   });
 });
 
@@ -1164,7 +1270,7 @@ describe("collectLeads fan-out", () => {
     ]);
 
     const result = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       ...baseDeps(),
       sources: [a, b],
       trackedCompanies: [],
@@ -1187,7 +1293,7 @@ describe("collectLeads fan-out", () => {
     };
 
     const result = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       ...baseDeps(),
       sources: [bad, ok],
       trackedCompanies: [],
@@ -1207,7 +1313,7 @@ describe("collectLeads fan-out", () => {
     const ok = staticSource("ok", [{ company: "Globex", careersUrl: "https://x.test/globex" }]);
 
     const result = await discover({
-      sitemapJobs: QUICK_SITEMAP,
+      pacing: QUICK,
       ...baseDeps(),
       sources: [throwing, ok],
       trackedCompanies: [],

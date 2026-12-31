@@ -191,7 +191,9 @@ evidence:
     **inconclusive**.
   - **Other postings** (browser-scraped, job-board and pack feeds): an HTTP GET to the posting URL.
     A `404`/`410`, or a body matching a known "this job has closed" marker, means **expired**. A
-    healthy `2xx` means **still live**. Anything else is **inconclusive**.
+    healthy `2xx` means **still live**. Anything else is **inconclusive**. Postings read through a
+    company's sitemap are re-checked politely (robots.txt, spacing, stopping at a block; see
+    [sitemap-jobs.md](sitemap-jobs.md#liveness)), and one we're told not to read is inconclusive.
 
 Inconclusive postings stay open. A company crawled this run whose board read failed or was cut short
 has its postings left alone when the board itself is what a re-check would read (Greenhouse, Lever,
