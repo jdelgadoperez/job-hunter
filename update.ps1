@@ -29,11 +29,14 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 $ErrorActionPreference = "Continue"
 
 Write-Host "Pulling the latest version..."
+# An earlier npm install may have rewritten package-lock.json, which would block the pull.
+node scripts/restore-lockfile.mjs
 git pull --ff-only
 Assert-LastExit "git pull"
 
 Write-Host "Refreshing dependencies..."
-npm install
+# --no-save: some npm versions would otherwise rewrite package-lock.json and block the next update.
+npm install --no-save
 Assert-LastExit "npm install"
 
 # npm can finish without the native SQLite binary, and then nothing can open the database.

@@ -87,9 +87,11 @@ ANTHROPIC_API_KEY=sk-... RESUME=/path/to/resume.pdf npm run setup -- --yes
 If you'd rather not use the script:
 
 ```bash
-npm install
+npm install --no-save
 npm run setup            # or run the individual steps below
 ```
+
+`--no-save` keeps npm from rewriting `package-lock.json`, which would block later updates.
 
 The individual steps `setup` automates:
 
@@ -222,6 +224,12 @@ overview.
   `npm rebuild better-sqlite3`, then the installer or updater again. Running `npm install` again
   doesn't fix it, because npm sees the package as already installed. The same command fixes a
   "compiled against a different Node.js version" error after you upgrade Node.
+- **An update stops with "Your local changes to the following files would be overwritten by merge:
+  package-lock.json"** (the dashboard says changes in your job-hunter folder block the update) — some
+  npm versions (10, which comes with Node 22, and early 11) rewrite that file when they install.
+  Newer versions of the updater usually undo this themselves, but an older one can't. If you haven't
+  edited `package-lock.json` yourself, run `git checkout -- package-lock.json` in the job-hunter
+  folder, then the updater again.
 - **The CLI crashed with an error** — it prints a link to file a bug report. You can also open one
   directly at [github.com/jdelgadoperez/job-hunter/issues/new](https://github.com/jdelgadoperez/job-hunter/issues/new);
   the bug-report template asks for `job-hunter --version`, your OS, and your Node version.
