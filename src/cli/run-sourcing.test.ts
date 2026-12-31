@@ -650,6 +650,79 @@ describe("runSourcing — expiry", () => {
     expect(outcome.expired).toBe(1);
   });
 
+  it.each([
+    { tracked: false, title: "leaves alone a company it skipped" },
+    { tracked: true, title: "re-checks a recently crawled company the user tracks" },
+  ])("on an incremental scan, $title", async ({ tracked }) => {
+    const url = "https://clinic.example/careers";
+    const companyId = makeCompanyId(url);
+    const { store, expired } = fakeStore({
+      notSeen: ["sitemap", "browser"].map((source) =>
+        stored(source, { source, url: `${url}/${source}`, companyId }),
+      ),
+    });
+    store.listFreshCompanyUrls = () => [url];
+    const calls: string[] = [];
+    await runSourcing({
+      repo: store,
+      scope: "incremental",
+      discoverDeps: {
+        ...discoverDeps({}, [{ name: "Clinic", url }]),
+        ...(tracked ? { trackedCompanies: [{ careersUrl: url, name: "Clinic" }] } : {}),
+        pacing: { sleep: async () => {} },
+        // Every page is gone, so a re-check expires its posting.
+        fetcher: {
+          fetch: async (requested) => {
+            calls.push(requested);
+            return { statusCode: 404, finalUrl: requested, bodyText: "" };
+          },
+        },
+      },
+    });
+    expect(calls.length > 0).toBe(tracked);
+    expect(expired.sort()).toEqual(tracked ? ["browser", "sitemap"] : []);
+  });
+
+  it("leaves a company alone when its careers site says not to read it", async () => {
+    const CLINIC = { name: "Clinic", url: "https://clinic.example/careers" };
+    const ROBOTS = "https://clinic.example/robots.txt";
+    const notSeen = ["sitemap", "browser"].map((source) =>
+      stored(source, {
+        source,
+        url: `${CLINIC.url}/${source}`,
+        companyId: makeCompanyId(CLINIC.url),
+      }),
+    );
+    for (const [robots, careersStatus, expectedCalls] of [
+      ["User-agent: *\nDisallow: /", 200, [ROBOTS]],
+      ["", 429, [ROBOTS, CLINIC.url]],
+    ] as const) {
+      const { store, expired } = fakeStore({ notSeen });
+      const calls: string[] = [];
+      const outcome = await runSourcing({
+        repo: store,
+        discoverDeps: {
+          ...discoverDeps({}, [CLINIC]),
+          pacing: { sleep: async () => {} },
+          // Every job page would answer 404, so any re-check would expire its posting.
+          fetcher: {
+            fetch: async (url) => {
+              calls.push(url);
+              if (url === ROBOTS) return { statusCode: 200, finalUrl: url, bodyText: robots };
+              const statusCode = url === CLINIC.url ? careersStatus : 404;
+              return { statusCode, finalUrl: url, bodyText: "" };
+            },
+          },
+        },
+      });
+      // The re-checks share the crawl's answer: no second robots.txt, no job page.
+      expect(calls).toEqual(expectedCalls);
+      expect(expired).toEqual([]);
+      expect(outcome.companies.map((c) => c.company)).toEqual(["Clinic"]);
+      expect(outcome.warnings.map((w) => w.source)).toEqual(["Clinic"]);
+    }
+  });
+
   it("expires off a full read whichever ATS the posting came from, re-checkable or not", async () => {
     // Workday postings can't be re-checked by board, but a full read of the company still shows
     // what's no longer listed (here the company's board read stands in for it).

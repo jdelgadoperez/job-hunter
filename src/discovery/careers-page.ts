@@ -10,23 +10,36 @@ export const PAGE_HEADERS = { "user-agent": DESKTOP_UA };
 
 export type CareersPage = { html: string; finalUrl: string };
 
+/** What the careers page answered: the page itself on a 2xx, else just the status (none when the
+ *  request failed outright) and where it was answered. */
+export type CareersPageAnswer = { finalUrl: string; statusCode?: number; page?: CareersPage };
+
 /**
  * One plain GET of a careers page that no host rule recognized, made before the much heavier browser
  * render so discovery can spot what the page is (a Phenom site, a redirect to an ATS board, an
- * embedded board). Null on any failure or non-2xx answer, so the caller falls back as before.
+ * embedded board). Never throws.
  */
-export async function fetchCareersPage(
+export async function readCareersPage(
   careersUrl: string,
   fetcher: Fetcher,
-): Promise<CareersPage | null> {
+): Promise<CareersPageAnswer> {
   const fetched = await fetchWithRetry(
     fetcher,
     careersUrl,
     { headers: PAGE_HEADERS },
     { delaysMs: [] },
   );
-  if (!fetched.ok) return null;
-  const { statusCode, bodyText, finalUrl } = fetched.res;
-  if (statusCode < 200 || statusCode >= 300) return null;
-  return { html: bodyText, finalUrl: finalUrl || careersUrl };
+  if (!fetched.ok) return { finalUrl: careersUrl };
+  const { statusCode, bodyText } = fetched.res;
+  const finalUrl = fetched.res.finalUrl || careersUrl;
+  if (statusCode < 200 || statusCode >= 300) return { finalUrl, statusCode };
+  return { finalUrl, statusCode, page: { html: bodyText, finalUrl } };
+}
+
+/** `readCareersPage` for callers that only want the page: null on any failure or non-2xx answer. */
+export async function fetchCareersPage(
+  careersUrl: string,
+  fetcher: Fetcher,
+): Promise<CareersPage | null> {
+  return (await readCareersPage(careersUrl, fetcher)).page ?? null;
 }

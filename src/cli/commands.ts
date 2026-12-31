@@ -1,6 +1,7 @@
 import { makeCompanyId } from "@app/discovery/company-id";
 import { standInDescription } from "@app/discovery/connectors/job-description";
 import { boardSources, connectorBySource } from "@app/discovery/connectors/registry";
+import { SITEMAP_SOURCE } from "@app/discovery/connectors/sitemap-jobs";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
 import {
   addBoardFeed,
@@ -11,6 +12,7 @@ import { isBoardFeedSource, JOB_BOARD_FEED_SOURCE } from "@app/discovery/feed/jo
 import { isPackBoardSource } from "@app/discovery/feed/pack-boards";
 import { isOtherPackFeedPosting } from "@app/discovery/feed/pack-feeds";
 import type { PostingFeed } from "@app/discovery/feed/posting-feed";
+import { PoliteSites } from "@app/discovery/polite-site";
 import type { ScanScope, ScanStore } from "@app/discovery/scan-store";
 import {
   BASELINE_SCANS,
@@ -320,9 +322,16 @@ async function sourceScan(
           ),
         )
       : undefined;
-  const discoverDeps = skipCareersUrls
-    ? { ...deps.discoverDeps, skipCareersUrls }
-    : deps.discoverDeps;
+  // One set of careers sites for the whole scan, so the liveness re-checks below keep the crawl's
+  // robots.txt answers, spacing and blocks.
+  const politeSites =
+    deps.discoverDeps.politeSites ??
+    new PoliteSites(deps.discoverDeps.fetcher, deps.discoverDeps.pacing);
+  const discoverDeps = {
+    ...deps.discoverDeps,
+    politeSites,
+    ...(skipCareersUrls ? { skipCareersUrls } : {}),
+  };
 
   // Remote mode (feed set): pull the shared feed AND crawl only tracked companies locally. Otherwise
   // run the full local crawl. Both yield postings + the companies to snapshot + any warnings.
@@ -383,6 +392,7 @@ async function sourceScan(
     failedFeedSources,
     mainSourceFailed,
     fetcher: deps.discoverDeps.fetcher,
+    politeSites,
     onProgress,
   });
   // A source that found far fewer postings than in recent full scans probably broke quietly. Only
@@ -734,6 +744,7 @@ type ExpiryContext = {
   failedFeedSources: Set<string>;
   mainSourceFailed: boolean;
   fetcher: Fetcher;
+  politeSites: PoliteSites;
   onProgress?: (event: ScanProgressEvent) => void;
 };
 
@@ -742,7 +753,7 @@ type ExpiryContext = {
  * scan didn't see:
  * - its company's board was read in full this run: it's no longer listed, so it's expired;
  * - its company's ATS board was crawled but the read failed or was cut short, or an incremental scan
- *   skipped the company as recently crawled: left alone;
+ *   skipped the company (or its careers site) as recently crawled: left alone;
  * - its source was down this run (a failed feed, the directory, the shared feed) and it was fetched
  *   within `FEED_OUTAGE_GRACE_DAYS`: left alone;
  * - anything else (a company no longer listed in the directory, a role dropped from a feed) gets a
@@ -757,7 +768,12 @@ async function expireClosedPostings(
   const notSeen = await repo.listLivePostingsNotSeen(scanId);
   if (notSeen.length === 0) return 0;
   const crawled = new Set(ctx.companies.map((c) => makeCompanyId(c.careersUrl)));
-  const fresh = new Set([...(ctx.freshCareersUrls ?? [])].map((url) => makeCompanyId(url)));
+  // Fresh companies the user tracks are crawled anyway, so only the rest were skipped.
+  const skipped = new Set(
+    [...(ctx.freshCareersUrls ?? [])]
+      .map((url) => makeCompanyId(url))
+      .filter((id) => !crawled.has(id)),
+  );
   const holdSince = Date.now() - FEED_OUTAGE_GRACE_DAYS * DAY_MS;
 
   const delisted: string[] = [];
@@ -778,7 +794,12 @@ async function expireClosedPostings(
       companyId !== undefined &&
       Object.hasOwn(connectorBySource, posting.source) &&
       crawled.has(companyId);
-    if (fromBoard && companyId !== undefined && (crawledBoard || fresh.has(companyId))) continue;
+    if (fromBoard && companyId !== undefined && (crawledBoard || skipped.has(companyId))) continue;
+    // So are the job pages of a careers site it skipped: their re-checks are spaced requests, which
+    // would cost the scan (and the site) what skipping the company saved.
+    if (posting.source === SITEMAP_SOURCE && companyId !== undefined && skipped.has(companyId)) {
+      continue;
+    }
     const sourceDown =
       ctx.failedFeedSources.has(posting.source) || (ctx.mainSourceFailed && fromBoard);
     if (sourceDown && posting.fetchedAt.getTime() >= holdSince) continue;
@@ -798,9 +819,9 @@ async function expireClosedPostings(
 async function recheckLiveness(
   repo: ScanStore,
   candidates: JobPosting[],
-  ctx: Pick<ExpiryContext, "fetcher" | "onProgress">,
+  ctx: Pick<ExpiryContext, "fetcher" | "politeSites" | "onProgress">,
 ): Promise<number> {
-  const { fetcher, onProgress } = ctx;
+  const { fetcher, politeSites, onProgress } = ctx;
   if (candidates.length === 0) return 0;
   onProgress?.({ kind: "recheck", total: candidates.length });
 
@@ -857,7 +878,7 @@ async function recheckLiveness(
           group.source,
           group.company,
           group.postings,
-          { fetcher },
+          { fetcher, politeSites },
         );
         let expired = 0;
         for (const posting of group.postings) {
