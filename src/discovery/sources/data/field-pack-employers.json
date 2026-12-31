@@ -1,6 +1,64 @@
 {
   "version": 1,
   "packs": {
+    "nonprofit": [
+      {
+        "company": "ACLU",
+        "careersUrl": "https://job-boards.greenhouse.io/aclu"
+      },
+      {
+        "company": "Acumen",
+        "careersUrl": "https://job-boards.greenhouse.io/acumen"
+      },
+      {
+        "company": "Ashoka",
+        "careersUrl": "https://jobs.lever.co/ashoka"
+      },
+      {
+        "company": "Common Cause",
+        "careersUrl": "https://jobs.lever.co/commoncause"
+      },
+      {
+        "company": "Doctors Without Borders USA",
+        "careersUrl": "https://job-boards.greenhouse.io/msfcareers"
+      },
+      {
+        "company": "GiveDirectly",
+        "careersUrl": "https://job-boards.greenhouse.io/givedirectly"
+      },
+      {
+        "company": "Human Rights Watch",
+        "careersUrl": "https://job-boards.greenhouse.io/humanrightswatch"
+      },
+      {
+        "company": "One Acre Fund",
+        "careersUrl": "https://job-boards.greenhouse.io/oneacrefund"
+      },
+      {
+        "company": "ONE Campaign",
+        "careersUrl": "https://job-boards.greenhouse.io/onecampaign"
+      },
+      {
+        "company": "Planned Parenthood Federation of America",
+        "careersUrl": "https://jobs.lever.co/ppfa"
+      },
+      {
+        "company": "Recidiviz",
+        "careersUrl": "https://job-boards.greenhouse.io/recidiviz"
+      },
+      {
+        "company": "Sierra Club",
+        "careersUrl": "https://jobs.lever.co/sierraclub"
+      },
+      {
+        "company": "Southern Poverty Law Center",
+        "careersUrl": "https://job-boards.greenhouse.io/southernpovertylawcenter"
+      },
+      {
+        "company": "Wikimedia Foundation",
+        "careersUrl": "https://job-boards.greenhouse.io/wikimedia"
+      }
+    ],
     "veterinary": [
       {
         "company": "Bond Vet",

@@ -58,8 +58,8 @@ API: `GET /api/field-packs` and `PUT /api/field-packs/:id` with `{ "mode": "auto
 
 ## Employers per pack
 
-The company directory is mostly tech, so a field like veterinary medicine would get few roles from
-it alone. Each pack can list employers that hire for that field in
+The company directory is mostly tech, so fields like veterinary medicine and nonprofit work would
+get few roles from it alone. Each pack can list employers that hire for that field in
 `src/discovery/sources/data/field-pack-employers.json` (pack id → `{ company, careersUrl }`). The
 `field-pack-employers` lead source turns them into company leads:
 
