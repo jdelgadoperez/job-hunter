@@ -112,7 +112,7 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
   async getPostingDescriptions(ids: readonly string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
     const rows = await this.sql<{ id: string; description: string }[]>`
-      SELECT id, description FROM postings WHERE id = ANY(${this.sql.array([...ids])})`;
+      SELECT id, description FROM postings WHERE id = ANY(${[...ids]})`;
     return new Map(rows.map((row) => [row.id, row.description]));
   }
 

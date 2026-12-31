@@ -61,9 +61,7 @@ describe("PostgresScanStore.recordDirectory", () => {
 
 describe("PostgresScanStore.getPostingDescriptions", () => {
   test("reads the stored descriptions in one query, and none for no ids", async () => {
-    const sql = Object.assign(fakeSql([{ id: "p1", description: "stored text" }]), {
-      array: (values: unknown[]) => values,
-    });
+    const sql = fakeSql([{ id: "p1", description: "stored text" }]);
     const store = new PostgresScanStore(sql as never);
     expect(await store.getPostingDescriptions([])).toEqual(new Map());
     expect(sql.calls).toHaveLength(0);
