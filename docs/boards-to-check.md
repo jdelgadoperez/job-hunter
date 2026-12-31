@@ -48,7 +48,7 @@ To find the parameters, run a search on the board and look at the address of the
 is `q`, the location parameter is `where`, and the remote filter is `remote=true` (a parameter
 with its value). You can paste that whole address: the values of the parameters you name are
 dropped and filled in from your filters each time, and the rest (`sort=date`) stays. If the address
-doesn't show a filter, leave it out.
+doesn't show a filter, or shows it after a `#`, leave it out.
 
 - The location filled in is your home country's name. If a board takes "Remote" as a location, use
   the same parameter for both (`--location-param l --remote-param l=Remote`); the remote filter

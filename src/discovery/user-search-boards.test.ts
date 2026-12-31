@@ -38,6 +38,21 @@ describe("normalizeUserSearchBoard", () => {
     ).toEqual({ name: "Example", url: `${url}?sort=date`, keyword: "q", remote: "remote=true" });
   });
 
+  it("reads a percent-encoded parameter name as the browser does", () => {
+    const board = { name: "X", url: `${url}?search%5Bq%5D=nurse`, keyword: "search%5Bq%5D" };
+    expect(normalizeUserSearchBoard(board)).toEqual({ name: "X", url, keyword: "search[q]" });
+  });
+
+  it("refuses a filter that sits after the #, but keeps such an address without it", () => {
+    for (const hash of ["#/search?q=nurse", "#q=nurse"]) {
+      const board = { name: "X", url: url + hash };
+      expect(() => normalizeUserSearchBoard({ ...board, keyword: "q" }), hash).toThrow(
+        "after the #",
+      );
+      expect(normalizeUserSearchBoard(board).url).toBe(url + hash);
+    }
+  });
+
   it("accepts http(s) only", () => {
     expect(normalizeUserSearchBoard({ name: "X", url: "http://x.test/" }).url).toBe(
       "http://x.test/",
@@ -52,6 +67,7 @@ describe("normalizeUserSearchBoard", () => {
     expect(bad({ name: "  " })).toThrow("needs a name");
     expect(bad({ keyword: "q=nurse" })).toThrow("just its name");
     expect(bad({ remote: "remote" })).toThrow("a parameter and a value");
+    expect(bad({ remote: "t=1&t=2" })).toThrow("same parameter twice");
     expect(bad({ keyword: "q", location: "q" })).toThrow("can't hold both");
     expect(bad({ keyword: "q", remote: "q=remote" })).toThrow("can't hold both");
   });

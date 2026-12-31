@@ -35,7 +35,8 @@ function paramName(value: string | undefined, label: string): string | undefined
   if (/[\s=&?#]/.test(name)) {
     throw new Error(`the ${label} parameter should be just its name, like "q" (got "${name}")`);
   }
-  return name;
+  // Copied from an address bar, a name can be percent-encoded ("search%5Bq%5D").
+  return [...new URLSearchParams(name).keys()][0];
 }
 
 /** The remote filter's parameters. Throws unless each has a name and a value. */
@@ -45,6 +46,9 @@ function remoteParams(value: string | undefined): Record<string, string> | undef
   const entries = [...new URLSearchParams(raw)];
   if (entries.length === 0 || entries.some(([k, v]) => !k || !v)) {
     throw new Error(`the remote filter needs a parameter and a value, like "remote=true"`);
+  }
+  if (new Set(entries.map(([k]) => k)).size < entries.length) {
+    throw new Error("the remote filter can't use the same parameter twice");
   }
   return Object.fromEntries(entries);
 }
@@ -72,8 +76,16 @@ export function normalizeUserSearchBoard(input: UserSearchBoardInput): UserSearc
   if (keyword && (keyword === location || (remote && Object.hasOwn(remote, keyword)))) {
     throw new Error(`"${keyword}" can't hold both the keyword and another filter`);
   }
+  // Some sites keep their search after the "#", which a query parameter wouldn't change.
+  const hashParams = new URLSearchParams(url.hash.replace(/^#[^?]*\?|^#/, ""));
   for (const param of [keyword, location, ...Object.keys(remote ?? {})]) {
-    if (param && url.searchParams.has(param)) url.searchParams.delete(param);
+    if (!param) continue;
+    if (hashParams.has(param)) {
+      throw new Error(
+        `"${param}" comes after the # in this address, where it can't be filled in; leave that filter blank`,
+      );
+    }
+    if (url.searchParams.has(param)) url.searchParams.delete(param);
   }
   return {
     name,
