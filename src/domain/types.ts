@@ -41,6 +41,10 @@ export type JobPosting = {
   url: string;
   source: string;
   description: string;
+  /** The scan got no text for this job (the request failed, or its answer had none), so
+   * `description` only stands in for it (title and location). Never stored: the scan swaps in the
+   * stored description, when there is one. */
+  descriptionUnread?: true;
   location?: string;
   remote?: boolean;
   country?: string;

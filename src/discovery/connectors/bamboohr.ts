@@ -3,6 +3,7 @@ import type { Fetcher } from "@app/net/fetcher";
 import pLimit from "p-limit";
 import { makePostingId } from "../posting-id";
 import { fetchFeed } from "./fetch-feed";
+import { jobDescription } from "./job-description";
 import { BambooHrDetail, BambooHrFeed } from "./schemas";
 import type { AtsConnector, ConnectorResult } from "./types";
 
@@ -46,14 +47,14 @@ export class BambooHrConnector implements AtsConnector {
     const postings = await Promise.all(
       refs.map((ref) =>
         limit(async () => {
-          const { description, url } = await this.fetchDetail(slug, ref, fetcher);
+          const { text, url } = await this.fetchDetail(slug, ref, fetcher);
           return {
             id: makePostingId({ source: this.source, title: ref.title, url }),
             company: slug,
             title: ref.title,
             url,
             source: this.source,
-            description,
+            ...jobDescription(text, ref),
             location: ref.location,
             fetchedAt,
           } satisfies JobPosting;
@@ -65,25 +66,23 @@ export class BambooHrConnector implements AtsConnector {
   }
 
   /**
-   * Fetch a posting's full description and canonical share URL from its detail endpoint. Falls back
-   * to a title/location description and a synthesized board URL when the detail can't be read.
+   * Fetch a posting's full description and canonical share URL from its detail endpoint. When the
+   * detail can't be read there's no description, and the URL is a synthesized board URL.
    */
   private async fetchDetail(
     slug: string,
     ref: BambooHrJobRef,
     fetcher: Fetcher,
-  ): Promise<{ description: string; url: string }> {
+  ): Promise<{ text?: string; url: string }> {
     const fallbackUrl = `https://${slug}.bamboohr.com/careers/${ref.id}`;
-    const fallbackDescription = ref.location ? `${ref.title} — ${ref.location}` : ref.title;
 
     const detailUrl = `https://${slug}.bamboohr.com/careers/${ref.id}/detail`;
     const result = await fetchFeed(fetcher, detailUrl, BambooHrDetail);
-    if (!result.ok) return { description: fallbackDescription, url: fallbackUrl };
+    if (!result.ok) return { url: fallbackUrl };
 
     const opening = result.data.result.jobOpening;
-    const description = opening.description?.trim();
     return {
-      description: description || fallbackDescription,
+      text: opening.description?.trim(),
       url: opening.jobOpeningShareUrl ?? fallbackUrl,
     };
   }

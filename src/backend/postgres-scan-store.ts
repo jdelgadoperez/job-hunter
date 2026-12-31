@@ -108,6 +108,14 @@ export class PostgresScanStore implements ScanStore, DescriptionCache {
     return { newCompanies, removedCompanies };
   }
 
+  /** The stored description of each of these postings that's in the database, in one query. */
+  async getPostingDescriptions(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.sql<{ id: string; description: string }[]>`
+      SELECT id, description FROM postings WHERE id = ANY(${this.sql.array([...ids])})`;
+    return new Map(rows.map((row) => [row.id, row.description]));
+  }
+
   async savePosting(posting: JobPosting, scanId: number | null = null): Promise<void> {
     const r = postingToRow(posting);
     await this.sql`

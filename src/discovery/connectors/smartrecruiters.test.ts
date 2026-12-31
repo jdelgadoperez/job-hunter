@@ -61,6 +61,8 @@ describe("SmartRecruitersConnector", () => {
     const second = result.postings.find((p) => p.title === secondItem.name);
     expect(second?.url).toBe(`https://jobs.smartrecruiters.com/${SLUG}/${secondItem.id}`);
     expect(second?.description).toBe(`${secondItem.name} — ${secondItem.location.fullLocation}`);
+    expect(second?.descriptionUnread).toBe(true);
+    expect(first).not.toHaveProperty("descriptionUnread");
   });
 
   it("fails (not empty) for a malformed list feed", async () => {
