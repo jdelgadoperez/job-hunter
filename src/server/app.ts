@@ -14,6 +14,13 @@ import {
 import { scanMethod } from "@app/discovery/scan-method";
 import { markSearchLinkOpened } from "@app/discovery/search-links";
 import { isUnscrapableHost } from "@app/discovery/unscrapable";
+import {
+  addUserSearchBoard,
+  allSearchBoards,
+  removeUserSearchBoard,
+  type UserSearchBoardInput,
+  updateUserSearchBoard,
+} from "@app/discovery/user-search-boards";
 import { isPackMode } from "@app/domain/field-packs";
 import { type Credential, normalizeCredentials } from "@app/domain/licenses";
 import { normalizeSkill } from "@app/domain/normalize";
@@ -94,6 +101,23 @@ const WRITABLE_SETTINGS: Record<string, string> = {
   feedKey: FEED_KEY_SETTING,
   resumeParser: RESUME_PARSER_SETTING,
 };
+
+const SEARCH_BOARD_SHAPE =
+  'expected { "name": string, "url": string, "keyword"?: string, "location"?: string, "remote"?: string }';
+
+/** A request body as a search board, or undefined when a field is missing or not a string. */
+function searchBoardInput(body: unknown): UserSearchBoardInput | undefined {
+  const { name, url, ...rest } = (body ?? {}) as Record<string, unknown>;
+  if (typeof name !== "string" || typeof url !== "string") return undefined;
+  const input: UserSearchBoardInput = { name, url };
+  for (const field of ["keyword", "location", "remote"] as const) {
+    const value = rest[field];
+    if (value === undefined) continue;
+    if (typeof value !== "string") return undefined;
+    input[field] = value;
+  }
+  return input;
+}
 
 // Cap resume uploads so a runaway or malicious request can't read an unbounded file into memory
 // and OOM the process. 10MB is generous for any real resume (PDF/docx). Enforced both via the
@@ -281,11 +305,37 @@ export function createApp(deps: ServerDeps): Hono {
   });
 
   app.post("/api/search-links/:id/opened", (c) => {
-    if (!markSearchLinkOpened(repo, c.req.param("id"))) {
+    if (!markSearchLinkOpened(repo, c.req.param("id"), allSearchBoards(repo))) {
       return c.json({ error: "unknown board" }, 404);
     }
     return c.json({ ok: true });
   });
+
+  // Boards the user adds to that list. Only the text is checked; the URL is never requested.
+  app.post("/api/search-links", async (c) => {
+    const input = searchBoardInput(await c.req.json().catch(() => null));
+    if (!input) return c.json({ error: SEARCH_BOARD_SHAPE }, 400);
+    try {
+      return c.json(addUserSearchBoard(repo, input), 201);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+
+  app.put("/api/search-links/:id", async (c) => {
+    const input = searchBoardInput(await c.req.json().catch(() => null));
+    if (!input) return c.json({ error: SEARCH_BOARD_SHAPE }, 400);
+    try {
+      const board = updateUserSearchBoard(repo, c.req.param("id"), input);
+      return board ? c.json(board) : c.json({ error: "not one of your boards" }, 404);
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+
+  app.delete("/api/search-links/:id", (c) =>
+    c.json({ removed: removeUserSearchBoard(repo, c.req.param("id")) }),
+  );
 
   app.get("/api/companies", (c) => c.json(repo.listTrackedCompanies()));
 

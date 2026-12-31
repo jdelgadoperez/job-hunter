@@ -417,6 +417,42 @@ describe("parseCli boards", () => {
     expect(parseCli(["boards", "extra"])).toMatchObject({ kind: "help" });
     expect(parseCli(["boards", "--remote", "--no-remote"])).toMatchObject({ kind: "help" });
   });
+
+  it("parses add, edit and remove for the user's own boards", () => {
+    const url = "https://x.test/search";
+    expect(parseCli(["boards", "add", url, "-n", "X", "--keyword-param", "q"])).toEqual({
+      kind: "boards-add",
+      board: { name: "X", url, keyword: "q" },
+    });
+    expect(
+      parseCli(["boards", "edit", "X", "--remote-param", "remote=1", "--location-param", ""]),
+    ).toEqual({ kind: "boards-edit", board: "X", patch: { remote: "remote=1", location: "" } });
+    expect(parseCli(["boards", "edit", "X", "--name", "Y", "--url", url])).toEqual({
+      kind: "boards-edit",
+      board: "X",
+      patch: { name: "Y", url },
+    });
+    expect(parseCli(["boards", "remove", "X"])).toEqual({ kind: "boards-remove", board: "X" });
+  });
+
+  it("explains an incomplete add, edit or remove", () => {
+    for (const args of [
+      ["add", "https://x.test/search"],
+      ["add", "--name", "X"],
+      ["add", "https://x.test", "extra", "--name", "X"],
+      ["add", "https://x.test", "--name", "X", "--bogus"],
+      ["edit", "X"],
+      ["edit", "--name", "Y"],
+      ["remove"],
+      ["remove", "Two", "Words"],
+      ["remove", "X", "--bogus"],
+    ]) {
+      expect(parseCli(["boards", ...args]), args.join(" ")).toMatchObject({
+        kind: "help",
+        error: expect.any(String),
+      });
+    }
+  });
 });
 
 describe("parseCli feeds", () => {

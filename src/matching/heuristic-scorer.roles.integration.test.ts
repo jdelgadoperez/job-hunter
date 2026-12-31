@@ -305,3 +305,97 @@ describe("step 1 scoring for a veterinary technician", () => {
     expect(scorerFor(on).score(profile, VET_POSTINGS.backend).matchedSkills).toEqual([]);
   });
 });
+
+const NONPROFIT_RESUME = `Jordan Example, CFRE
+## Experience
+### Development Manager — Example Community Foundation (2018–present)
+- Ran the annual fund and a major gifts portfolio; donor stewardship for 200 households
+- Wrote grant proposals and handled grant reporting for foundation and federal grants
+- Volunteer recruitment for community outreach events; kept the donor database in Raiser’s Edge
+### Program Coordinator — Example Food Access Project (2014–2018)
+- Built the program logic model and ran program evaluation with partner agencies`;
+
+const NONPROFIT_POSTINGS = {
+  grants: posting(
+    "Grants Manager",
+    "Lead grant writing and grants management for a national nonprofit: foundation relations, grant reporting and program evaluation with program staff.",
+  ),
+  development: posting(
+    "Major Gifts Officer (Remote)",
+    "Own a portfolio of major donors: donor cultivation, donor stewardship and planned giving. Raiser's Edge experience and CFRE preferred.",
+  ),
+  backend: posting(
+    "Senior Software Engineer, Backend",
+    "TypeScript and Node.js on AWS for a Series B startup. Grant database permissions safely, monitor and evaluate services. Perks: paid volunteer days and donation matching.",
+  ),
+  softwareDirector: posting(
+    "Director of Development",
+    "Lead software development teams shipping TypeScript services on AWS with Kubernetes. Annual planning and budgeting.",
+  ),
+  sales: PM_POSTINGS.sales,
+};
+
+describe("step 1 scoring for nonprofit work", () => {
+  const keywords = ["grants manager", "major gifts officer"];
+
+  it.each([
+    ["an engineer", ENG_RESUME, ENG_POSTINGS],
+    ["a product manager", PM_RESUME, Object.values(PM_POSTINGS)],
+  ])("leaves %s's profile and scores unchanged while the pack is off", (_who, resume, postings) => {
+    const [v4, v5] = [catalogUpTo(4), catalogUpTo(5)];
+    const roles = suggestRoleKeywords(resume);
+    const [oldProfile, newProfile] = [v4, v5].map((c) => profileFrom(resume, roles, c));
+    expect(newProfile?.skills).toEqual(oldProfile?.skills);
+    const scores = (catalog: typeof v4) => {
+      const profile = profileFrom(resume, roles, catalog);
+      return postings.map((p) => scorerFor(catalog).score(profile, p).score);
+    };
+    expect(scores(v5)).toEqual(scores(v4));
+  });
+
+  it("suggests the pack from a nonprofit resume, and not from the other fields' resumes", () => {
+    const off = catalogUpTo(5);
+    const suggested = (resume: string) =>
+      suggestPacks(
+        [...new Set(profileFrom(resume, [], { ...off, dictionary: off.allNames }).skills)],
+        off.allCategories,
+        off.modes,
+      ).map((s) => s.pack);
+    expect(suggested(NONPROFIT_RESUME)).toEqual(["nonprofit"]);
+    expect(suggested(ENG_RESUME)).toEqual([]);
+    expect(suggested(PM_RESUME)).toEqual([]);
+    expect(suggested(VET_RESUME)).toEqual(["veterinary"]);
+    // Finance, startup, sales and hardware wording that only sounds like nonprofit work.
+    const lookalikes =
+      "Hedge fund accounting; Series B fundraising; equity grant management; prospect research for " +
+      "outbound sales; plasma donor retention; PLC logic models; model monitoring and evaluation";
+    expect(suggested(lookalikes)).toEqual([]);
+  });
+
+  it("recognizes the resume's skills and ranks nonprofit roles above other fields", () => {
+    const on = catalogUpTo(5, { nonprofit: "include" });
+    const profile = profileFrom(NONPROFIT_RESUME, keywords, on);
+    expect(profile.skills).toEqual(
+      expect.arrayContaining([
+        "annual giving",
+        "major gifts",
+        "donor stewardship",
+        "grant writing",
+        "grants management",
+        "volunteer management",
+        "raiser's edge",
+        "program logic models",
+        "cfre",
+      ]),
+    );
+    const score = (p: JobPosting) => scorerFor(on).score(profile, p);
+    const { grants, development, ...others } = NONPROFIT_POSTINGS;
+    expect(Math.min(score(grants).score, score(development).score)).toBeGreaterThan(
+      Math.max(...Object.values(others).map((p) => score(p).score)),
+    );
+    expect(score(grants).score).toBeGreaterThanOrEqual(60);
+    // "Grant permissions", "volunteer days" and a software "Director of Development" aren't nonprofit work.
+    expect(score(others.backend).matchedSkills).toEqual([]);
+    expect(score(others.softwareDirector).matchedSkills).toEqual([]);
+  });
+});

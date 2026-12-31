@@ -9,6 +9,7 @@ import {
   type SearchBoardList,
   searchLinksOpened,
 } from "./search-links";
+import { USER_BOARD_ID_PREFIX } from "./user-search-boards";
 
 const list: SearchBoardList = {
   version: 1,
@@ -113,8 +114,8 @@ describe("last opened", () => {
     const s = store("not json");
     expect(searchLinksOpened(s)).toEqual({});
     const at = new Date("2026-12-05T03:00:00Z");
-    expect(markSearchLinkOpened(s, "vet", at, list)).toBe(true);
-    expect(markSearchLinkOpened(s, "nope", at, list)).toBe(false);
+    expect(markSearchLinkOpened(s, "vet", list, at)).toBe(true);
+    expect(markSearchLinkOpened(s, "nope", list, at)).toBe(false);
     expect(searchLinksOpened(s)).toEqual({ vet: at.toISOString() });
     expect(searchLinksOpened(store('{"a":"2026-12-01T00:00:00Z","b":5,"c":"x"}'))).toEqual({
       a: "2026-12-01T00:00:00Z",
@@ -126,9 +127,30 @@ describe("last opened", () => {
 describe("bundled search boards", () => {
   const known = new Set(FIELD_PACKS.map((p) => p.id));
 
+  it("fill in Google Jobs, ZipRecruiter, Monster and Idealist", () => {
+    const urls = (remote: boolean) =>
+      Object.fromEntries(
+        buildSearchLinks({ keyword: "grant writer", remote, country: "US", packAreas: known }).map(
+          (l) => [l.id, l.url],
+        ),
+      );
+    expect(urls(true)).toMatchObject({
+      "google-jobs": "https://www.google.com/search?udm=8&q=grant+writer",
+      ziprecruiter: "https://www.ziprecruiter.com/jobs-search?search=grant+writer&location=Remote",
+      monster: "https://www.monster.com/jobs/search?q=grant+writer&where=remote",
+      idealist: "https://www.idealist.org/en/jobs?q=grant+writer&locationType=REMOTE",
+    });
+    expect(urls(false)).toMatchObject({
+      ziprecruiter: "https://www.ziprecruiter.com/jobs-search?search=grant+writer",
+      idealist: "https://www.idealist.org/en/jobs?q=grant+writer",
+    });
+  });
+
   it("have unique ids, https search pages and known packs", () => {
     const ids = SEARCH_BOARDS.boards.map((b) => b.id);
     expect(new Set(ids).size).toBe(ids.length);
+    // That prefix is reserved for the boards users add.
+    expect(ids.filter((id) => id.startsWith(USER_BOARD_ID_PREFIX))).toEqual([]);
     for (const board of SEARCH_BOARDS.boards) {
       expect(new URL(board.url).protocol, board.id).toBe("https:");
       if (board.packs !== "all") for (const p of board.packs) expect(known.has(p), p).toBe(true);

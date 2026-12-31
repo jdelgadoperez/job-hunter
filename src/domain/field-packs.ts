@@ -50,6 +50,7 @@ export const FIELD_PACKS: readonly FieldPack[] = [
   { id: "education", label: "Education", optIn: false },
   { id: "healthcare", label: "Healthcare", optIn: false },
   { id: "veterinary", label: "Veterinary medicine", optIn: true },
+  { id: "nonprofit", label: "Nonprofit and fundraising", optIn: true },
   { id: "other", label: "Other", optIn: false },
 ];
 

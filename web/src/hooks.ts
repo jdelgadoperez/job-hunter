@@ -17,6 +17,7 @@ import {
   type MatchPage,
   type MatchSort,
   type PackMode,
+  type SearchBoardInput,
   type SettingsUpdate,
   type UserAction,
 } from "./api";
@@ -170,6 +171,24 @@ export function useMarkSearchLinkOpened() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.markSearchLinkOpened(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["search-links"] }),
+  });
+}
+
+/** Add a search board, or save changes to one (when `id` is given). */
+export function useSaveSearchBoard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, board }: { id?: string; board: SearchBoardInput }) =>
+      id ? api.updateSearchBoard(id, board) : api.addSearchBoard(board),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["search-links"] }),
+  });
+}
+
+export function useRemoveSearchBoard() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.removeSearchBoard(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["search-links"] }),
   });
 }

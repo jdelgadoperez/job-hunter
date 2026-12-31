@@ -94,6 +94,18 @@ export type SkillAlias = z.infer<typeof SkillAliasSchema>;
 const CompanyRefSchema = z.object({ careersUrl: z.string(), name: z.string().optional() });
 export type CompanyRef = z.infer<typeof CompanyRefSchema>;
 
+const SearchBoardInputSchema = z.object({
+  name: z.string(),
+  url: z.string(),
+  keyword: z.string().optional(),
+  location: z.string().optional(),
+  remote: z.string().optional(),
+});
+/** A search board the user adds: its search page, and the URL parameters that hold each filter. */
+export type SearchBoardInput = z.infer<typeof SearchBoardInputSchema>;
+
+const UserSearchBoardSchema = SearchBoardInputSchema.extend({ id: z.string() });
+
 const SearchLinksSchema = z.object({
   keywords: z.array(z.string()),
   keyword: z.string(),
@@ -105,6 +117,7 @@ const SearchLinksSchema = z.object({
       url: z.string(),
       applied: z.array(z.string()),
       lastOpened: z.string().optional(),
+      custom: SearchBoardInputSchema.optional(),
     }),
   ),
 });
@@ -484,6 +497,20 @@ export const api = {
     request(`/api/search-links/${encodeURIComponent(id)}/opened`, z.object({ ok: z.boolean() }), {
       method: "POST",
     }),
+  addSearchBoard: (board: SearchBoardInput) =>
+    request("/api/search-links", UserSearchBoardSchema, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(board),
+    }),
+  updateSearchBoard: (id: string, board: SearchBoardInput) =>
+    request(`/api/search-links/${encodeURIComponent(id)}`, UserSearchBoardSchema, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(board),
+    }),
+  removeSearchBoard: (id: string) =>
+    request(`/api/search-links/${encodeURIComponent(id)}`, RemovedSchema, { method: "DELETE" }),
   getManualReviewCompanies: () =>
     request("/api/companies/manual-review", z.array(CompanyRefSchema)),
   getAllCompanies: () => request("/api/companies/all", z.array(CompanyOverviewSchema)),

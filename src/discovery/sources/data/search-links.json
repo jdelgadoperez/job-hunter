@@ -30,6 +30,35 @@
       }
     },
     {
+      "id": "google-jobs",
+      "name": "Google Jobs",
+      "packs": "all",
+      "url": "https://www.google.com/search?udm=8",
+      "keyword": "q"
+    },
+    {
+      "id": "ziprecruiter",
+      "name": "ZipRecruiter",
+      "packs": "all",
+      "countries": ["United States"],
+      "url": "https://www.ziprecruiter.com/jobs-search",
+      "keyword": "search",
+      "remoteLocation": {
+        "location": "Remote"
+      }
+    },
+    {
+      "id": "monster",
+      "name": "Monster",
+      "packs": "all",
+      "countries": ["United States"],
+      "url": "https://www.monster.com/jobs/search",
+      "keyword": "q",
+      "remoteLocation": {
+        "where": "remote"
+      }
+    },
+    {
       "id": "usajobs",
       "name": "USAJobs",
       "packs": "all",
@@ -57,6 +86,23 @@
       "packs": ["veterinary"],
       "countries": ["United States"],
       "url": "https://careers.aaha.org/jobs/"
+    },
+    {
+      "id": "cornell-cvm",
+      "name": "Cornell Veterinary Medicine Job Board",
+      "packs": ["veterinary"],
+      "countries": ["United States"],
+      "url": "https://cvmjobs.vet.cornell.edu/jobs/"
+    },
+    {
+      "id": "idealist",
+      "name": "Idealist",
+      "packs": ["nonprofit"],
+      "url": "https://www.idealist.org/en/jobs",
+      "keyword": "q",
+      "remote": {
+        "locationType": "REMOTE"
+      }
     },
     {
       "id": "chronicle",

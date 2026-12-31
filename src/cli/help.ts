@@ -205,15 +205,28 @@ export const COMMANDS: CommandHelp[] = [
   },
   {
     name: "boards",
-    invocation: "boards [-k, --keyword <text>] [--remote | --no-remote]",
-    summary: "Print search links for boards job-hunter can't read",
+    invocation: "boards [add|edit|remove] …",
+    summary: "Search links for boards job-hunter can't read",
     details:
-      "Boards like LinkedIn, Indeed and USAJobs don't let job-hunter read them (field packs can add their own). This prints a search link for each, with your keyword, location and remote preference filled in, to open in your browser. job-hunter never requests these boards.",
+      "Boards like LinkedIn, Indeed and USAJobs don't let job-hunter read them (field packs can add their own). This prints a search link for each, with your keyword, location and remote preference filled in, to open in your browser. Add your own boards with `boards add`: run a search on the board, copy its URL, and say which parameters hold each filter. job-hunter never requests any of these boards.",
     options: [
       ["-k, --keyword <text>", "Search for this instead of your first role keyword."],
       ["--remote / --no-remote", "Override your remote-only setting."],
+      ["add <url> -n, --name <name>", "Add a board of your own, by its search page URL."],
+      ["edit <name|id> [--name <name>] [--url <url>]", "Change one of your boards."],
+      ["remove <name|id>", "Remove one of your boards."],
+      ["--keyword-param <param>", "With add/edit: the URL parameter for the keyword, like q."],
+      ["--location-param <param>", "With add/edit: the parameter for the location (your country)."],
+      [
+        "--remote-param <param=value>",
+        "With add/edit: what limits it to remote, like remote=true.",
+      ],
     ],
-    examples: ["job-hunter boards", "job-hunter boards --keyword 'veterinary technician' --remote"],
+    examples: [
+      "job-hunter boards --keyword 'veterinary technician' --remote",
+      "job-hunter boards add https://jobs.example.org/search --name 'Example Jobs' --keyword-param q --remote-param remote=true",
+      "job-hunter boards edit 'Example Jobs' --location-param where",
+    ],
   },
   {
     name: "feeds",

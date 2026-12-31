@@ -45,6 +45,7 @@ set, never its value. Domain validation errors (`ApplicationError`) come back as
 | `GET /api/companies/needs-attention` | companies failing on several consecutive scans |
 | `GET /api/companies/manual-review` | directory companies on hosts we don't auto-scan (LinkedIn/Indeed/…) |
 | `GET /api/search-links?keyword=&remote=` · `POST /api/search-links/:id/opened` | search links for boards job-hunter can't read, filled from the profile; `opened` records when the user last opened one (see [boards-to-check.md](boards-to-check.md)) |
+| `POST /api/search-links` · `PUT\|DELETE /api/search-links/:id` | add, replace or remove a search board of the user's own (`{ "name": "…", "url": "https://…", "keyword": "q", "location": "where", "remote": "remote=true" }`; only `name` and `url` are required). Built-in boards can't be changed |
 | `GET\|POST /api/job-board-feeds` · `DELETE /api/job-board-feeds?url=` | RSS/Atom job-board feeds read on local scans (`{ "url": "https://…", "name": "…" }`; see [job-board-feeds.md](job-board-feeds.md)) |
 
 ## Scans and scoring

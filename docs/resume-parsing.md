@@ -50,6 +50,9 @@ practice-software skills). Opt-in packs stay out of the parser's dictionary unti
 them, and a resume with enough of their skills gets a suggestion instead. See
 [field-packs.md](field-packs.md).
 
+Version 5 adds the opt-in nonprofit pack (fundraising, grants, donor and volunteer work, program
+evaluation, donor databases), which works the same way.
+
 ## Claude pass (optional)
 
 Settings → **Resume parsing** → *Keywords + Claude* stores `resumeParser = "ai"`. With that set and

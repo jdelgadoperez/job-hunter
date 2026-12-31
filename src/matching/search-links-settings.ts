@@ -1,15 +1,26 @@
 import { buildSearchLinks, type SearchLink, searchLinksOpened } from "@app/discovery/search-links";
+import {
+  allSearchBoards,
+  listUserSearchBoards,
+  type UserSearchBoardInput,
+} from "@app/discovery/user-search-boards";
 import type { SkillProfile } from "@app/domain/types";
 import { profilePackAreas } from "./field-pack-settings";
 import { resolveRemoteOnly } from "./resolve-remote";
 import { resolveHomeCountry, type SettingsReader } from "./resolve-settings";
+
+export type SearchLinkView = SearchLink & {
+  lastOpened?: string;
+  /** Set on boards the user added: what they entered, for editing. */
+  custom?: UserSearchBoardInput;
+};
 
 export type SearchLinksView = {
   /** The profile's role keywords, offered as the search keyword. */
   keywords: string[];
   keyword: string;
   remote: boolean;
-  links: (SearchLink & { lastOpened?: string })[];
+  links: SearchLinkView[];
 };
 
 /**
@@ -30,11 +41,18 @@ export function searchLinksView(
   const packAreas = profilePackAreas(settings, profile);
   const country = resolveHomeCountry(settings);
   const opened = searchLinksOpened(settings);
-  const links = buildSearchLinks({
-    keyword,
-    remote,
-    packAreas,
-    ...(country ? { country } : {}),
-  }).map((link) => (opened[link.id] ? { ...link, lastOpened: opened[link.id] } : link));
+  const custom = new Map(listUserSearchBoards(settings).map(({ id, ...input }) => [id, input]));
+  const links = buildSearchLinks(
+    { keyword, remote, packAreas, ...(country ? { country } : {}) },
+    allSearchBoards(settings),
+  ).map((link): SearchLinkView => {
+    const lastOpened = opened[link.id];
+    const input = custom.get(link.id);
+    return {
+      ...link,
+      ...(lastOpened ? { lastOpened } : {}),
+      ...(input ? { custom: input } : {}),
+    };
+  });
   return { keywords, keyword, remote, links };
 }

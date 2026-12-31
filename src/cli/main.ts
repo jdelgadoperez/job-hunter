@@ -39,7 +39,10 @@ import { startServer } from "@app/server/serve";
 import { Repository } from "@app/storage/repository";
 import { runAppCommand } from "./app-commands";
 import {
+  boardsAdd,
+  boardsEdit,
   boardsList,
+  boardsRemove,
   feedsAdd,
   feedsList,
   feedsRemove,
@@ -365,6 +368,15 @@ export async function main(): Promise<void> {
           },
           log,
         );
+        break;
+      case "boards-add":
+        if (!boardsAdd(repo, command.board, log)) process.exitCode = 1;
+        break;
+      case "boards-edit":
+        if (!boardsEdit(repo, command.board, command.patch, log)) process.exitCode = 1;
+        break;
+      case "boards-remove":
+        if (!boardsRemove(repo, command.board, log)) process.exitCode = 1;
         break;
       case "feeds-add":
         if (!feedsAdd(repo, command.url, command.name, log)) process.exitCode = 1;

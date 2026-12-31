@@ -22,6 +22,13 @@ import {
 } from "@app/discovery/source-yield";
 import { LEAD_SOURCES, personalOnly } from "@app/discovery/sources/registry";
 import type { CompanyLead } from "@app/discovery/sources/types";
+import {
+  addUserSearchBoard,
+  findUserSearchBoard,
+  removeUserSearchBoard,
+  type UserSearchBoardInput,
+  updateUserSearchBoard,
+} from "@app/discovery/user-search-boards";
 import { FIELD_PACKS, isPackActive, parsePackModes } from "@app/domain/field-packs";
 import { normalizeCareersUrl } from "@app/domain/normalize";
 import { descriptionText } from "@app/domain/plain-text";
@@ -106,6 +113,52 @@ export function feedsList(repo: Repository, log: Logger): void {
   }
 }
 
+/** `job-hunter boards add`: add a search board of the user's own. Nothing is requested. */
+export function boardsAdd(repo: Repository, input: UserSearchBoardInput, log: Logger): boolean {
+  try {
+    const board = addUserSearchBoard(repo, input);
+    log(style.success(`Added ${board.name}. \`job-hunter boards\` shows its search link.`));
+    return true;
+  } catch (error) {
+    log(style.warn(errorMessage(error)));
+    return false;
+  }
+}
+
+/** `job-hunter boards edit`: change only the given fields; an empty one clears that filter. */
+export function boardsEdit(
+  repo: Repository,
+  idOrName: string,
+  patch: Partial<UserSearchBoardInput>,
+  log: Logger,
+): boolean {
+  const board = findUserSearchBoard(repo, idOrName);
+  if (!board) {
+    log(style.warn(`Not one of your boards: ${idOrName}`));
+    return false;
+  }
+  try {
+    const { id, ...current } = board;
+    updateUserSearchBoard(repo, id, { ...current, ...patch });
+    log(style.success(`Updated ${patch.name?.trim() || board.name}`));
+    return true;
+  } catch (error) {
+    log(style.warn(errorMessage(error)));
+    return false;
+  }
+}
+
+export function boardsRemove(repo: Repository, idOrName: string, log: Logger): boolean {
+  const board = findUserSearchBoard(repo, idOrName);
+  if (!board) {
+    log(style.warn(`Not one of your boards: ${idOrName}`));
+    return false;
+  }
+  removeUserSearchBoard(repo, board.id);
+  log(style.success(`Removed ${board.name}`));
+  return true;
+}
+
 /** Print search links for the boards job-hunter can't read, filled from the user's profile. */
 export function boardsList(
   repo: Repository,
@@ -119,7 +172,8 @@ export function boardsList(
   log(style.dim(`Boards to check (${filters}). Open these in your browser:`));
   for (const link of view.links) {
     const applied = link.applied.length > 0 ? link.applied.join(", ") : "no filters";
-    log(`- ${style.bold(link.name)} ${style.dim(`(${applied})`)} — ${style.url(link.url)}`);
+    const notes = link.custom ? `${applied}; yours` : applied;
+    log(`- ${style.bold(link.name)} ${style.dim(`(${notes})`)} — ${style.url(link.url)}`);
   }
 }
 

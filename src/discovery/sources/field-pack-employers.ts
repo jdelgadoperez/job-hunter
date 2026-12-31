@@ -24,7 +24,7 @@ function packModes(settings: SettingsReader): PackModes {
  * otherwise get few roles; these lists fill that gap.
  *
  * - `scope: "active"` (local scans, the default): only packs active in the user's config: core
- *   packs unless excluded, opt-in packs (veterinary) only once included.
+ *   packs unless excluded, opt-in packs (veterinary, nonprofit) only once included.
  * - `scope: "all"` (the hosted scanner): every pack, so the shared feed carries every field and
  *   each user picks roles from it by score (their other roles stay useful outside the pack).
  *

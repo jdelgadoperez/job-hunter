@@ -68,6 +68,7 @@ describe("isPackActive / activeSkills", () => {
   it("labels unknown categories with their own name", () => {
     expect(fieldPack("crafts")).toEqual({ id: "crafts", label: "crafts", optIn: false });
     expect(fieldPack("veterinary").optIn).toBe(true);
+    expect(fieldPack("nonprofit").optIn).toBe(true);
   });
 });
 

@@ -61,6 +61,14 @@ describe("searchLinksView", () => {
     } as unknown as SkillProfile;
     expect(ids(searchLinksView(settings({}), teacher))).toContain("chronicle");
 
+    // Idealist comes with the nonprofit pack, which is off until the user includes it.
+    expect(ids(searchLinksView(settings({}), engineer))).not.toContain("idealist");
+    const nonprofit = searchLinksView(
+      settings({ fieldPacks: '{"nonprofit":"include"}' }),
+      engineer,
+    );
+    expect(ids(nonprofit)).toContain("idealist");
+
     // Including the pack by hand counts too, even without its skills.
     const included = searchLinksView(settings({ fieldPacks: '{"education":"include"}' }), engineer);
     expect(ids(included)).toContain("chronicle");
