@@ -21,7 +21,8 @@ const DETAIL_CONCURRENCY = 3; // per-company cap on the follow-up description fe
 const DESKTOP_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
-const UA_HEADERS = { "user-agent": DESKTOP_UA };
+/** Sent on every Workday request, job-page re-checks included. */
+export const WORKDAY_HEADERS = { "user-agent": DESKTOP_UA };
 
 type WorkdaySite = { host: string; tenant: string; site: string };
 type WorkdayJobRef = { title: string; externalPath: string; locationsText?: string };
@@ -44,6 +45,21 @@ export function parseWorkdayUrl(careersUrl: string): WorkdaySite | null {
   const site = url.pathname.split("/").filter(Boolean).at(-1);
   if (!tenant || !site) return null;
   return { host: url.hostname, tenant, site };
+}
+
+/**
+ * Whether a Workday job page says its job is still posted, or undefined when it doesn't say. Workday
+ * answers 200 with the same app shell for an open job and a closed one; the shell's `window.workday`
+ * config tells them apart with `postingAvailable: true` or `false` (`null` on a page that isn't
+ * about one job).
+ */
+export function workdayPostingAvailable(html: string): boolean | undefined {
+  const start = html.indexOf("window.workday");
+  if (start === -1) return undefined;
+  // Only the config's own script counts: another one may use the same name for something else.
+  const [config = ""] = html.slice(start).split("</script", 1);
+  const value = /\bpostingAvailable["']?\s*:\s*(true|false|null)\b/.exec(config)?.[1];
+  return value === "true" ? true : value === "false" ? false : undefined;
 }
 
 /**
@@ -157,7 +173,11 @@ export class WorkdayConnector implements AtsConnector {
       const offset = page * PAGE_SIZE;
       const init: FetchInit = {
         method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json", ...UA_HEADERS },
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          ...WORKDAY_HEADERS,
+        },
         body: JSON.stringify({ appliedFacets: {}, limit: PAGE_SIZE, offset, searchText: "" }),
       };
       const result = await fetchFeed(fetcher, apiUrl, WorkdayFeed, init);
@@ -202,7 +222,9 @@ export class WorkdayConnector implements AtsConnector {
     fetcher: Fetcher,
   ): Promise<string | undefined> {
     const detailUrl = `https://${wd.host}/wday/cxs/${wd.tenant}/${wd.site}${job.externalPath}`;
-    const result = await fetchFeed(fetcher, detailUrl, WorkdayJobDetail, { headers: UA_HEADERS });
+    const result = await fetchFeed(fetcher, detailUrl, WorkdayJobDetail, {
+      headers: WORKDAY_HEADERS,
+    });
     if (!result.ok) return undefined;
     return result.data.jobPostingInfo.jobDescription?.trim() || undefined;
   }

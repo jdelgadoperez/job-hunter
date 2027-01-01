@@ -55,6 +55,27 @@ describe("detectLiveness", () => {
     expect(detectLiveness(http({ bodyText: page("2027-01-31") }), now)).toBe("live");
   });
 
+  it("reads a Workday page's own flag for whether the job is still posted", () => {
+    const page = (available: string) =>
+      `<script>window.workday = window.workday || { appName: "cxs", postingAvailable: ${available}, };</script>`;
+    expect(detectLiveness(http({ bodyText: page("false") }))).toBe("expired");
+    expect(detectLiveness(http({ bodyText: page("true") }))).toBe("live");
+    // The flag outranks text that only looks like a closing notice.
+    const notice = "<p>Apply again even if this position has been filled before.</p>";
+    expect(detectLiveness(http({ bodyText: page("true") + notice }))).toBe("live");
+    // What a page that isn't about one job says (a careers site's front page): not proof of closing.
+    expect(detectLiveness(http({ bodyText: page("null") }))).toBe("live");
+  });
+
+  it("doesn't take the Workday flag from a refused or throttled request, or another site", () => {
+    const flag = "postingAvailable: false";
+    for (const statusCode of [403, 429, 503]) {
+      const bodyText = `<script>window.workday = { ${flag} };</script>`;
+      expect(detectLiveness(http({ statusCode, bodyText }))).toBe("unknown");
+    }
+    expect(detectLiveness(http({ bodyText: `<script>app = { ${flag} };</script>` }))).toBe("live");
+  });
+
   it("treats expired-marker copy as expired", () => {
     expect(detectLiveness(http({ bodyText: "This position has been filled. Thank you." }))).toBe(
       "expired",
@@ -67,6 +88,12 @@ describe("detectLiveness", () => {
 
   it("treats other status codes as unknown", () => {
     expect(detectLiveness(http({ statusCode: 503 }))).toBe("unknown");
+  });
+});
+
+describe("Workday page shell", () => {
+  it("classifies expired-workday.html as expired on a 200 response", () => {
+    expect(detectLiveness(http({ bodyText: fixture("expired-workday.html") }))).toBe("expired");
   });
 });
 
