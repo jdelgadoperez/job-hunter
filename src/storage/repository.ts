@@ -6,6 +6,7 @@ import {
   type CachedDescription,
   type CachedDescriptionEntry,
   DESCRIPTION_CACHE_PRUNE_DAYS,
+  FINGERPRINT_SEPARATOR,
 } from "@app/discovery/description-cache";
 import type { ScanScope } from "@app/discovery/scan-store";
 import { parseSourceCounts, type SourceCounts } from "@app/discovery/source-yield";
@@ -850,7 +851,8 @@ export class Repository {
         | undefined;
       if (row) {
         found.set(row.url, {
-          fingerprint: row.fingerprint,
+          // Entries saved before the separator changed from NUL still match, so they aren't refetched.
+          fingerprint: row.fingerprint.replaceAll("\0", FINGERPRINT_SEPARATOR),
           description: row.description,
           fetchedAt: new Date(row.fetched_at),
         });

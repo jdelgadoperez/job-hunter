@@ -31,6 +31,11 @@ describe("descriptionFingerprint", () => {
     expect(descriptionFingerprint({ title: "Engineer", location: "NYC" })).not.toBe(base);
     expect(descriptionFingerprint({ title: "Engineer" })).not.toBe(base);
   });
+
+  it("holds no NUL, which a Postgres text column rejects", () => {
+    expect(descriptionFingerprint({ title: "Engineer", location: "Remote" })).not.toContain("\0");
+    expect(descriptionFingerprint({ title: "Engineer" })).not.toContain("\0");
+  });
 });
 
 describe("planDetailFetches", () => {

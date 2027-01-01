@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import postgres from "postgres";
 import { PostgresScanStore } from "../src/backend/postgres-scan-store";
+import { descriptionFingerprint } from "../src/discovery/description-cache";
 import { makePostingId } from "../src/discovery/posting-id";
 import type { JobPosting } from "../src/domain/types";
 
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
     // URLs hold the characters an array parameter has to escape.
     const cached = ["plain", 'a,b "c" {d}'].map((slug) => ({
       url: `https://example.test/smoke/${scanId}/${slug}`,
-      fingerprint: `Smoke Test Engineer\u0001${slug}`,
+      fingerprint: descriptionFingerprint({ title: "Smoke Test Engineer", location: slug }),
       description: `A cached description for ${slug}.`,
       fetchedAt: new Date(),
     }));

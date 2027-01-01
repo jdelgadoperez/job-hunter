@@ -32,9 +32,15 @@ export const DESCRIPTION_CACHE_PRUNE_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Joins the parts of a fingerprint. Not NUL: SQLite stores it, but a Postgres text column rejects it,
+ * and callers swallow cache errors, so the hosted cache would silently never save.
+ */
+export const FINGERPRINT_SEPARATOR = "\u001f";
+
 /** The list-visible fields of a job; a change to any of them forces a fresh description. */
 export function descriptionFingerprint(job: { title: string; location?: string }): string {
-  return `${job.title}\u0000${job.location ?? ""}`;
+  return `${job.title}${FINGERPRINT_SEPARATOR}${job.location ?? ""}`;
 }
 
 export type DetailPlan<T> = {
