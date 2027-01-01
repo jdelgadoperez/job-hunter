@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeCompanyId } from "@app/discovery/company-id";
+import { descriptionFingerprint } from "@app/discovery/description-cache";
 import { makePostingId } from "@app/discovery/posting-id";
 import type { JobPosting, MatchResult, SkillProfile } from "@app/domain/types";
 import Database from "better-sqlite3";
@@ -1411,6 +1412,16 @@ describe("description cache", () => {
       fetchedAt,
     });
     expect(got.get("https://wd.example/b")?.description).toBe("second");
+  });
+
+  it("still matches entries saved when fingerprints were joined with NUL", () => {
+    const repo = newRepo();
+    const url = "https://wd.example/a";
+    const fingerprint = descriptionFingerprint({ title: "Engineer", location: "Remote" });
+    repo.putDescriptions([
+      { url, fingerprint: "Engineer\0Remote", description: "full text", fetchedAt: new Date() },
+    ]);
+    expect(repo.getDescriptions([url]).get(url)?.fingerprint).toBe(fingerprint);
   });
 
   it("prunes entries not refreshed within the prune window on write", () => {

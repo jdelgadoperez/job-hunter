@@ -4,6 +4,7 @@ import type { CareersPage } from "../careers-page";
 import {
   type CachedDescription,
   type CachedDescriptionEntry,
+  FINGERPRINT_SEPARATOR,
   planDetailFetches,
 } from "../description-cache";
 import { type PacingOptions, type PoliteSite, PoliteSites, ROBOTS_DISALLOWS } from "../polite-site";
@@ -153,7 +154,7 @@ type Candidate = { url: string; fingerprint: string };
 
 /** A sitemap entry's cache fingerprint: its `lastmod` (none: refreshed on the cache's age alone). */
 function fingerprintOf(entry: SitemapEntry): string {
-  return `sitemap\u0000${entry.lastmod ?? ""}`;
+  return `sitemap${FINGERPRINT_SEPARATOR}${entry.lastmod ?? ""}`;
 }
 
 /** Cached job pages hold the whole mapped posting (or that the page had none), versioned. */

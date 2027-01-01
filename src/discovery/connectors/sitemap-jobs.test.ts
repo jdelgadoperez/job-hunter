@@ -215,6 +215,8 @@ describe("SitemapJobsConnector", () => {
     const first = new SiteFetcher(routes);
     await connector().instance.fetchPostings(page(), first, { now, descriptionCache: cache });
     expect(first.calls.filter((u) => u.includes("/careers/"))).toHaveLength(2);
+    // Postgres text columns reject NUL, so one would keep the hosted cache from saving anything.
+    for (const entry of cache.entries.values()) expect(entry.fingerprint).not.toContain("\0");
 
     // Job 2 changed; job 1 didn't.
     routes[`${ORIGIN}/sitemap.xml`] = ok(
