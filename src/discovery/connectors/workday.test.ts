@@ -2,7 +2,7 @@ import { FakeFetcher, type Fetcher, type FetchInit, type FetchResponse } from "@
 import { describe, expect, it } from "vitest";
 import { MemoryDescriptionCache } from "../description-cache";
 import { makePostingId } from "../posting-id";
-import { parseWorkdayUrl, WorkdayConnector } from "./workday";
+import { parseWorkdayUrl, WorkdayConnector, workdayPostingAvailable } from "./workday";
 
 const CAREERS = "https://genesys.wd1.myworkdayjobs.com/Genesys";
 const API = "https://genesys.wd1.myworkdayjobs.com/wday/cxs/genesys/Genesys/jobs";
@@ -346,5 +346,29 @@ describe("WorkdayConnector", () => {
       expect(result.ok).toBe(true);
       expect(fetcher.calls).toEqual(expect.arrayContaining([DETAIL_1, DETAIL_2]));
     });
+  });
+});
+
+describe("workdayPostingAvailable", () => {
+  const page = (config: string) =>
+    `<script>window.workday = window.workday || {${config}};</script>`;
+
+  it("reads the flag from the page's own config", () => {
+    expect(workdayPostingAvailable(page(" postingAvailable: true, "))).toBe(true);
+    expect(workdayPostingAvailable(page('\n appName: "cxs",\n postingAvailable: false,\n'))).toBe(
+      false,
+    );
+  });
+
+  it("reads a quoted key too", () => {
+    expect(workdayPostingAvailable(page('"postingAvailable": false'))).toBe(false);
+  });
+
+  it("says nothing when the config doesn't, whatever else is on the page", () => {
+    const other = "<script>app = { postingAvailable: false };</script>";
+    expect(workdayPostingAvailable(page(" postingAvailable: null ") + other)).toBeUndefined();
+    expect(workdayPostingAvailable(page(' appName: "cxs" ') + other)).toBeUndefined();
+    expect(workdayPostingAvailable(other)).toBeUndefined();
+    expect(workdayPostingAvailable("")).toBeUndefined();
   });
 });

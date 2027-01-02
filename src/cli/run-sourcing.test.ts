@@ -742,6 +742,40 @@ describe("runSourcing — expiry", () => {
     expect(expired).toEqual(["wd"]);
   });
 
+  it("expires a closed Workday posting whose page still answers 200, and keeps an open one", async () => {
+    // Workday serves the same page shell for a closed job; only its `postingAvailable` flag differs.
+    const jobUrl = (id: string) => `https://acme.wd5.myworkdayjobs.com/Careers/job/Remote/${id}`;
+    const shell = (available: boolean) =>
+      `<script>window.workday = { appName: "cxs", postingAvailable: ${available} };</script>`;
+    const { store, expired } = fakeStore({
+      notSeen: ["closed", "open"].map((id) => stored(id, { source: "workday", url: jobUrl(id) })),
+    });
+    const routes = { [jobUrl("closed")]: shell(false), [jobUrl("open")]: shell(true) };
+    const outcome = await runSourcing({ repo: store, discoverDeps: discoverDeps(routes, [ACME]) });
+    expect(expired).toEqual(["closed"]);
+    expect(outcome.expired).toBe(1);
+  });
+
+  it.each([
+    { title: "warns when no Workday page says whether its job is posted", pages: 20, flagged: 0 },
+    { title: "doesn't warn when one does", pages: 20, flagged: 1 },
+    { title: "doesn't warn over a few pages", pages: 19, flagged: 0 },
+  ])("$title", async ({ pages, flagged }) => {
+    const jobUrl = (i: number) => `https://acme.wd5.myworkdayjobs.com/Careers/job/Remote/R-${i}`;
+    const indexes = Array.from({ length: pages }, (_, i) => i);
+    const { store, expired } = fakeStore({
+      notSeen: indexes.map((i) => stored(`R-${i}`, { source: "workday", url: jobUrl(i) })),
+    });
+    const flag = (i: number) => (i < flagged ? "postingAvailable: true" : "");
+    const routes = Object.fromEntries(
+      indexes.map((i) => [jobUrl(i), `<script>window.workday = { ${flag(i)} };</script>`]),
+    );
+    const outcome = await runSourcing({ repo: store, discoverDeps: discoverDeps(routes, [ACME]) });
+    expect(expired).toEqual([]);
+    const warnings = outcome.warnings.filter((w) => w.source === "workday");
+    expect(warnings).toHaveLength(pages >= 20 && flagged === 0 ? 1 : 0);
+  });
+
   it("keeps a company's postings when its board can't be read this scan", async () => {
     const { store, expired } = fakeStore({ notSeen: [stored("maybe")] });
     await runSourcing({ repo: store, discoverDeps: discoverDeps({}, [ACME]) });

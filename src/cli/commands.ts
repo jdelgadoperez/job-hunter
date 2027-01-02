@@ -2,6 +2,7 @@ import { makeCompanyId } from "@app/discovery/company-id";
 import { standInDescription } from "@app/discovery/connectors/job-description";
 import { boardSources, connectorBySource } from "@app/discovery/connectors/registry";
 import { SITEMAP_SOURCE } from "@app/discovery/connectors/sitemap-jobs";
+import { workdayPostingAvailable } from "@app/discovery/connectors/workday";
 import { type DiscoverDeps, discover } from "@app/discovery/discover";
 import {
   addBoardFeed,
@@ -438,7 +439,7 @@ async function sourceScan(
   // Only postings confirmed closed expire: gone from a board this scan read in full, or confirmed by
   // a liveness re-check. A company dropping out of the directory, or a source that's down, never
   // expires anything by itself.
-  const expired = await expireClosedPostings(repo, scanId, {
+  const { expired, warnings: recheckWarnings } = await expireClosedPostings(repo, scanId, {
     scope,
     companies,
     completeCompanyIds,
@@ -473,7 +474,7 @@ async function sourceScan(
     scanId,
     postings: described,
     companies,
-    warnings: [...warnings, ...yieldWarnings],
+    warnings: [...warnings, ...recheckWarnings, ...yieldWarnings],
     yieldDrops: yieldWarnings.map((w) => w.source),
     expired,
     recoveredFromFeed,
@@ -780,6 +781,8 @@ const RECHECK_TIGHT_CONCURRENCY = 2;
 /** Spacing between two re-check requests to one pack board, and how many it gets per scan. */
 const PACK_BOARD_RECHECK_SPACING_MS = 1_000;
 const PACK_BOARD_RECHECKS_PER_SCAN = 50;
+/** Workday job pages read before finding no posted flag on any of them is worth a warning. */
+const WORKDAY_FLAG_MIN_PAGES = 20;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Whether a posting came from crawling a company's own board (an ATS connector or its rendered
@@ -802,6 +805,8 @@ type ExpiryContext = {
   onProgress?: (event: ScanProgressEvent) => void;
 };
 
+type ExpiryResult = { expired: number; warnings: Warning[] };
+
 /**
  * Expire the postings this scan shows are no longer open, and only those. For each live posting the
  * scan didn't see:
@@ -812,15 +817,16 @@ type ExpiryContext = {
  *   within `FEED_OUTAGE_GRACE_DAYS`: left alone;
  * - anything else (a company no longer listed in the directory, a role dropped from a feed) gets a
  *   liveness re-check and is expired only when that confirms it's gone.
- * A scoped retry only expires from its own complete reads. Returns how many postings were expired.
+ * A scoped retry only expires from its own complete reads. Returns how many postings were expired,
+ * and a warning when the re-checks look broken.
  */
 async function expireClosedPostings(
   repo: ScanStore,
   scanId: number,
   ctx: ExpiryContext,
-): Promise<number> {
+): Promise<ExpiryResult> {
   const notSeen = await repo.listLivePostingsNotSeen(scanId);
-  if (notSeen.length === 0) return 0;
+  if (notSeen.length === 0) return { expired: 0, warnings: [] };
   const crawled = new Set(ctx.companies.map((c) => makeCompanyId(c.careersUrl)));
   // Fresh companies the user tracks are crawled anyway, so only the rest were skipped.
   const skipped = new Set(
@@ -862,21 +868,22 @@ async function expireClosedPostings(
 
   let expired = 0;
   for (const id of delisted) if (await repo.markPostingExpired(id)) expired += 1;
-  return expired + (await recheckLiveness(repo, toRecheck, ctx));
+  const rechecked = await recheckLiveness(repo, toRecheck, ctx);
+  return { expired: expired + rechecked.expired, warnings: rechecked.warnings };
 }
 
 /**
  * Re-fetch the liveness of the given unseen postings and expire the ones confirmed gone. Bounded by
  * a small concurrency cap (tighter for Workday and per-URL checks); a failed or inconclusive
- * re-check ("unknown") leaves the posting open. Returns how many were expired.
+ * re-check ("unknown") leaves the posting open.
  */
 async function recheckLiveness(
   repo: ScanStore,
   candidates: JobPosting[],
   ctx: Pick<ExpiryContext, "fetcher" | "politeSites" | "onProgress">,
-): Promise<number> {
+): Promise<ExpiryResult> {
   const { fetcher, politeSites, onProgress } = ctx;
-  if (candidates.length === 0) return 0;
+  if (candidates.length === 0) return { expired: 0, warnings: [] };
   onProgress?.({ kind: "recheck", total: candidates.length });
 
   // Group by board (source + company) so each ATS feed is fetched once, not once per stale posting.
@@ -896,6 +903,8 @@ async function recheckLiveness(
     else groups.set(key, { source: posting.source, company: posting.company, postings: [posting] });
   }
 
+  // Workday pages that loaded, and how many of them said whether their job is posted.
+  const workdayPages = { read: 0, answered: 0 };
   const expireIfGone = async (posting: JobPosting, signal: LivenessSignal | undefined) =>
     signal !== undefined &&
     detectLiveness(signal) === "expired" &&
@@ -936,7 +945,16 @@ async function recheckLiveness(
         );
         let expired = 0;
         for (const posting of group.postings) {
-          if (await expireIfGone(posting, signals.get(posting.id))) expired += 1;
+          const signal = signals.get(posting.id);
+          if (
+            posting.source === "workday" &&
+            signal?.kind === "http" &&
+            signal.statusCode === 200
+          ) {
+            workdayPages.read += 1;
+            if (workdayPostingAvailable(signal.bodyText) !== undefined) workdayPages.answered += 1;
+          }
+          if (await expireIfGone(posting, signal)) expired += 1;
         }
         return expired;
       });
@@ -944,7 +962,19 @@ async function recheckLiveness(
   );
   // Awaited together, so a failure in either reaches the caller instead of going unhandled.
   const [boardExpired, groupExpired] = await Promise.all([boardCounts, groupCounts]);
-  return [...boardExpired, ...groupExpired].reduce((total, count) => total + count, 0);
+  const expired = [...boardExpired, ...groupExpired].reduce((total, count) => total + count, 0);
+  // Without that flag every closed Workday job reads as open, so say when Workday seems to have
+  // dropped or renamed it. A few pages without one prove nothing.
+  const flagGone = workdayPages.answered === 0 && workdayPages.read >= WORKDAY_FLAG_MIN_PAGES;
+  const warnings = flagGone
+    ? [
+        {
+          source: "workday",
+          message: `none of ${workdayPages.read} job pages said whether the job is still posted, so closed jobs may stay listed`,
+        },
+      ]
+    : [];
+  return { expired, warnings };
 }
 
 function usd(amount: number): string {

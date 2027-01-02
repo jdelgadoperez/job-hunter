@@ -169,7 +169,7 @@ stateDiagram-v2
     Scored --> Unseen: not in this run's results
 
     Unseen --> Expired: its board was read in full and no longer lists it
-    Unseen --> Expired: re-check confirms gone<br/>(404 / 410 / absent from a full ATS read / expired-page marker)
+    Unseen --> Expired: re-check confirms gone<br/>(404 / 410 / absent from a full ATS read / the page says it closed)
     Unseen --> SeenAgain: reappears in a later scan
     Unseen --> Unseen: read failed, cut short or inconclusive → stays open
 
@@ -195,8 +195,11 @@ evidence:
     the read is complete and the posting isn't on it, it's **expired**. A failed or partial read is
     **inconclusive**.
   - **Other postings** (browser-scraped, job-board and pack feeds): an HTTP GET to the posting URL.
-    A `404`/`410`, or a body matching a known "this job has closed" marker, means **expired**. A
-    healthy `2xx` means **still live**. Anything else is **inconclusive**. Postings read through a
+    A `404`/`410`, a body matching a known "this job has closed" marker, or a `validThrough` that has
+    passed means **expired**. A Workday job page answers `200` with the same shell whether the job is
+    open or closed, so its own `postingAvailable` flag decides: `false` is **expired**, `true` is
+    **still live** (if at least 20 of those pages load and none carries the flag, the scan warns).
+    Any other healthy `2xx` means **still live**. Anything else is **inconclusive**. Postings read through a
     company's sitemap are re-checked politely (robots.txt, spacing, stopping at a block; see
     [sitemap-jobs.md](sitemap-jobs.md#liveness)), and one we're told not to read is inconclusive. So is a
     rendered careers page's posting on a site that refused this scan.

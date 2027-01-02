@@ -103,6 +103,27 @@ describe("fetchLivenessSignal", () => {
     expect(detectLiveness(signal)).toBe("expired");
   });
 
+  it("re-checks a Workday job page with the crawl's browser user agent", async () => {
+    const posting: JobPosting = {
+      id: "wd1",
+      company: "acme",
+      title: "Designer",
+      url: "https://acme.wd5.myworkdayjobs.com/Careers/job/Remote/Designer_R-1",
+      source: "workday",
+      description: "",
+      fetchedAt: new Date(),
+    };
+    const agents: (string | undefined)[] = [];
+    const fetcher: Fetcher = {
+      fetch: async (url, init) => {
+        agents.push(init?.headers?.["user-agent"]);
+        return { statusCode: 200, finalUrl: url, bodyText: "" };
+      },
+    };
+    await fetchLivenessSignal(posting, { fetcher });
+    expect(agents).toEqual([expect.stringContaining("Mozilla/5.0")]);
+  });
+
   it("treats a re-fetch that throws as unknown rather than crashing", async () => {
     const posting: JobPosting = {
       id: "def456",

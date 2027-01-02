@@ -1,4 +1,5 @@
 import { isJobPostingClosed } from "@app/discovery/connectors/jsonld";
+import { workdayPostingAvailable } from "@app/discovery/connectors/workday";
 import type { LiveStatus } from "@app/domain/types";
 import expiredMarkers from "./data/expired-markers.json";
 
@@ -24,12 +25,17 @@ export function detectLiveness(signal: LivenessSignal, now: Date = new Date()): 
     return "expired";
   }
 
+  const ok = signal.statusCode >= 200 && signal.statusCode < 300;
+  // Workday says outright whether the job is posted, so that settles it before any text is matched.
+  const posted = ok ? workdayPostingAvailable(signal.bodyText) : undefined;
+  if (posted !== undefined) return posted ? "live" : "expired";
+
   const body = signal.bodyText.toLowerCase();
   if (EXPIRED_MARKERS.some((marker) => body.includes(marker))) {
     return "expired";
   }
 
-  if (signal.statusCode >= 200 && signal.statusCode < 300) {
+  if (ok) {
     // A job page whose own JobPosting data says it closed (validThrough has passed).
     return isJobPostingClosed(signal.bodyText, now) ? "expired" : "live";
   }

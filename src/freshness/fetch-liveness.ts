@@ -1,6 +1,7 @@
 import { connectorBySource } from "@app/discovery/connectors/registry";
 import { SITEMAP_SOURCE } from "@app/discovery/connectors/sitemap-jobs";
 import type { AtsConnector } from "@app/discovery/connectors/types";
+import { parseWorkdayUrl, WORKDAY_HEADERS } from "@app/discovery/connectors/workday";
 import { PoliteSites } from "@app/discovery/polite-site";
 import type { JobPosting } from "@app/domain/types";
 import type { Fetcher, FetchResponse } from "@app/net/fetcher";
@@ -86,7 +87,9 @@ async function fetchJobPage(
     const url = new URL(posting.url);
     if (await deps.politeSites.known(url)?.pageRefusal(url)) return undefined;
   }
-  return deps.fetcher.fetch(posting.url);
+  // Some Workday companies refuse a client that doesn't look like a browser, as on the crawl.
+  const init = parseWorkdayUrl(posting.url) ? { headers: WORKDAY_HEADERS } : undefined;
+  return deps.fetcher.fetch(posting.url, init);
 }
 
 /** In-flight cap for the per-URL re-check of one group, matching the crawl's tight-lane cap. */
