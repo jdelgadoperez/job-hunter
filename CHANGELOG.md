@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.18.0...job-hunter-v0.18.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **freshness:** expire closed Workday jobs ([#320](https://github.com/jdelgadoperez/job-hunter/issues/320)) ([70c579b](https://github.com/jdelgadoperez/job-hunter/commit/70c579ba77feac71a32161db5ae092b9ffce511e))
+* **scan:** let the hosted description cache save ([#318](https://github.com/jdelgadoperez/job-hunter/issues/318)) ([67b0c4b](https://github.com/jdelgadoperez/job-hunter/commit/67b0c4be468be8bca3b1c04fa8e93edb6ba08104))
+
 ## [0.18.0](https://github.com/jdelgadoperez/job-hunter/compare/job-hunter-v0.17.2...job-hunter-v0.18.0) (2026-12-31)
 
 
